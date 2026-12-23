@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SETTINGS, type SettingSpec } from '../../src/settings/definitions';
+import { PRESET_HELP, SETTING_HELP } from '../../src/settings/help';
+import { PRESETS, PRESET_NAMES } from '../../src/settings/presets';
+import { resolveSettings, validateChanges } from '../../src/settings/resolve';
+
+const specs = Object.entries(SETTINGS) as [keyof typeof SETTINGS, SettingSpec][];
+
+describe('definitions', () => {
+  it('has a valid default for every setting', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const defaults = Object.fromEntries(specs.map(([key, spec]) => [key, spec.default]));
+    expect(validateChanges(defaults)).toEqual(defaults);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('marks the six basic controls', () => {
+    const basic = specs.filter(([, spec]) => spec.basic).map(([key]) => key);
+    expect(basic.sort()).toEqual(['amount', 'gravity', 'growth', 'stickiness', 'storm', 'wind']);
+  });
+});
+
+describe('presets', () => {
+  it('lists the recommended preset first', () => {
+    expect(PRESET_NAMES).toEqual([
+      'claude-style',
+      'realistic',
+      'blizzard',
+      'dry-powder',
+      'wet-snow',
+      'moon',
+      'bouncy',
+      'quiet',
+    ]);
+  });
+
+  it.each(PRESET_NAMES)('%s stays inside every range and repeats no default', (name) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(validateChanges(PRESETS[name])).toEqual(PRESETS[name]);
+    expect(warn).not.toHaveBeenCalled();
+    for (const [key, value] of Object.entries(PRESETS[name])) {
+      expect(value, key).not.toBe(SETTINGS[key as keyof typeof SETTINGS].default);
+    }
+    warn.mockRestore();
+  });
+
+  it('keeps the recommended preset at the defaults', () => {
+    const defaults = Object.fromEntries(specs.map(([key, spec]) => [key, spec.default]));
+    expect(resolveSettings('claude-style')).toEqual(defaults);
+  });
+});
+
+describe('help', () => {
+  it('describes every setting and preset', () => {
+    expect(Object.keys(SETTING_HELP)).toEqual(Object.keys(SETTINGS));
+    expect(Object.keys(PRESET_HELP)).toEqual(PRESET_NAMES);
+  });
+
+  it('shows demo values that the setting accepts', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const [key, help] of Object.entries(SETTING_HELP)) {
+      if (!help.demo) continue;
+      expect(validateChanges({ [key]: help.low }), key).toEqual({ [key]: help.low });
+      expect(validateChanges({ [key]: help.high }), key).toEqual({ [key]: help.high });
+    }
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});

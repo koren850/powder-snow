@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>powder-snow: how it looks</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #262624;
+      }
+      html.light,
+      html.light body {
+        background: #faf9f5;
+      }
+      .box {
+        position: absolute;
+        left: 120px;
+        top: 260px;
+        width: 656px;
+        height: 103px;
+        border-radius: 20px;
+        background: #30302e;
+      }
+      .light .box {
+        background: #fff;
+        box-shadow: 0 0 0 1px #ddd;
+      }
+      canvas {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- A still scene made by hand, to judge the drawing without the physics. Add ?light for the light theme. -->
+    <div class="box"></div>
+    <canvas></canvas>
+    <script type="module" src="./looks.ts"></script>
+  </body>
+</html>

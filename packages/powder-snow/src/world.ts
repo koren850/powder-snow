@@ -1,0 +1,233 @@
+/** Owns all state and runs one fixed step (architecture, sections 4.1 and 4.2). */
+import { Hand, type HandContext } from './interaction/hand';
+import { clamp, createRandom } from './math';
+import {
+  STEP,
+  type Flakes,
+  type Grains,
+  type Ledger,
+  type Rect,
+  type Scene,
+  type Settings,
+  type Spill,
+  type SurfaceSpec,
+  type WorldEvent,
+} from './model';
+import { createFlakes, stepFlakes } from './physics/air/flakes';
+import { createGrains, emitGrain, stepGrains } from './physics/air/grains';
+import { Wind } from './physics/air/wind';
+import { BallSet } from './physics/balls';
+import { placeBall, placeSnowman, type Placing } from './physics/placing';
+import { fitGround, fitSurfaces, refreshCapacity, type SurfaceWorld } from './physics/surfaces';
+import { applyStartDepth } from './snow/capacity';
+import { drift } from './snow/drift';
+import { markChanged, totalArea } from './snow/field';
+import { grow } from './snow/grow';
+import { creep, slide } from './snow/settle';
+
+const FLAKE_CAPACITY = 3000;
+const GRAIN_CAPACITY = 600;
+const LONGEST_FRAME = 0.1; // s; after a stall the world carries on rather than racing to catch up
+const MOST_STEPS = 8; // per call; the rest is dropped
+const TIME_TOLERANCE = 1e-9; // s of rounding, so that 30, 60 and 144 Hz frames add up to the same steps
+const SLIDE_EVERY = 2; // steps
+const GROW_EVERY = 30; // steps; growth is far too slow to need more
+const PILE_STEP = 5; // s per step when snow is piled ahead of time
+const LONGEST_PILE = 120; // minutes
+const CRUMB_LIFT = 20; // px/s upwards for snow that falls over an edge
+// Without chance, snow leaving one spot every few steps draws a dotted line through the air.
+const CRUMB_SCATTER = 0.5; // share of the speed that varies from crumb to crumb
+const CRUMB_JITTER = 4; // px around the spot it left from
+const CRUMB_AREA = 8; // px² at most in one crumb of spray, as far as MOST_PIECES allows
+const MOST_PIECES = 6; // so a falling heap does not fill the crumb store
+const DRIFTING_WIND = 40; // px/s; below this no lying snow moves
+
+export class World implements HandContext {
+  settings: Settings;
+  readonly scene: Scene = { surfaces: [], width: 0, height: 0 }; // the ground is scene.surfaces[0] when on
+  readonly balls: BallSet;
+  readonly wind: Wind;
+  readonly flakes: Flakes = createFlakes(FLAKE_CAPACITY);
+  readonly grains: Grains = createGrains(GRAIN_CAPACITY);
+  readonly hand: Hand;
+  readonly ledger: Ledger = { created: 0, lost: 0 };
+  readonly events: WorldEvent[] = []; // the caller empties it
+  view: Rect = { x: 0, y: 0, width: 0, height: 0 };
+  age = 0; // simulated seconds, drives growth
+
+  private readonly seed: number;
+  private readonly random: () => number;
+  private chosen: Settings; // as given; `settings` is what is in force
+  private motionReduced = false;
+  private steps = 0;
+  private stored = 0; // s of frame time not yet simulated
+
+  constructor(settings: Settings, seed: number) {
+    this.seed = seed;
+    this.random = createRandom(seed);
+    this.chosen = settings;
+    this.settings = settings;
+    this.balls = new BallSet(createRandom(seed + 1));
+    this.wind = new Wind(seed);
+    this.hand = new Hand(this);
+  }
+
+  /** No falling flakes, gusts or spray, unless the settings say to ignore the visitor's wish. */
+  get reducedMotion(): boolean {
+    return this.motionReduced;
+  }
+
+  set reducedMotion(reduced: boolean) {
+    this.motionReduced = reduced;
+    this.applySettings();
+  }
+
+  setSettings(settings: Settings): void {
+    const deeper = settings.startDepth > this.chosen.startDepth;
+    this.chosen = settings;
+    this.applySettings();
+    refreshCapacity(this.surfaceWorld());
+    this.balls.wakeAll();
+    for (const surface of this.scene.surfaces) {
+      if (!surface.field) continue;
+      if (deeper) this.ledger.created += applyStartDepth(surface, this.settings);
+      markChanged(surface.field);
+    }
+  }
+
+  resize(width: number, height: number, ground: boolean): void {
+    fitGround(this.surfaceWorld(), width, height, ground);
+  }
+
+  /** Adds, moves and removes surfaces, matched by id. */
+  setSurfaces(specs: readonly SurfaceSpec[]): void {
+    fitSurfaces(this.surfaceWorld(), specs);
+  }
+
+  /** Runs whole steps for the time passed. Returns alpha, the fraction of a step left over. */
+  advance(seconds: number): number {
+    this.stored += clamp(seconds, 0, LONGEST_FRAME) * this.settings.timeScale;
+    for (let step = 0; step < MOST_STEPS && this.stored >= STEP - TIME_TOLERANCE; step++) {
+      this.step();
+      this.stored -= STEP;
+    }
+    if (this.stored >= STEP - TIME_TOLERANCE) this.stored = 0;
+    this.stored = Math.max(0, this.stored);
+    return this.stored / STEP;
+  }
+
+  /** Exactly one STEP. */
+  step(): void {
+    this.steps++;
+    this.age += STEP;
+    const { scene, settings, wind } = this;
+    wind.step(STEP, settings, this.view, scene.surfaces, this.balls.list);
+    this.hand.step(STEP);
+    this.balls.step(STEP, scene, wind, settings, this.spill, this.events, this.ledger);
+    stepGrains(this.grains, STEP, wind, scene, settings, this.ledger);
+    if (this.isQuiet()) this.flakes.count = 0;
+    else stepFlakes(this.flakes, STEP, this.view, wind, scene, settings, this.random);
+    this.moveLyingSnow();
+  }
+
+  addBall(x: number, surfaceId: number | null, radius: number, vx: number, vy: number): boolean {
+    const ball = placeBall(this.placing(), x, surfaceId, radius, vx, vy);
+    if (ball) this.ledger.created += ball.area;
+    return ball !== null;
+  }
+
+  addSnowman(x: number, surfaceId: number | null, balls: number, size: number): boolean {
+    const area = placeSnowman(this.placing(), x, surfaceId, balls, size);
+    this.ledger.created += area;
+    return area > 0;
+  }
+
+  /** Lying snow as if this much time had passed. */
+  pile(minutes: number): void {
+    const seconds = clamp(minutes, 0, LONGEST_PILE) * 60;
+    for (let done = 0; done < seconds; done += PILE_STEP) {
+      const dt = Math.min(PILE_STEP, seconds - done);
+      this.age += dt;
+      for (const surface of this.scene.surfaces) {
+        if (!surface.active) continue;
+        this.ledger.created += grow(surface, dt, this.age, this.settings);
+        creep(surface, dt);
+        slide(surface, this.settings, this.spill);
+      }
+    }
+    this.balls.wakeAll();
+  }
+
+  /** Removes lying snow, balls and crumbs. */
+  clear(): void {
+    this.hand.cancel();
+    for (const { field } of this.scene.surfaces) {
+      if (!field) continue;
+      this.ledger.lost += totalArea(field);
+      field.depth.fill(0);
+      field.firm.fill(0);
+      field.ceiling.fill(Infinity);
+      field.flux = 0;
+      markChanged(field);
+    }
+    for (const ball of [...this.balls.list]) {
+      this.ledger.lost += ball.area;
+      this.balls.remove(ball);
+    }
+    for (let i = 0; i < this.grains.count; i++) this.ledger.lost += this.grains.area[i]!;
+    this.grains.count = 0;
+  }
+
+  /** No flakes, crumbs, awake balls, sliding or drifting, and no press. */
+  get resting(): boolean {
+    if (this.flakes.count > 0 || this.grains.count > 0 || this.balls.grip || this.balls.pusher) return false;
+    if (this.balls.list.some((ball) => !ball.asleep)) return false;
+    const { wind, storm, drift: drifting } = this.settings;
+    const blowing = drifting > 0 && (Math.abs(wind) > DRIFTING_WIND || storm > 0);
+    return this.scene.surfaces.every(({ field }) => !field || (!field.awake && !blowing));
+  }
+
+  /** Loose snow leaving a field becomes a spray of small crumbs. */
+  private readonly spill: Spill = (x, y, area, vx) => {
+    const pieces = clamp(Math.ceil(area / CRUMB_AREA), 1, MOST_PIECES);
+    for (let piece = 0; piece < pieces; piece++) {
+      const speed = vx * (1 - CRUMB_SCATTER * this.random());
+      const lift = CRUMB_LIFT * (0.5 + 2 * this.random());
+      const at = x + CRUMB_JITTER * (2 * this.random() - 1);
+      emitGrain(this.grains, at, y - CRUMB_JITTER * this.random(), speed, -lift, area / pieces);
+    }
+  };
+
+  private isQuiet(): boolean {
+    return this.motionReduced && this.chosen.reducedMotion === 'respect';
+  }
+
+  private applySettings(): void {
+    this.settings = this.isQuiet() ? { ...this.chosen, gustiness: 0, spray: 0 } : this.chosen;
+  }
+
+  private moveLyingSnow(): void {
+    const { scene, settings, wind } = this;
+    for (const surface of scene.surfaces) {
+      if (!surface.active) continue;
+      if (this.steps % SLIDE_EVERY === 0) {
+        slide(surface, settings, this.spill);
+        drift(surface, SLIDE_EVERY * STEP, wind, settings, this.spill);
+      }
+      if (this.steps % GROW_EVERY === 0) {
+        this.ledger.created += grow(surface, GROW_EVERY * STEP, this.age, settings);
+        creep(surface, GROW_EVERY * STEP);
+      }
+    }
+  }
+
+  private surfaceWorld(): SurfaceWorld {
+    const { scene, balls, settings, ledger, seed, spill } = this;
+    return { scene, balls, settings, ledger, seed, spill };
+  }
+
+  private placing(): Placing {
+    const { scene, balls, settings } = this;
+    return { scene, balls, settings, viewTop: this.view.y };
+  }
+}

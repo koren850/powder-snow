@@ -1,0 +1,189 @@
+/**
+ * The column arrays of lying snow, and reading and changing single spots in them.
+ * Column `i` covers CELL px from `surface.x + start + i * CELL`; its values are those at its middle.
+ */
+import { roundedTop } from '../geometry';
+import { clamp } from '../math';
+import { CELL, type SnowField, type Surface } from '../model';
+
+const LIP = 6; // px of snow that can hang past each end of an element
+const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
+
+export function createField(width: number, radius: number): SnowField {
+  const columns = Math.ceil((width + 2 * LIP) / CELL);
+  const base = new Float64Array(columns);
+  for (let column = 0; column < columns; column++) {
+    base[column] = roundedTop(width, radius, -LIP + (column + 0.5) * CELL);
+  }
+  return {
+    start: -LIP,
+    columns,
+    base,
+    depth: new Float64Array(columns),
+    firm: new Float64Array(columns),
+    cap: new Float64Array(columns),
+    ceiling: new Float64Array(columns).fill(Infinity),
+    flux: 0,
+    awake: false,
+    version: 0,
+  };
+}
+
+/** Fits a field to a new size, keeping its total area. */
+export function layoutField(field: SnowField, width: number, radius: number): void {
+  const fresh = createField(width, radius);
+  const before = columnSum(field.depth);
+  for (let column = 0; column < fresh.columns; column++) {
+    const source = ((column + 0.5) / fresh.columns) * field.columns - 0.5;
+    fresh.depth[column] = valueBetween(field.depth, source);
+    fresh.firm[column] = valueBetween(field.firm, source);
+    fresh.cap[column] = valueBetween(field.cap, source);
+  }
+
+  const after = columnSum(fresh.depth);
+  for (let column = 0; column < fresh.columns; column++) {
+    if (after > 0) {
+      fresh.depth[column]! *= before / after;
+      fresh.firm[column]! *= before / after;
+    } else {
+      // Every sample fell between the snow, so lay it out evenly rather than lose it.
+      fresh.depth[column] = before / fresh.columns;
+    }
+  }
+
+  const { columns, base, depth, firm, cap, ceiling } = fresh;
+  Object.assign(field, { columns, base, depth, firm, cap, ceiling });
+  markChanged(field);
+}
+
+/** The column under world position `x`, or -1 outside the field. */
+export function columnAt(surface: Surface, x: number): number {
+  const field = surface.field;
+  if (!field) return -1;
+  const column = Math.floor((x - surface.x - field.start) / CELL);
+  return column >= 0 && column < field.columns ? column : -1;
+}
+
+/** World x of the middle of a column. */
+export function columnX(surface: Surface, column: number): number {
+  return surface.x + surface.field!.start + (column + 0.5) * CELL;
+}
+
+/** World y of the snow top, or Infinity outside the field. */
+export function topAt(surface: Surface, x: number): number {
+  const column = columnAt(surface, x);
+  if (column < 0) return Infinity;
+  const field = surface.field!;
+  return surface.y + field.base[column]! - field.depth[column]!;
+}
+
+/** World y that a ball rests on in this column (architecture, section 4.4). */
+export function supportAt(surface: Surface, column: number, sink: number): number {
+  const field = surface.field;
+  if (!field || column < 0 || column >= field.columns) return Infinity;
+  const depth = field.depth[column]!;
+  // Past the ends of an element there is nothing to rest on until snow hangs there.
+  const x = columnX(surface, column) - surface.x;
+  if (depth <= 0 && (x < 0 || x > surface.width)) return Infinity;
+  const loose = depth - field.firm[column]!;
+  return surface.y + field.base[column]! - depth + Math.min(loose, sink);
+}
+
+/** Lays `area` of loose snow as a round heap about `spread` px each way. Returns the area that did not fit. */
+export function addSnow(surface: Surface, x: number, area: number, spread: number): number {
+  if (area <= 0 || columnAt(surface, x) < 0) return Math.max(0, area);
+  const field = surface.field!;
+  const reach = Math.max(spread, Math.sqrt(SOFT_REACH * area)) + CELL;
+  const first = Math.max(0, columnAt(surface, Math.max(x - reach, columnX(surface, 0))));
+  const last = Math.min(field.columns - 1, Math.floor((x + reach - surface.x - field.start) / CELL));
+
+  let left = area;
+  // A ball's ceiling can fill some columns, so what they refuse is offered again to the others.
+  for (let attempt = 0; attempt < 3 && left > 1e-9; attempt++) {
+    let weights = 0;
+    for (let column = first; column <= last; column++) {
+      if (field.depth[column]! < field.ceiling[column]!) weights += roundWeight(columnX(surface, column) - x, reach);
+    }
+    if (weights <= 0) break;
+
+    const perWeight = left / weights / CELL;
+    for (let column = first; column <= last; column++) {
+      const room = field.ceiling[column]! - field.depth[column]!;
+      if (room <= 0) continue;
+      const added = Math.min(room, perWeight * roundWeight(columnX(surface, column) - x, reach));
+      field.depth[column]! += added;
+      left -= added * CELL;
+    }
+  }
+  if (left < area) markChanged(field);
+  // Rounding leaves dust of 1e-13 px²; handed back, each speck would fly off as a crumb.
+  return left > 1e-9 ? left : 0;
+}
+
+/** Cuts a column down to world height `y`, leaving the rest pressed. Returns the area taken. */
+export function takeAbove(surface: Surface, column: number, y: number): number {
+  const field = surface.field;
+  if (!field || column < 0 || column >= field.columns) return 0;
+  const kept = Math.max(0, surface.y + field.base[column]! - y);
+  const taken = field.depth[column]! - kept;
+  if (taken <= 0) return 0;
+  field.depth[column] = kept;
+  field.firm[column] = kept;
+  markChanged(field);
+  return taken * CELL;
+}
+
+/** Scoops a soft hollow around `x`. Returns the area taken, at most `area`. */
+export function takeNear(surface: Surface, x: number, halfWidth: number, area: number): number {
+  const field = surface.field;
+  if (!field || area <= 0) return 0;
+  const reach = halfWidth + CELL;
+  const first = Math.max(0, Math.floor((x - reach - surface.x - field.start) / CELL));
+  const last = Math.min(field.columns - 1, Math.floor((x + reach - surface.x - field.start) / CELL));
+
+  let within = 0;
+  for (let column = first; column <= last; column++) {
+    within += field.depth[column]! * CELL * roundWeight(columnX(surface, column) - x, reach);
+  }
+  if (within <= 0) return 0;
+
+  let taken = 0;
+  for (let column = first; column <= last; column++) {
+    const share = Math.min(1, (area / within) * roundWeight(columnX(surface, column) - x, reach));
+    const removed = field.depth[column]! * share;
+    field.depth[column]! -= removed;
+    field.firm[column] = Math.min(field.firm[column]!, field.depth[column]!);
+    taken += removed * CELL;
+  }
+  if (taken > 0) markChanged(field);
+  return taken;
+}
+
+/** All snow belonging to a field, including what the wind has lifted and not yet put down. */
+export function totalArea(field: SnowField): number {
+  return columnSum(field.depth) * CELL + field.flux;
+}
+
+/** Call after changing the shape: it must be painted again and may now be too steep. */
+export function markChanged(field: SnowField): void {
+  field.version++;
+  field.awake = true;
+}
+
+/** 1 in the middle, falling smoothly to 0 at `reach`: the profile of every heap and hollow. */
+function roundWeight(distance: number, reach: number): number {
+  return Math.abs(distance) < reach ? 0.5 + 0.5 * Math.cos((Math.PI * distance) / reach) : 0;
+}
+
+function columnSum(values: Float64Array): number {
+  let sum = 0;
+  for (let column = 0; column < values.length; column++) sum += values[column]!;
+  return sum;
+}
+
+function valueBetween(values: Float64Array, position: number): number {
+  const at = clamp(position, 0, values.length - 1);
+  const index = Math.floor(at);
+  const next = Math.min(values.length - 1, index + 1);
+  return values[index]! + (values[next]! - values[index]!) * (at - index);
+}

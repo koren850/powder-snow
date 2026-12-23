@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import type { Grains, Ledger, Scene, Settings, Surface } from '../../../src/model';
+import { createGrains, emitGrain, stepGrains } from '../../../src/physics/air/grains';
+import { topAt, totalArea } from '../../../src/snow/field';
+import { box, ground, settings, solid, VIEW, windWith } from './scene';
+
+const STEP = 1 / 60;
+
+function fall(grains: Grains, seconds: number, surfaces: Surface[] = [], changes: Partial<Settings> = {}): Ledger {
+  const wind = windWith(changes);
+  const scene: Scene = { surfaces, width: VIEW.width, height: VIEW.height };
+  const ledger: Ledger = { created: 0, lost: 0 };
+  for (let step = 0; step < Math.round(seconds / STEP); step++) {
+    wind.step(STEP, settings(changes), VIEW, surfaces, []);
+    stepGrains(grains, STEP, wind, scene, settings(changes), ledger);
+  }
+  return ledger;
+}
+
+function inTheAir(grains: Grains): number {
+  return grains.area.subarray(0, grains.count).reduce((sum, area) => sum + area, 0);
+}
+
+function crumbs(count: number, x: number, y: number, vx = 0, vy = 0): Grains {
+  const grains = createGrains(600);
+  for (let i = 0; i < count; i++) emitGrain(grains, x + i, y, vx, vy, 4);
+  return grains;
+}
+
+describe('crumbs', () => {
+  it('keep all their snow when the store is full', () => {
+    const grains = crumbs(700, 100, 100);
+    expect(grains.count).toBe(600);
+    expect(inTheAir(grains)).toBe(2800);
+  });
+
+  it('land on a box with exactly their area', () => {
+    const lying = box();
+    const grains = crumbs(50, 500, 250, 30);
+    fall(grains, 2, [lying]);
+    expect(grains.count).toBe(0);
+    expect(totalArea(lying.field!)).toBeCloseTo(200, 6);
+  });
+
+  it('that miss the box land on the ground', () => {
+    const [lying, floor] = [box(), ground()];
+    const grains = crumbs(20, 100, 250);
+    const ledger = fall(grains, 3, [floor, lying]);
+    expect(grains.count).toBe(0);
+    expect(totalArea(floor.field!)).toBeCloseTo(80, 6);
+    expect(totalArea(lying.field!)).toBe(0);
+    expect(ledger.lost).toBe(0);
+  });
+
+  it('are counted as lost when they leave a world without ground', () => {
+    const grains = crumbs(20, 100, 250);
+    const ledger = fall(grains, 3);
+    expect(grains.count).toBe(0);
+    expect(ledger.lost).toBe(80);
+  });
+
+  it('rest on top of a full snow surface and not inside it', () => {
+    const lying = box();
+    const grains = crumbs(200, 500, 100);
+    fall(grains, 3, [lying]);
+    expect(totalArea(lying.field!)).toBeCloseTo(800, 6);
+    expect(topAt(lying, 600)).toBeLessThan(400);
+  });
+
+  it('are carried by the wind, and fly freely where there is no air', () => {
+    const driven = (changes: Partial<Settings>) => {
+      const grains = crumbs(1, 100, 100);
+      fall(grains, 0.5, [], changes);
+      return grains.x[0]!;
+    };
+    expect(driven({ wind: 200, gustiness: 0 })).toBeGreaterThan(130);
+    expect(driven({})).toBe(100);
+    expect(driven({ wind: 200, airDrag: 0 })).toBe(100);
+  });
+
+  it('fall under gravity, slower on the moon', () => {
+    const drop = (gravity: number) => {
+      const grains = crumbs(1, 100, 100);
+      fall(grains, 0.3, [], { gravity });
+      return grains.y[0]! - 100;
+    };
+    expect(drop(1)).toBeGreaterThan(50);
+    expect(drop(0.17)).toBeLessThan(drop(1) / 4);
+  });
+
+  it('slide off an element that holds no snow', () => {
+    const [shelf, floor] = [solid(400, 500, 100, 20), ground()];
+    const grains = crumbs(5, 420, 450);
+    fall(grains, 0.4, [floor, shelf]);
+    for (let i = 0; i < grains.count; i++) expect(grains.y[i]!).toBeLessThanOrEqual(500);
+    fall(grains, 4, [floor, shelf]);
+    expect(totalArea(floor.field!)).toBeCloseTo(20, 6);
+  });
+
+  it('stop at the side of an element and at the walls', () => {
+    const block = solid(400, 0, 100, 800);
+    const grains = crumbs(1, 380, 100, 900);
+    emitGrain(grains, 10, 100, -900, 0, 4);
+    fall(grains, 0.2, [block]);
+    expect(grains.x[0]!).toBeLessThanOrEqual(400);
+    expect(grains.x[1]!).toBe(0);
+  });
+});

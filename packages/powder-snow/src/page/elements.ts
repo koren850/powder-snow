@@ -1,0 +1,131 @@
+/** Finds the elements that take part and keeps their positions up to date (architecture, sections 2.4 and 3.4). */
+import type { SurfaceSpec } from '../model';
+import { asList, checkSelector, findElements, type ElementKind, type ElementList } from './find';
+import { cornerRadius, sameSpecs } from './specs';
+import type { Stage } from './stage';
+
+export type { ElementList };
+
+const QUERY_GAP = 100; // ms at least between two searches of the page
+const FULL_INTERVAL = 500; // ms between reads of every element, to catch what no event announces
+const MOVING_FOR = 500; // ms an element is read every frame after it last moved
+
+export interface ElementWatcher {
+  measure(now: number): void; // `now` in ms; calls onChange when something differs
+  refresh(): void;
+  idOf(element: string | Element): number | null;
+  destroy(): void;
+}
+
+interface Watched {
+  element: Element;
+  kind: ElementKind;
+  pinned: boolean; // fixed or sticky: it moves in the content whenever the page scrolls
+  movedAt: number;
+  spec: SurfaceSpec;
+}
+
+/** Whether the element or one of its ancestors stays put while the page scrolls. */
+function isPinned(element: Element): boolean {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const { position } = getComputedStyle(node);
+    if (position === 'fixed' || position === 'sticky') return true;
+  }
+  return false;
+}
+
+export function watchElements(
+  stage: Stage,
+  target: HTMLElement | null,
+  surfaces: ElementList,
+  solids: ElementList,
+  onChange: (specs: SurfaceSpec[]) => void,
+): ElementWatcher {
+  for (const item of [...asList(surfaces), ...asList(solids)]) if (typeof item === 'string') checkSelector(item);
+
+  const ids = new WeakMap<Element, number>();
+  let nextId = 1; // 0 is the ground
+  let watched: Watched[] = [];
+  let reported: SurfaceSpec[] = [];
+  let listStale = true;
+  let positionsStale = true;
+  let queriedAt = -Infinity;
+  let readAt = -Infinity;
+
+  const markPositions = () => (positionsStale = true);
+  const resizes = new ResizeObserver(markPositions);
+  const mutations = new MutationObserver((records) => {
+    // Our own canvas moves every frame, which says nothing about the page.
+    if (records.some((record) => record.target !== stage.canvas)) listStale = true;
+  });
+  mutations.observe(target ?? document.body, { subtree: true, childList: true, attributes: true });
+  window.addEventListener('scroll', markPositions, { capture: true, passive: true });
+  window.addEventListener('resize', markPositions);
+  window.addEventListener('transitionend', markPositions, true);
+
+  function read(entry: Watched, now: number): void {
+    const box = entry.element.getBoundingClientRect();
+    const style = getComputedStyle(entry.element);
+    const { x, y } = stage.toWorld(box.left, box.top);
+    const radius = cornerRadius([style.borderTopLeftRadius, style.borderTopRightRadius], box.width, box.height);
+    const active = box.width > 0 && box.height > 0 && style.visibility !== 'hidden';
+    const old = entry.spec;
+    if (old.width > 0 && (old.x !== x || old.y !== y || old.width !== box.width)) entry.movedAt = now;
+    entry.spec = { id: old.id, kind: old.kind, x, y, width: box.width, height: box.height, radius, active };
+  }
+
+  function query(): void {
+    const known = new Map(watched.map((entry) => [entry.element, entry]));
+    watched = [...findElements(target, surfaces, solids)].map(([element, kind]) => {
+      let id = ids.get(element);
+      if (id === undefined) ids.set(element, (id = nextId++));
+      const old = known.get(element);
+      const spec = old?.spec ?? { id, kind, x: 0, y: 0, width: 0, height: 0, radius: 0, active: false };
+      return { element, kind, movedAt: old?.movedAt ?? -Infinity, pinned: isPinned(element), spec: { ...spec, kind } };
+    });
+    resizes.disconnect();
+    for (const entry of watched) resizes.observe(entry.element);
+  }
+
+  function measure(now: number): void {
+    if (listStale && now - queriedAt >= QUERY_GAP) {
+      query();
+      listStale = false;
+      positionsStale = true;
+      queriedAt = now;
+    }
+    const full = positionsStale || now - readAt >= FULL_INTERVAL;
+    if (full) {
+      readAt = now;
+      positionsStale = false;
+    }
+    for (const entry of watched) {
+      if (full || entry.pinned || now - entry.movedAt < MOVING_FOR) read(entry, now);
+    }
+    const specs = watched.map((entry) => entry.spec);
+    if (!sameSpecs(reported, specs)) {
+      reported = specs;
+      onChange(specs);
+    }
+  }
+
+  return {
+    measure,
+    refresh() {
+      listStale = true;
+      positionsStale = true;
+      queriedAt = -Infinity;
+    },
+    idOf(element) {
+      const found = typeof element === 'string' ? (target ?? document).querySelector(element) : element;
+      return watched.find((entry) => entry.element === found)?.spec.id ?? null;
+    },
+    destroy() {
+      resizes.disconnect();
+      mutations.disconnect();
+      window.removeEventListener('scroll', markPositions, true);
+      window.removeEventListener('resize', markPositions);
+      window.removeEventListener('transitionend', markPositions, true);
+    },
+  };
+}

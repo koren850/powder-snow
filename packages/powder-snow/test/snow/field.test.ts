@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { CELL } from '../../src/model';
+import { addSnow, columnAt, layoutField, supportAt, takeAbove, takeNear, topAt } from '../../src/snow/field';
+import { area, box, cover, depthAt, sharpestCrest, steepestStep } from './surfaces';
+
+describe('a field', () => {
+  it('has a column per 3 px, reaching 6 px past each end and following the corners', () => {
+    const surface = box();
+    const field = surface.field!;
+    expect(field.start).toBe(-6);
+    expect(field.columns).toBe(Math.ceil(668 / CELL));
+    expect(columnAt(surface, 320 - 6)).toBe(0);
+    expect(columnAt(surface, 320 - 7)).toBe(-1);
+    expect(columnAt(surface, 320 + 656 + 7)).toBe(-1);
+    expect(field.base[0]).toBe(20);
+    expect(field.base[columnAt(surface, 648)]).toBe(0);
+  });
+
+  it('puts the snow top above the element', () => {
+    const surface = box();
+    cover(surface, 24);
+    expect(topAt(surface, 648)).toBe(376);
+    expect(topAt(surface, 100)).toBe(Infinity);
+  });
+
+  it('lets a ball sink into loose snow only as far as asked', () => {
+    const surface = box();
+    cover(surface, 24);
+    const column = columnAt(surface, 648);
+    expect(supportAt(surface, column, 1.5)).toBe(377.5);
+    surface.field!.firm[column] = 24;
+    expect(supportAt(surface, column, 1.5)).toBe(376);
+    surface.field!.firm[column] = 23;
+    expect(supportAt(surface, column, 1.5)).toBe(377);
+  });
+
+  it('gives a ball nothing to rest on past an end until snow hangs there', () => {
+    const surface = box();
+    expect(supportAt(surface, 0, 1.5)).toBe(Infinity);
+    surface.field!.depth[0] = 2;
+    expect(supportAt(surface, 0, 1.5)).toBe(400 + 20 - 2 + 1.5);
+  });
+});
+
+describe('adding snow', () => {
+  it('lays a round soft heap holding exactly the area given', () => {
+    const surface = box();
+    expect(addSnow(surface, 648, 900, 6)).toBeCloseTo(0, 9);
+    expect(area(surface)).toBeCloseTo(900, 8);
+    expect(depthAt(surface, 648)).toBeGreaterThan(depthAt(surface, 670));
+    expect(steepestStep(surface)).toBeLessThan(2.7);
+    expect(sharpestCrest(surface)).toBeLessThan(1);
+  });
+
+  it('returns what would land outside the field', () => {
+    const surface = box();
+    expect(addSnow(surface, 100, 50, 6)).toBe(50);
+    expect(area(surface)).toBe(0);
+  });
+
+  it('never fills above the ceiling a ball sets, and returns the rest', () => {
+    const surface = box();
+    surface.field!.ceiling.fill(2);
+    const left = addSnow(surface, 648, 900, 6);
+    expect(Math.max(...surface.field!.depth)).toBeLessThanOrEqual(2);
+    expect(left).toBeGreaterThan(0);
+    expect(area(surface) + left).toBeCloseTo(900, 8);
+  });
+});
+
+describe('taking snow', () => {
+  it('cuts a column down to a height and presses the rest', () => {
+    const surface = box();
+    cover(surface, 24);
+    const column = columnAt(surface, 648);
+    expect(takeAbove(surface, column, 390)).toBeCloseTo(14 * CELL, 9);
+    expect(surface.field!.depth[column]).toBe(10);
+    expect(surface.field!.firm[column]).toBe(10);
+    expect(takeAbove(surface, column, 380)).toBe(0);
+  });
+
+  it('scoops no more than asked, deepest in the middle', () => {
+    const surface = box();
+    cover(surface, 24);
+    const before = area(surface);
+    const taken = takeNear(surface, 648, 20, 300);
+    expect(taken).toBeCloseTo(300, 8);
+    expect(before - area(surface)).toBeCloseTo(taken, 8);
+    expect(depthAt(surface, 648)).toBeLessThan(depthAt(surface, 664));
+  });
+
+  it('cannot take snow that is not there', () => {
+    expect(takeNear(box(), 648, 20, 300)).toBe(0);
+  });
+});
+
+describe('changing the width', () => {
+  it.each([200, 500, 657, 1200])('keeps all the snow at %d px', (width) => {
+    const surface = box();
+    cover(surface, 24);
+    addSnow(surface, 500, 1200, 20);
+    surface.field!.firm.set(surface.field!.depth.map((depth) => depth / 2));
+    const before = area(surface);
+    const version = surface.field!.version;
+
+    layoutField(surface.field!, width, 20);
+    surface.width = width;
+
+    const field = surface.field!;
+    expect(area(surface)).toBeCloseTo(before, 6);
+    expect(field.columns).toBe(Math.ceil((width + 12) / CELL));
+    expect(field.depth.length).toBe(field.columns);
+    expect(field.version).toBeGreaterThan(version);
+    field.depth.forEach((depth, column) => expect(field.firm[column]).toBeLessThanOrEqual(depth + 1e-9));
+  });
+});

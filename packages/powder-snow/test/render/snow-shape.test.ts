@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { boundsOf, snowRuns } from '../../src/render/snow-shape';
+import { createField } from '../../src/snow/field';
+
+const WIDTH = 656;
+const RADIUS = 20;
+
+function field(depth: (x: number) => number) {
+  const made = createField(WIDTH, RADIUS);
+  for (let column = 0; column < made.columns; column++) made.depth[column] = depth(made.start + column * 3 + 1.5);
+  return made;
+}
+
+describe('the outline of lying snow', () => {
+  it('is nothing when there is no snow', () => {
+    expect(
+      snowRuns(
+        field(() => 0),
+        1,
+        'surface',
+      ),
+    ).toEqual([]);
+    expect(boundsOf([])).toBeNull();
+  });
+
+  it('follows the rounded corners and hangs a little past both ends', () => {
+    const [run] = snowRuns(
+      field(() => 12),
+      1,
+      'surface',
+    );
+    const first = run![0]!;
+    const last = run![run!.length - 1]!;
+    expect(first.x).toBeLessThan(0);
+    expect(first.x).toBeGreaterThanOrEqual(-6);
+    expect(last.x).toBeGreaterThan(WIDTH);
+    expect(last.x).toBeLessThanOrEqual(WIDTH + 6);
+    // The lower edge is down by the corner radius at the ends, and on the top of the box in the middle.
+    expect(first.bottom).toBeGreaterThan(RADIUS - 1);
+    const middle = run![Math.floor(run!.length / 2)]!;
+    expect(Math.abs(middle.bottom - 1)).toBeLessThanOrEqual(1.5);
+  });
+
+  it('has a lower edge that waves a little, and a flat one on the ground', () => {
+    const edge = (kind: 'surface' | 'ground') =>
+      snowRuns(
+        field(() => 20),
+        1,
+        kind,
+      )[0]!
+        .filter((point) => point.x > 40 && point.x < 600)
+        .map((point) => point.bottom);
+    const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+    expect(spread(edge('surface'))).toBeGreaterThan(0.5);
+    expect(spread(edge('surface'))).toBeLessThan(3);
+    expect(spread(edge('ground'))).toBe(0);
+  });
+
+  it('splits where the snow has been wiped away', () => {
+    const runs = snowRuns(
+      field((x) => (x > 300 && x < 360 ? 0 : 20)),
+      1,
+      'surface',
+    );
+    expect(runs).toHaveLength(2);
+    expect(runs[0]!.at(-1)!.x).toBeLessThan(301);
+    expect(runs[1]![0]!.x).toBeGreaterThan(359);
+  });
+
+  it('reaches as high as the deepest snow', () => {
+    const bounds = boundsOf(
+      snowRuns(
+        field(() => 50),
+        1,
+        'surface',
+      ),
+    )!;
+    expect(bounds.top).toBeCloseTo(-50, 0);
+  });
+});

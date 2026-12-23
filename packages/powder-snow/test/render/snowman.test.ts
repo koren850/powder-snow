@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import type { Ball } from '../../src/model';
+import { findSnowmen } from '../../src/render/snowman-layout';
+import { isWaving, waveAngle } from '../../src/render/snowman-features';
+
+const ball = (x: number, y: number, radius: number, level: number, held = false) =>
+  ({ x, y, radius, level, held }) as Ball;
+
+describe('who wears the face', () => {
+  it('is the top ball of a stack of two, with arms on the one below', () => {
+    const [body, head] = [ball(100, 100, 20, 1), ball(100, 68, 14, 2)];
+    expect(findSnowmen([body, head])).toEqual([{ head, body, balls: 2 }]);
+  });
+
+  it('is only the top of a stack of three, which therefore gets a scarf', () => {
+    const [bottom, middle, head] = [ball(100, 100, 24, 1), ball(102, 62, 18, 2), ball(104, 34, 12, 3)];
+    expect(findSnowmen([head, bottom, middle])).toEqual([{ head, body: middle, balls: 3 }]);
+  });
+
+  it('is nobody for single balls, balls side by side, or a ball being held', () => {
+    expect(findSnowmen([ball(100, 100, 20, 1), ball(140, 100, 20, 1)])).toEqual([]);
+    expect(findSnowmen([ball(100, 100, 20, 1), ball(100, 68, 14, 2, true)])).toEqual([]);
+    expect(findSnowmen([ball(100, 100, 20, 1), ball(400, 68, 14, 2)])).toEqual([]);
+  });
+
+  it('keeps two snowmen apart', () => {
+    const balls = [ball(100, 100, 20, 1), ball(100, 68, 14, 2), ball(300, 100, 20, 1), ball(300, 68, 14, 2)];
+    expect(findSnowmen(balls).map((snowman) => snowman.body.x)).toEqual([100, 300]);
+  });
+});
+
+describe('the waving arm', () => {
+  it('waves briefly and then rests', () => {
+    const angles = Array.from({ length: 100 }, (_, step) => Math.abs(waveAngle(step * 0.02)));
+    expect(Math.max(...angles)).toBeGreaterThan(0.3);
+    expect(waveAngle(3)).toBe(0);
+    expect(isWaving(1)).toBe(true);
+    expect(isWaving(3)).toBe(false);
+  });
+});

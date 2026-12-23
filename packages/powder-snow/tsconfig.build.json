@@ -1,0 +1,9 @@
+{
+  // The library on its own, so that no Node global can slip into it.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["src"]
+}

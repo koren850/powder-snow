@@ -1,0 +1,42 @@
+{
+  "name": "powder-snow",
+  "version": "0.0.0",
+  "description": "Snow for any web page: it falls, piles up, and rolls into snowballs and snowmen.",
+  "keywords": [
+    "snow",
+    "canvas",
+    "physics",
+    "snowman",
+    "effect"
+  ],
+  "author": "koren850",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/koren850/powder-snow.git",
+    "directory": "packages/powder-snow"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./settings": {
+      "types": "./dist/settings.d.ts",
+      "default": "./dist/settings.js"
+    }
+  },
+  "unpkg": "./dist/powder-snow.global.js",
+  "jsdelivr": "./dist/powder-snow.global.js",
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.build.json && tsc -p tsconfig.no-dom.json",
+    "docs": "vitest run test/settings/docs --update"
+  }
+}

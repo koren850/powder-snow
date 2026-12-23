@@ -1,0 +1,126 @@
+/** A picture of each ball, redrawn only when the ball has turned or grown enough to see. */
+import type { Ball } from '../model';
+import { traceBall } from './ball-shape';
+import { createCanvas, createGrain, createSoftDot } from './textures';
+import type { Theme } from './theme';
+
+const MARGIN = 1.12; // room around the radius for the irregular outline
+const TURN_STEP = 0.08; // rad; a smaller turn is not visible
+const SIZE_STEP = 0.5; // px of radius (architecture, section 7)
+// Lumps turn with the ball, which is what makes rolling visible: [angle, distance, size], in radii.
+const LUMPS = [
+  [0.6, 0.5, 0.9],
+  [2.9, 0.35, 0.7],
+  [4.4, 0.6, 0.6],
+] as const;
+const LUMP_OPACITY = 0.16;
+const SHADE_OPACITY = 0.62;
+const LIGHT_OPACITY = 0.5;
+
+export interface Sprite {
+  canvas: HTMLCanvasElement;
+  half: number; // px from the centre to each edge
+  key: string;
+}
+
+export function createBallSprites(theme: Theme): {
+  spriteFor(ball: Ball, angle: number, ratio: number, shading: number): Sprite;
+  forget(alive: ReadonlySet<number>): void;
+} {
+  const sprites = new Map<number, Sprite>();
+  const dot = createSoftDot(theme.shade);
+  const grain = createGrain(theme.shade);
+  const highlight = createSoftDot('#ffffff');
+  const layer = createCanvas(1, 1); // scratch space for the shade
+
+  /** Light comes from the upper left, whichever way the ball has turned. */
+  function shade(context: CanvasRenderingContext2D, radius: number, shading: number): void {
+    const gradient = context.createRadialGradient(
+      -0.35 * radius,
+      -0.4 * radius,
+      0,
+      -0.1 * radius,
+      -0.1 * radius,
+      1.25 * radius,
+    );
+    gradient.addColorStop(0, 'rgba(0,0,0,0)');
+    gradient.addColorStop(0.45, 'rgba(0,0,0,0.05)');
+    gradient.addColorStop(1, 'rgba(0,0,0,1)');
+    // The gradient is first made of the shade colour on its own canvas, so that any CSS colour works.
+    const size = context.canvas.width;
+    layer.width = size;
+    layer.height = size;
+    const paint = layer.getContext('2d')!;
+    paint.setTransform(context.getTransform());
+    paint.fillStyle = gradient;
+    paint.fillRect(-radius * MARGIN, -radius * MARGIN, 2 * radius * MARGIN, 2 * radius * MARGIN);
+    paint.globalCompositeOperation = 'source-in';
+    paint.fillStyle = theme.shade;
+    paint.fillRect(-radius * MARGIN, -radius * MARGIN, 2 * radius * MARGIN, 2 * radius * MARGIN);
+    context.save();
+    context.globalAlpha = Math.min(1, SHADE_OPACITY * shading);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.drawImage(layer, 0, 0);
+    context.restore();
+  }
+
+  function draw(sprite: Sprite, ball: Ball, radius: number, angle: number, ratio: number, shading: number): void {
+    const size = Math.ceil(2 * sprite.half * ratio);
+    sprite.canvas.width = size;
+    sprite.canvas.height = size;
+    const context = sprite.canvas.getContext('2d')!;
+    context.setTransform(ratio, 0, 0, ratio, size / 2, size / 2);
+
+    context.save();
+    context.rotate(angle);
+    const outline = new Path2D();
+    traceBall(outline, ball.seed, radius);
+    context.fillStyle = theme.snow;
+    context.fill(outline);
+    context.globalCompositeOperation = 'source-atop';
+    context.globalAlpha = Math.min(1, LUMP_OPACITY * shading);
+    for (const [direction, distance, width] of LUMPS) {
+      const x = Math.cos(direction + ball.seed) * distance * radius;
+      const y = Math.sin(direction + ball.seed) * distance * radius;
+      context.drawImage(dot, x - (width * radius) / 2, y - (width * radius) / 2, width * radius, width * radius);
+    }
+    context.globalAlpha = Math.min(1, shading);
+    context.fillStyle = context.createPattern(grain, 'repeat')!;
+    context.fillRect(-radius * MARGIN, -radius * MARGIN, 2 * radius * MARGIN, 2 * radius * MARGIN);
+    context.restore();
+
+    context.globalCompositeOperation = 'source-atop';
+    shade(context, radius, shading);
+    context.globalAlpha = LIGHT_OPACITY * Math.min(1, shading);
+    context.drawImage(highlight, -0.85 * radius, -0.9 * radius, 1.1 * radius, 1.1 * radius);
+    if (theme.rim > 0) {
+      context.globalAlpha = theme.rim;
+      context.rotate(angle);
+      context.strokeStyle = theme.shade;
+      context.lineWidth = 2;
+      context.stroke(outline);
+    }
+  }
+
+  return {
+    spriteFor(ball, angle, ratio, shading) {
+      const radius = Math.round(ball.radius / SIZE_STEP) * SIZE_STEP;
+      const turn = Math.round(angle / TURN_STEP);
+      const key = `${radius}/${turn}/${ratio}/${shading}`;
+      let sprite = sprites.get(ball.id);
+      if (!sprite) {
+        sprite = { canvas: createCanvas(1, 1), half: 0, key: '' };
+        sprites.set(ball.id, sprite);
+      }
+      if (sprite.key !== key) {
+        sprite.key = key;
+        sprite.half = radius * MARGIN;
+        draw(sprite, ball, radius, turn * TURN_STEP, ratio, shading);
+      }
+      return sprite;
+    },
+    forget(alive) {
+      for (const id of sprites.keys()) if (!alive.has(id)) sprites.delete(id);
+    },
+  };
+}

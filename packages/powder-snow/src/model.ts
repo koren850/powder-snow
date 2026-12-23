@@ -1,0 +1,161 @@
+/** The data shapes that modules share. See docs/architecture.md, sections 3 and 6.3. */
+import type { Settings } from './settings/definitions';
+
+export const CELL = 3; // px per snow column: fine enough for a footprint, cheap enough for a wide page
+export const STEP = 1 / 60; // seconds per simulation step, the same on every screen
+export const GRAVITY = 1500; // px/s² at gravity 1; a dropped ball was measured at 1490
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type SurfaceKind = 'surface' | 'solid' | 'ground';
+
+/** An obstacle as measured on the page. */
+export interface SurfaceSpec extends Rect {
+  id: number;
+  radius: number; // corner radius
+  kind: 'surface' | 'solid';
+  active: boolean; // false while the element is hidden
+}
+
+export interface Surface extends Rect {
+  id: number;
+  radius: number;
+  kind: SurfaceKind;
+  active: boolean;
+  field: SnowField | null; // null for a solid
+}
+
+/** The snow lying on one surface, one value per column. All heights are px, measured upwards from the base. */
+export interface SnowField {
+  start: number; // x of column 0, relative to surface.x (negative: the lip)
+  columns: number;
+  base: Float64Array; // how far the rounded top is below surface.y
+  depth: Float64Array; // all snow above the base
+  firm: Float64Array; // the pressed part of depth, never more than depth
+  cap: Float64Array; // natural maximum depth
+  ceiling: Float64Array; // maximum allowed by balls above; Infinity when free
+  flux: number; // snow lifted by the wind and not yet put down, px²
+  awake: boolean; // may still slide
+  version: number; // increases when the shape changes
+}
+
+export interface Scene {
+  surfaces: Surface[];
+  width: number;
+  height: number;
+}
+
+export interface Ball {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  vx: number;
+  vy: number;
+  spin: number; // rad/s
+  previousX: number; // position one step ago, for drawing between steps
+  previousY: number;
+  previousAngle: number;
+  radius: number;
+  area: number; // snow it holds, px²
+  mass: number;
+  inertia: number;
+  support: number; // surface id it rests on, -1 for none
+  level: number; // 1 at the bottom of a stack
+  held: boolean;
+  asleep: boolean;
+  calmFor: number; // seconds it has been still
+  seed: number; // outline irregularity, drawing only
+  flat: number; // share of the radius flattened off its underside once it has settled
+}
+
+/** One joint between two balls. Only physics/bonds.ts reads the solver values. */
+export interface Bond {
+  a: Ball;
+  b: Ball;
+  age: number; // seconds; a young joint is weak
+  load: number; // above 1 the joint breaks
+  dirA: number; // where the joint sits, as an angle in ball a's own frame
+  dirB: number; // the same for ball b
+  turn: number; // the angle between the balls that the joint holds
+  impulseX: number; // impulses kept from the last substep, to start the next one
+  impulseY: number;
+  impulseTurn: number;
+}
+
+/** The hand holding a ball. */
+export interface Grip {
+  ball: Ball;
+  goalX: number;
+  goalY: number;
+  offsetX: number; // from the ball's centre to where it was taken
+  offsetY: number;
+}
+
+/** A moving pointer that shoves balls. */
+export interface Pusher {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+}
+
+/** Falling flakes. Only the first `count` entries of each array are alive. */
+export interface Flakes {
+  count: number;
+  x: Float32Array;
+  y: Float32Array;
+  vx: Float32Array;
+  vy: Float32Array;
+  size: Float32Array; // diameter in px before the flakeSize setting
+  phase: Float32Array; // where the flake is in its flutter, rad
+}
+
+/** Crumbs: snow in the air. Unlike flakes, each carries an area that is conserved. */
+export interface Grains {
+  count: number;
+  x: Float32Array;
+  y: Float32Array;
+  vx: Float32Array;
+  vy: Float32Array;
+  area: Float32Array; // px²
+}
+
+export interface Air {
+  // horizontal, px/s; `gustShift` reads the gusts that many px further along, as for a flake deeper in the scene
+  speedAt(x: number, y: number, gustShift?: number): number;
+}
+
+/** Takes loose snow that is leaving a field. */
+export type Spill = (x: number, y: number, area: number, vx: number) => void;
+
+/** Running totals of snow that entered and left the world, px². */
+export interface Ledger {
+  created: number;
+  lost: number;
+}
+
+export type BreakReason = 'impact' | 'size' | 'limit' | 'stack' | 'bond';
+
+export type WorldEvent =
+  | { type: 'snowman'; x: number; y: number; balls: number }
+  | { type: 'break'; x: number; y: number; radius: number; reason: BreakReason };
+
+export type PointerKind = 'mouse' | 'touch' | 'pen';
+
+export interface PointerSample {
+  x: number; // world px
+  y: number;
+  time: number; // seconds, from any fixed start
+  kind: PointerKind;
+}
+
+export type CursorHint = 'none' | 'grab' | 'grabbing';
+
+export type { Settings };

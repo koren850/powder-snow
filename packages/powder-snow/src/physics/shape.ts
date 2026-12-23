@@ -1,0 +1,47 @@
+/** The size of a ball and of the dent it makes: facts that several parts of the physics must agree on. */
+import { radiusForArea } from '../geometry';
+import type { Ball } from '../model';
+
+export const SUPPORTING_NORMAL = -0.5; // a contact normal pointing at least this far up carries weight
+export const NESTLE = 0.18; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
+export const TOUCHING = 0.6; // px of gap still counted as touching: the 0.25 px allowed overlap and some slack
+
+const SINK_BASE = 1; // px that even the smallest ball presses into loose snow
+const SINK_PER_RADIUS = 0.04; // bigger balls are heavier, so they press a little deeper
+
+/** A ball with what the physics remembers about it between steps. */
+export interface SettledBall extends Ball {
+  group: number; // balls that fell asleep together share this and wake together
+  restLine: number; // world y of the snow that held it when it fell asleep
+}
+
+/** How far a ball presses into loose snow before the snow holds it. */
+export function sinkOf(radius: number): number {
+  return SINK_BASE + SINK_PER_RADIUS * radius;
+}
+
+export function flatOf(ball: Ball): number {
+  return ball.flat;
+}
+
+/** Distance from the centre to the underside, which is flattened on a ball that has settled. */
+export function soleOf(ball: Ball): number {
+  return ball.radius * (1 - flatOf(ball));
+}
+
+/**
+ * Sets radius, mass and inertia from the area. Snow that joins a ball was at rest, so a growing ball slows down and
+ * keeps its momentum and spin momentum.
+ */
+export function setBallArea(ball: Ball, area: number): void {
+  const oldMass = ball.mass;
+  const oldInertia = ball.inertia;
+  ball.area = area;
+  ball.radius = radiusForArea(area);
+  ball.mass = ball.radius ** 3; // a ball, so weight grows with the cube
+  ball.inertia = 0.4 * ball.mass * ball.radius ** 2; // a solid sphere
+  if (ball.mass <= oldMass) return;
+  ball.vx *= oldMass / ball.mass;
+  ball.vy *= oldMass / ball.mass;
+  ball.spin *= oldInertia / ball.inertia;
+}

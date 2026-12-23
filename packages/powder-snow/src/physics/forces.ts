@@ -1,0 +1,31 @@
+/** What acts on every free ball: its weight and the air (architecture, section 4.8). */
+import { GRAVITY } from '../model';
+import type { Air, Ball, Settings } from '../model';
+
+const AIR = 0.003; // drag per px of radius; a 14 px ball falls at 1200 px/s after 500 px, as measured
+const WIND_GAIN = 3.5; // the scene's wind speeds are small compared with real ones
+export const MAX_SPEED = 3000; // px/s; no tunnelling at 480 substeps a second
+
+/** How hard the air pushes a resting ball sideways, px/s². */
+export function windPush(ball: Ball, air: Air, settings: Settings): number {
+  const wind = WIND_GAIN * air.speedAt(ball.x, ball.y);
+  return (AIR * settings.airDrag * wind * wind) / ball.radius;
+}
+
+export function applyGravityAndAir(ball: Ball, air: Air, settings: Settings, h: number): void {
+  ball.vy += GRAVITY * settings.gravity * h;
+
+  const relativeX = WIND_GAIN * air.speedAt(ball.x, ball.y) - ball.vx;
+  const relativeY = -ball.vy;
+  const rate = (AIR * settings.airDrag * Math.hypot(relativeX, relativeY) * h) / ball.radius;
+  const share = rate / (1 + rate); // solved implicitly: a small ball in a gale never overshoots the wind
+  ball.vx += relativeX * share;
+  ball.vy += relativeY * share;
+}
+
+export function limitSpeed(ball: Ball): void {
+  const speed = Math.hypot(ball.vx, ball.vy);
+  if (speed <= MAX_SPEED) return;
+  ball.vx *= MAX_SPEED / speed;
+  ball.vy *= MAX_SPEED / speed;
+}

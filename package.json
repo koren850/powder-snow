@@ -1,0 +1,32 @@
+{
+  "name": "powder-snow-workspace",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspace powder-snow",
+    "test": "npm run test --workspace powder-snow",
+    "typecheck": "npm run typecheck --workspace powder-snow",
+    "docs": "npm run docs --workspace powder-snow",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "size": "npm run build && node scripts/size.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "tsdown": "^0.23.11",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

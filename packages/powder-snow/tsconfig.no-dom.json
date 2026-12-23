@@ -1,0 +1,20 @@
+{
+  // The simulation, checked without the DOM library (architecture, section 1, rule 1).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": [
+    "types/dom-free-globals.d.ts",
+    "src/model.ts",
+    "src/math.ts",
+    "src/geometry.ts",
+    "src/errors.ts",
+    "src/world.ts",
+    "src/settings",
+    "src/snow",
+    "src/physics",
+    "src/interaction/hand.ts"
+  ]
+}

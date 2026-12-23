@@ -1,0 +1,155 @@
+/** Which balls are held up by what, how a settled ball flattens, and sleeping (architecture, sections 4.6, 4.7). */
+import type { Air, Ball, Bond, Scene, Settings, Surface } from '../model';
+import { columnAt, supportAt } from '../snow/field';
+import { windPush } from './forces';
+import { sinkOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
+import { GRAVITY } from '../model';
+import type { Contact } from './solver';
+
+const FLAT_ALONE = 0.08; // share of the radius a calm ball settles
+const FLAT_LOADED = 0.14; // the same with others on top: weight shows
+const FLATTEN_RATE = 0.35; // share per second, so a ball is fully settled within half a second
+const ROUNDING_RATE = 1.4; // share per second; a ball set rolling is round again at once
+const CALM_SPEED = 5; // px/s of travel and of rim speed
+const SLEEP_AFTER = 0.5; // s of calm
+const STEEP_ENOUGH = 0.5; // cosine of 60° from upright: a ball further to the side leans on, not stands on
+const SNOW_DROP = 0.5; // px the snow under a sleeping ball may sink before it wakes
+const SNOW_HOLD = 0.15; // rolling resistance of a ball asleep on snow, as a share of gravity
+const ELEMENT_HOLD = 0.03; // the same on a bare element
+
+/** One ball resting on another. */
+export interface Link {
+  upper: Ball;
+  lower: Ball;
+}
+
+export function findLinks(contacts: readonly Contact[], count: number, bonds: readonly Bond[]): Link[] {
+  const links: Link[] = [];
+  for (let i = 0; i < count; i++) {
+    const { a, b, gap } = contacts[i]!;
+    if (b && gap <= TOUCHING) links.push(a.y < b.y ? { upper: a, lower: b } : { upper: b, lower: a });
+  }
+  for (const { a, b } of bonds) links.push({ upper: a, lower: b });
+  return links;
+}
+
+/** Works out each awake ball's surface and its height in a stack. `balls` must be ordered lowest first. */
+export function findSupport(balls: readonly Ball[], contacts: readonly Contact[], count: number, links: Link[]): void {
+  for (const ball of balls) {
+    if (ball.asleep) continue;
+    ball.support = -1;
+    ball.level = 1;
+  }
+  for (let i = 0; i < count; i++) {
+    const { a, b, gap, normalY, surfaceId } = contacts[i]!;
+    if (!b && !a.held && surfaceId >= 0 && gap <= TOUCHING && normalY < SUPPORTING_NORMAL) a.support = surfaceId;
+  }
+  for (const ball of balls) {
+    if (ball.asleep || ball.held || ball.support >= 0) continue;
+    for (const { upper, lower } of links) {
+      // The ball below has been done already, because it is lower.
+      if (upper !== ball || lower.support < 0 || lower.level < ball.level || !isOnTop(upper, lower)) continue;
+      ball.support = lower.support;
+      ball.level = lower.level + 1;
+    }
+  }
+}
+
+function isOnTop(upper: Ball, lower: Ball): boolean {
+  return lower.y - upper.y >= STEEP_ENOUGH * Math.hypot(upper.x - lower.x, upper.y - lower.y);
+}
+
+/** Updates how long each ball has been still, and how far it has settled. */
+export function settle(balls: readonly SettledBall[], links: readonly Link[], dt: number): void {
+  for (const ball of balls) {
+    if (ball.asleep) continue;
+    const still = !ball.held && isStill(ball);
+    ball.calmFor = still ? ball.calmFor + dt : 0;
+
+    const resting = ball.support >= 0 && ball.level === 1;
+    const goal = resting ? (links.some((link) => link.lower === ball) ? FLAT_LOADED : FLAT_ALONE) : 0;
+    if (still) ball.flat = Math.min(goal, ball.flat + FLATTEN_RATE * dt);
+    else ball.flat = Math.max(0, ball.flat - ROUNDING_RATE * dt);
+  }
+}
+
+function isStill(ball: Ball): boolean {
+  return Math.hypot(ball.vx, ball.vy) < CALM_SPEED && Math.abs(ball.spin) * ball.radius < CALM_SPEED;
+}
+
+/** Puts to sleep every group of touching balls whose members have all been calm long enough. */
+export function fallAsleep(balls: readonly SettledBall[], links: readonly Link[], scene: Scene): void {
+  const groups = new Map<number, number>();
+  for (const ball of balls) groups.set(ball.id, ball.id);
+  // A ball may have broken since the links were found.
+  const joined = links.filter(({ upper, lower }) => groups.has(upper.id) && groups.has(lower.id));
+  // Spread the lowest id through each group until nothing changes.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const { upper, lower } of joined) {
+      const low = Math.min(groups.get(upper.id)!, groups.get(lower.id)!);
+      if (groups.get(upper.id) === low && groups.get(lower.id) === low) continue;
+      groups.set(upper.id, low);
+      groups.set(lower.id, low);
+      changed = true;
+    }
+  }
+  const restless = new Set<number>();
+  for (const ball of balls) {
+    if (!ball.asleep && ball.calmFor < SLEEP_AFTER) restless.add(groups.get(ball.id)!);
+  }
+  for (const ball of balls) {
+    if (ball.asleep || restless.has(groups.get(ball.id)!)) continue;
+    // Something that hangs in the air (no gravity, say) has nothing to rest on and stays awake.
+    if (ball.support < 0) continue;
+    ball.asleep = true;
+    ball.group = groups.get(ball.id)!;
+    ball.restLine = snowLine(ball, scene);
+    ball.vx = ball.vy = ball.spin = 0;
+    ball.previousX = ball.x;
+    ball.previousY = ball.y;
+    ball.previousAngle = ball.angle;
+  }
+}
+
+/** Wakes this ball and everything that fell asleep with it. */
+export function wake(ball: Ball, balls: readonly SettledBall[]): void {
+  if (!ball.asleep) return;
+  const { group } = ball as SettledBall;
+  for (const other of balls) {
+    if (!other.asleep || other.group !== group) continue;
+    other.asleep = false;
+    other.calmFor = 0;
+  }
+}
+
+/** Wakes the balls whose snow or surface has gone, and those the wind can now move. */
+export function wakeDisturbed(balls: readonly SettledBall[], scene: Scene, air: Air, settings: Settings): void {
+  for (const ball of balls) {
+    if (!ball.asleep) continue;
+    const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
+    const gone = !surface?.active;
+    const sunk = ball.level === 1 && snowLine(ball, scene) > ball.restLine + SNOW_DROP;
+    if (gone || sunk || isBlown(ball, surface, air, settings)) wake(ball, balls);
+  }
+}
+
+function isBlown(ball: Ball, surface: Surface, air: Air, settings: Settings): boolean {
+  const onSnow = snowDepth(surface, ball.x) > 0;
+  const hold = (onSnow ? SNOW_HOLD : ELEMENT_HOLD) * settings.rollingDrag * GRAVITY * settings.gravity;
+  return windPush(ball, air, settings) > hold;
+}
+
+function snowDepth(surface: Surface, x: number): number {
+  const column = columnAt(surface, x);
+  return column < 0 ? 0 : surface.field!.depth[column]!;
+}
+
+/** World y of what holds the ball up in its own column. */
+function snowLine(ball: Ball, scene: Scene): number {
+  const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
+  if (!surface?.field) return surface?.y ?? Infinity;
+  const line = supportAt(surface, columnAt(surface, ball.x), sinkOf(ball.radius));
+  return line === Infinity ? surface.y : line;
+}
