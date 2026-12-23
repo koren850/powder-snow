@@ -20,7 +20,7 @@ export default tseslint.config(
     rules: { 'local/module-boundaries': 'error' },
   },
   {
-    files: ['scripts/**/*.js', 'packages/powder-snow/e2e/**/*.js'],
-    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
+    files: ['scripts/**/*.{js,mjs}', 'packages/powder-snow/e2e/**/*.js'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly', window: 'readonly' } },
   },
 );

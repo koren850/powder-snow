@@ -18,6 +18,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "size": "npm run build && node scripts/size.js",
+    "bench": "node scripts/bench.mjs",
     "e2e": "npm run e2e --workspace powder-snow"
   },
   "devDependencies": {

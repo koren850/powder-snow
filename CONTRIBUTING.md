@@ -25,6 +25,16 @@ npm test --workspace powder-snow-playground
 npm run size
 ```
 
+`npm test` includes the reference gates, `packages/powder-snow/test/reference.test.ts`: one case for each measurable
+line of [how the snow on claude.ai behaves](docs/claude-style-behaviour.md). A line that today's library misses is an
+`it.fails` with the number it gives now; when a change meets it, make it a plain `it`.
+
+`npm run bench` times the simulation step and the drawing of a frame in Chrome, for 60 balls in a storm and for a hand
+ploughing deep snow, at 1 and 2 device pixels per CSS pixel. It takes about two minutes. To compare before and after,
+give it a second checkout with its packages installed: `npm run bench -- --against ../powder-snow-before`. Chrome
+draws on the processor there, so the times are higher than on a machine with a GPU, and today they are over the 4 ms
+budget.
+
 `npm run size` compares the script-tag file with a budget of 20 kB gzipped. The library is about 31 kB today, so this
 check fails; do not make it larger without a reason.
 

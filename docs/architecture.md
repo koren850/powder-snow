@@ -990,6 +990,18 @@ export function totalSnow(world: World): number;
 | speed, size                                | 60 balls in a storm: `step` under 2 ms in Node; bundle under 20 kB                                                                                                                                                                                                 |
 | page (Playwright: Chrome, Firefox, Safari) | links and text selection work; touch scrolls or plays; resize, scroll, sticky header, scrolling target, no extra scroll length; late and removed elements; two instances; `destroy()` leaves nothing; server import; frame time                                    |
 
+### Gates
+
+`test/reference.test.ts` has one case for each measurable line of the behaviour page, run headless in the measured
+scene (2280 × 1111 page, 656 × 103 box), and for what every change keeps: the same seed gives the same snow, the ledger
+balances to one part in a million, and the world comes to rest. Lines that can only be judged from pixels are
+`it.todo`. A line the library misses is an `it.fails` named MISS with today's number, beside a case that keeps it from
+getting worse.
+
+`npm run bench` (`scripts/bench.mjs` with `test/bench/page.ts`) times `step` and `draw` apart in Chrome without a GPU,
+for 60 balls in a storm and a hand ploughing, at pixel ratio 1 and 2. Every round replays the same frames and each
+frame counts with its best time, so a busy machine does not show. `--against <checkout>` alternates two checkouts.
+
 ## 11. Readability
 
 One job per file, usually under 200 lines. Full names. Each constant sits at the top of the file that uses it with a
