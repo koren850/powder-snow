@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Grains, Ledger, Scene, Settings, Surface } from '../../../src/model';
-import { createGrains, emitGrain, stepGrains } from '../../../src/physics/air/grains';
+import { createRandom } from '../../../src/math';
+import { createGrains, emitGrain, sprayGrains, stepGrains } from '../../../src/physics/air/grains';
 import { topAt, totalArea } from '../../../src/snow/field';
 import { box, ground, settings, solid, VIEW, windWith } from './scene';
 
@@ -32,6 +33,19 @@ describe('crumbs', () => {
     const grains = crumbs(700, 100, 100);
     expect(grains.count).toBe(600);
     expect(inTheAir(grains)).toBe(2800);
+  });
+
+  it('of one burst are all different, and together carry what burst', () => {
+    const random = createRandom(1);
+    for (let burst = 1; burst <= 100; burst++) {
+      const grains = createGrains(600);
+      const spray = { piece: 8, most: 6, lift: 20, slowest: 0.5, fastest: 1 };
+      sprayGrains(grains, random, 0, 0, burst, 0, spray);
+      const areas = grains.area.subarray(0, grains.count);
+      expect(new Set(areas).size).toBe(Math.min(6, Math.ceil(burst / 8)));
+      expect(Math.min(...areas)).toBeGreaterThan(0);
+      expect(inTheAir(grains)).toBeCloseTo(burst, 4);
+    }
   });
 
   it('land on a box with exactly their area', () => {

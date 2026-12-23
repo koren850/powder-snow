@@ -28,6 +28,7 @@ export interface Surface extends Rect {
   kind: SurfaceKind;
   active: boolean;
   field: SnowField | null; // null for a solid
+  openingUntil?: number; // s of world age until which a wider size still belongs to its arrival
 }
 
 /** The snow lying on one surface, one value per column. All heights are px, measured upwards from the base. */

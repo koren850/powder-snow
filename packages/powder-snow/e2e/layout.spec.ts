@@ -77,3 +77,109 @@ test('takes in an element added later and lets go of a removed one', async ({ pa
   // Its snow falls away as crumbs; with no ground they leave the page.
   await expect.poll(() => snowIn(page, strip), { timeout: 15_000 }).toBe(0);
 });
+
+/** A card of snow inside a wrapper 50 px high that hides what overflows it, far above the card. */
+async function wrapCard(page: Page, wrapper: string, card = ''): Promise<void> {
+  await page.evaluate(
+    ([around, own]) => {
+      const box = document.createElement('div');
+      box.style.cssText = `height: 50px; overflow: hidden; ${around}`;
+      box.innerHTML = '<div id="card" class="box"></div>';
+      document.body.prepend(box);
+      const style = 'left: 100px; top: 500px; width: 300px; height: 60px;';
+      box.querySelector<HTMLElement>('#card')!.style.cssText = style + own;
+    },
+    [wrapper, card],
+  );
+  await startSnow(page, { ...STILL, surfaces: '#card' });
+}
+
+for (const [wrapper, card] of [
+  ['', ''],
+  ['display: contents', ''],
+  ['display: contents; transform: scale(1)', ''],
+  ['position: relative', 'position: fixed'],
+  ['contain: size', ''],
+]) {
+  test(`a wrapper with "${wrapper}" does not cut off a card with "${card}" outside it`, async ({ page }) => {
+    await wrapCard(page, wrapper!, card);
+    expect(await snowIn(page, await above(page, '#card'))).toBeGreaterThan(3000);
+  });
+}
+
+for (const [wrapper, card] of [
+  ['position: relative', ''],
+  ['transform: scale(1)', 'position: fixed'],
+  ['filter: blur(0)', ''],
+  ['contain: layout', 'position: fixed'],
+  ['will-change: translate', ''],
+  ['', 'position: relative'],
+]) {
+  test(`a wrapper with "${wrapper}" cuts off a card with "${card}" that has left it`, async ({ page }) => {
+    await wrapCard(page, wrapper!, card);
+    expect(await snowIn(page, await above(page, '#card'))).toBe(0);
+  });
+}
+
+test('a snowman scrolled out of its scroller waits and is there again', async ({ page }) => {
+  await page.evaluate(() => {
+    const [panel, filler] = [document.createElement('div'), document.createElement('div')];
+    panel.id = 'scroller';
+    panel.style.cssText = 'position: absolute; inset: 0 0 auto 0; height: 600px; overflow-y: auto; background: #262624';
+    filler.style.height = '3000px';
+    panel.append(document.querySelector('#box')!, filler);
+    document.body.append(panel);
+  });
+  await startSnow(page);
+  expect(await page.evaluate(() => window.snow.addSnowman({ on: '#box' }))).toBe(true);
+  await page.evaluate(() => {
+    Object.assign(window, { broken: 0 });
+    window.snow.on('break', () => (window as unknown as { broken: number }).broken++);
+  });
+  await frames(page, 60);
+  const strip = async () => {
+    const area = await above(page, '#box', 90);
+    return { ...area, height: 60 }; // higher than the lying snow reaches
+  };
+  const before = await snowIn(page, await strip());
+  expect(before).toBeGreaterThan(500);
+
+  const canvas = { x: 0, y: 0, width: 1000, height: 700 };
+  await page.evaluate(() => (document.querySelector('#scroller')!.scrollTop = 330));
+  await frames(page, 60);
+  expect(await snowIn(page, canvas)).toBe(0);
+  await page.evaluate(() => (document.querySelector('#scroller')!.scrollTop = 0));
+  await frames(page, 60);
+  const after = await snowIn(page, await strip());
+  expect(Math.abs(after / before - 1)).toBeLessThan(0.1);
+  expect(await page.evaluate(() => (window as unknown as { broken: number }).broken)).toBe(0);
+});
+
+test('snow stays on its element while the target changes scale', async ({ page }) => {
+  await page.evaluate(() => {
+    const dialog = document.createElement('div');
+    dialog.id = 'dialog';
+    dialog.style.cssText = 'position: absolute; left: 100px; top: 50px; width: 800px; height: 600px';
+    dialog.innerHTML = '<div id="card" class="box" style="left: 200px; top: 300px; width: 400px; height: 80px"></div>';
+    document.body.append(dialog);
+  });
+  await startSnow(page, { ...STILL, target: '#dialog', surfaces: '#card', settings: { ...STILL.settings, wind: 50 } });
+  // All in the page and several times, because a look at all sizes, twice a second, hides a scale that is out of date.
+  const covered = await page.evaluate(async () => {
+    const [dialog, card, canvas] = ['#dialog', '#card', '#dialog canvas'].map((selector) =>
+      document.querySelector<HTMLElement>(selector)!,
+    );
+    const alphas: number[] = [];
+    for (const scale of [0.5, 1, 0.6, 1, 0.7, 1, 0.8, 1]) {
+      dialog!.style.transform = `scale(${scale})`;
+      for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
+      const [box, shown] = [card!.getBoundingClientRect(), canvas!.getBoundingClientRect()];
+      const { width } = canvas as HTMLCanvasElement;
+      const x = ((box.left + box.width / 2 - shown.left) * width) / shown.width;
+      const y = ((box.top - 10 * scale - shown.top) * width) / shown.width;
+      alphas.push((canvas as HTMLCanvasElement).getContext('2d')!.getImageData(x, y, 1, 1).data[3]!);
+    }
+    return alphas;
+  });
+  expect(Math.min(...covered)).toBeGreaterThan(128);
+});

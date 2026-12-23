@@ -5,6 +5,7 @@ import { STEP, type SurfaceSpec } from '../src/model';
 import { SETTINGS } from '../src/settings/definitions';
 import { PRESET_NAMES } from '../src/settings/presets';
 import { resolveSettings } from '../src/settings/resolve';
+import { totalArea } from '../src/snow/field';
 import type { World } from '../src/world';
 import { hand, makeWorld, run, totalSnow } from './helpers';
 
@@ -221,7 +222,114 @@ describe('the world', () => {
   });
 });
 
+describe('an element out of sight', () => {
+  const HIDDEN = { ...BOX, active: false };
+
+  function withSnowman(): World {
+    const world = makeWorld({ startDepth: 20, growth: 0 });
+    world.addSnowman(640, 1, 3, 1);
+    world.addBall(500, 1, 12, 0, 0);
+    run(world, 3);
+    return world;
+  }
+
+  it('keeps the balls on it, frozen, and brings them back where it returns', () => {
+    const world = withSnowman();
+    const before = world.balls.list.map(({ id, x, y }) => ({ id, x, y }));
+    world.setSurfaces([HIDDEN]);
+    run(world, 5);
+    expect(world.balls.list).toHaveLength(0);
+    expect(world.resting).toBe(true);
+    expectSane(world);
+
+    world.setSurfaces([{ ...BOX, x: BOX.x + 30, y: BOX.y - 100 }]);
+    run(world, 3);
+    expect(world.balls.bonds).toHaveLength(2);
+    expect(world.balls.list.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+    world.balls.list.forEach((ball, index) => {
+      expect(Math.abs(ball.x - before[index]!.x - 30)).toBeLessThan(1);
+      expect(Math.abs(ball.y - before[index]!.y + 100)).toBeLessThan(1);
+    });
+    expect(world.events.filter((event) => event.type === 'break')).toHaveLength(0);
+    expectSane(world);
+  });
+
+  it('leaves the stack in the hand alone, and lets a ball in the air fall', () => {
+    const world = withSnowman();
+    const [bottom] = world.balls.list;
+    world.addBall(800, 1, 12, 0, -300);
+    world.balls.grab(bottom!, bottom!.x, bottom!.y);
+    world.setSurfaces([HIDDEN]);
+    expect(world.balls.list).toHaveLength(4);
+    expect(world.balls.bonds).toHaveLength(2);
+    run(world, 1);
+    expectSane(world);
+  });
+
+  it('takes its snow and balls along when it is removed or cleared', () => {
+    for (const end of [(world: World) => world.setSurfaces([]), (world: World) => world.clear()]) {
+      const world = withSnowman();
+      world.setSurfaces([HIDDEN]);
+      end(world);
+      expect(world.balls.waiting.size).toBe(0);
+      const ground = world.scene.surfaces[0]!.field!;
+      expect(totalSnow(world)).toBe(totalArea(ground));
+      expectSane(world);
+    }
+  });
+
+  it('does not keep the world awake', () => {
+    const world = makeWorld({ growth: 0, startDepth: 20 });
+    world.setSurfaces([HIDDEN]);
+    run(world, 5);
+    expect(world.scene.surfaces[1]!.field!.awake).toBe(true);
+    expect(world.resting).toBe(true);
+  });
+});
+
+describe('an element that opens from nothing', () => {
+  const at = (width: number): SurfaceSpec => {
+    const share = width / BOX.width;
+    return { ...BOX, x: 648 - width / 2, width, height: 100 * share, radius: 20 * share, active: width > 0 };
+  };
+  const middleDepth = (world: World) => {
+    const { depth } = world.scene.surfaces[1]!.field!;
+    return depth[Math.floor(depth.length / 2)]!;
+  };
+
+  function open(seconds: number, world = makeWorld({ startDepth: 20, growth: 0 })): World {
+    world.setSurfaces([]);
+    const frames = seconds * 60;
+    for (let frame = 0; frame <= frames; frame++) {
+      world.setSurfaces([at((BOX.width * frame) / frames)]);
+      world.step();
+    }
+    return world;
+  }
+
+  it.each([0.2, 1, 6])('has its starting snow in the end, opening in %d s', (seconds) => {
+    const world = open(seconds);
+    expect(middleDepth(world)).toBeCloseTo(20, 0);
+    expectSane(world);
+  });
+
+  it('gets no more once it has its size', () => {
+    const world = open(0.2);
+    run(world, 2);
+    const before = totalSnow(world);
+    world.setSurfaces([{ ...BOX, width: BOX.width + 200 }]);
+    expect(totalSnow(world)).toBeCloseTo(before, 0);
+  });
+});
+
 describe('long waits', () => {
+  it('drifts nothing where no snow can lie', () => {
+    const world = makeWorld({ storm: 1, wind: 100, groundDepth: 0 });
+    run(world, 120);
+    expect(Math.max(...world.scene.surfaces[0]!.field!.depth)).toBeLessThan(5);
+    expectSane(world);
+  });
+
   it('does not build a tower in the lee of a box, however long the storm lasts', () => {
     const world = makeWorld({ storm: 1, wind: 100 });
     world.pile(30);

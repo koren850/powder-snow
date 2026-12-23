@@ -114,6 +114,16 @@ describe('lying snow in the wind', () => {
     for (let column = 200; column < 240; column++) expect(surface.field!.depth[column]).toBeLessThan(20.5);
   });
 
+  it('settles nothing where the capacity is 0', () => {
+    const surface = ground();
+    surface.field!.depth.fill(20, 0, 200);
+    surface.field!.cap.fill(40).fill(0, 200, 240);
+    // The wind drops there, so without the limit this is where all of the snow would go.
+    const lull: Air = { speedAt: (x) => (x > 600 && x < 720 ? 0 : 250) };
+    for (let call = 0; call < 5 / DT; call++) drift(surface, DT, lull, settings(), collector().spill);
+    expect(Math.max(...surface.field!.depth.subarray(200, 240))).toBe(0);
+  });
+
   it('is left alone when the drift setting is 0', () => {
     const surface = moundOnGround();
     const before = Float64Array.from(surface.field!.depth);

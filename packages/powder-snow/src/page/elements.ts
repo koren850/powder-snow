@@ -1,5 +1,6 @@
 /** Finds the elements that take part and keeps their positions up to date (architecture, sections 2.4 and 3.4). */
 import type { SurfaceSpec } from '../model';
+import { clippersOf, topShows } from './clipping';
 import { asList, checkSelector, findElements, type ElementKind, type ElementList } from './find';
 import { cornerRadius, sameSpecs } from './specs';
 import type { Stage } from './stage';
@@ -9,7 +10,6 @@ export type { ElementList };
 const QUERY_GAP = 100; // ms at least between two searches of the page
 const FULL_INTERVAL = 500; // ms between reads of every element, to catch what no event announces
 const MOVING_FOR = 500; // ms an element is read every frame after it last moved
-const CLIP_SLACK = 8; // px a top edge may stick out of a clipping box, as a card that lifts on hover does
 
 export interface ElementWatcher {
   measure(now: number): void; // `now` in ms; calls onChange when something differs
@@ -34,24 +34,6 @@ function isPinned(element: Element): boolean {
     if (position === 'fixed' || position === 'sticky') return true;
   }
   return false;
-}
-
-/** The ancestors inside the target that hide what leaves them. A fixed element escapes them. */
-function clippersOf(element: Element, target: Element): Element[] {
-  const clippers: Element[] = [];
-  for (let node = element; node.parentElement && node.parentElement !== target; node = node.parentElement) {
-    if (getComputedStyle(node).position === 'fixed') break;
-    const { overflowX, overflowY } = getComputedStyle(node.parentElement);
-    if (overflowX !== 'visible' || overflowY !== 'visible') clippers.push(node.parentElement);
-  }
-  return clippers;
-}
-
-/** Whether the top edge, where the snow lies, can be seen inside the box that clips it. */
-function topShows(box: DOMRect, clipper: Element): boolean {
-  const clip = clipper.getBoundingClientRect();
-  const within = box.top >= clip.top - CLIP_SLACK && box.top < clip.bottom;
-  return within && box.right > clip.left && box.left < clip.right;
 }
 
 export function watchElements(

@@ -6,6 +6,8 @@ import { drawParticles } from './particles-layer';
 import { createSnowPainter } from './snow-layer';
 import type { Theme } from './theme';
 
+const SHARPEN_EVERY = 200; // ms; a new pixel ratio repaints all snow, too slow for every frame of a dialog that grows open
+
 export interface Renderer {
   resize(width: number, height: number, pixelRatio: number): void;
   setTheme(theme: Theme): void;
@@ -22,10 +24,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   const balls = createBallPainter();
   let theme: Theme | null = null;
   let ratio = 1;
+  let wantedRatio = 1;
+  let sharpenedAt = -Infinity;
 
   return {
     resize(width, height, pixelRatio) {
-      ratio = pixelRatio;
+      wantedRatio = pixelRatio;
+      if (ratio !== wantedRatio && performance.now() - sharpenedAt >= SHARPEN_EVERY) {
+        ratio = wantedRatio;
+        sharpenedAt = performance.now();
+      }
       const pixelWidth = Math.round(width * ratio);
       const pixelHeight = Math.round(height * ratio);
       // Setting a canvas size clears it and reallocates, so only do it when it changed.
@@ -53,7 +61,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       canvas.height = 0;
     },
     get animating() {
-      return snow.pending || balls.waving;
+      return snow.pending || balls.waving || ratio !== wantedRatio;
     },
   };
 }

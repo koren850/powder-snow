@@ -29,6 +29,8 @@ export function createPageFollower(
         }
         const nowDark = stage.isDark();
         if (nowDark !== dark) onColor((dark = nowDark));
+      } else {
+        stage.measureScale(); // a dialog that grows open changes it in every frame
       }
       watcher.measure(now);
       return stage.placeCanvas();

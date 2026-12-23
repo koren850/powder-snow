@@ -172,7 +172,8 @@ export class World implements HandContext {
   /** Removes lying snow, balls and crumbs. */
   clear(): void {
     this.hand.cancel();
-    for (const { field } of this.scene.surfaces) {
+    for (const { id, field } of this.scene.surfaces) {
+      this.balls.show(id); // so that those waiting out of sight go too
       if (!field) continue;
       this.ledger.lost += totalArea(field);
       field.depth.fill(0);
@@ -195,7 +196,7 @@ export class World implements HandContext {
     if (this.balls.list.some((ball) => !ball.asleep)) return false;
     const { wind, storm, drift: drifting } = this.settings;
     const blowing = drifting > 0 && (Math.abs(wind) > DRIFTING_WIND || storm > 0);
-    return this.scene.surfaces.every(({ field }) => !field || (!field.awake && !blowing));
+    return this.scene.surfaces.every(({ active, field }) => !active || !field || (!field.awake && !blowing));
   }
 
   /** Loose snow leaving a field becomes a spray of small crumbs. */
@@ -227,8 +228,8 @@ export class World implements HandContext {
   }
 
   private surfaceWorld(): SurfaceWorld {
-    const { scene, balls, settings, ledger, seed, spill } = this;
-    return { scene, balls, settings, ledger, seed, spill };
+    const { scene, balls, settings, ledger, seed, age, spill } = this;
+    return { scene, balls, settings, ledger, seed, age, spill };
   }
 
   private placing(): Placing {

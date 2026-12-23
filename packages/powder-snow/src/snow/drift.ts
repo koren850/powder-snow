@@ -72,9 +72,7 @@ function crestAt(field: SnowField, column: number): number {
 
 /** Depth a wind-blown drift may still gain here. Without it a lee would build a tower for as long as the storm lasts. */
 export function driftRoom(field: SnowField, column: number): number {
-  const cap = field.cap[column]!;
-  // No capacity worked out means no natural depth to measure against.
-  return cap > 0 ? Math.max(0, cap * DRIFT_DEPTH - field.depth[column]!) : Infinity;
+  return Math.max(0, field.cap[column]! * DRIFT_DEPTH - field.depth[column]!);
 }
 
 /** How much of the wanted flux the column can supply: at most half its snow in one call. */

@@ -117,7 +117,7 @@ Event and option positions are px inside the target (for a page: document coordi
 | selector with bad syntax                                         | throws `invalid-selector`                                               |
 | unknown option, setting or preset                                | throws; the message suggests the closest name                           |
 | wrong type, `NaN`, `Infinity`                                    | throws `invalid-value`; the message names the key and what was expected |
-| a colour the browser does not know                               | throws `invalid-value` (a server can only check the form)               |
+| a colour the browser does not know, or one with `var()`          | throws `invalid-value` (a server can only check the form)               |
 | `target` that cannot show children (`img`, `input`, `canvas`, …) | throws `invalid-value`                                                  |
 | `target` element that is not on the page                         | one `console.warn`                                                      |
 | number outside its range                                         | clamped, with one `console.warn` per key                                |
@@ -139,9 +139,11 @@ Event and option positions are px inside the target (for a page: document coordi
 
 - Selectors are looked up inside the target. Elements passed directly are used as given.
 - One `MutationObserver` marks the lists stale; they are queried again at most every 100 ms.
-- A new match joins with no snow. An element removed from the page drops its snow as crumbs, and balls on it fall.
-- A hidden element (`display: none`, zero size, or scrolled out of a box that clips it) is inactive and keeps its
-  snow until it returns.
+- A new match joins with `startDepth` of snow; while it is still opening to its full width, the snow keeps up with it.
+  An element removed from the page drops its snow as crumbs, and balls on it fall.
+- A hidden element (`display: none`, zero size, or scrolled out of a box that clips it) is inactive. Its snow and the
+  balls resting on it wait, hidden and frozen, until it returns. Removed while hidden, it takes them along.
+- An ancestor clips only what it holds: not an `absolute` or `fixed` element whose containing block is further out.
 - An element in both lists is a surface. The target and its ancestors are ignored.
 - If the page empties the target, the canvas is added again.
 
@@ -168,8 +170,9 @@ One canvas, a child of the target (`body` for a page), `position: absolute`, `po
 `aria-hidden`. It covers the visible part of the target plus 200 px on each side, never past the content, and is
 moved there each frame. It therefore scrolls natively with the page. A `static` element target gets
 `position: relative`, restored on destroy. Its styles are `!important`, so that page rules for `canvas` cannot move
-or paint it. In a zoomed or scaled page or target the measured scale keeps it in place. Pixel ratio is capped at 2. Content size is read with the canvas shrunk to
-zero, and the canvas is placed by measuring where `left: 0; top: 0` lands.
+or paint it. In a zoomed or scaled page or target the scale, read off the canvas in every frame, keeps it in
+place. Pixel ratio is capped at 2, and follows a changing scale at most every 200 ms. Content size is read with the
+canvas shrunk to zero, and the canvas is placed by measuring where `left: 0; top: 0` lands.
 
 ### 3.3 Surfaces
 
@@ -346,7 +349,7 @@ than 60 px/s cast shelter, the strongest lee wins, and an element's lee starts b
   constant. Each flake reads the gusts up to 900 px further along, as one deeper in the scene would: all reading the
   same gust, they gathered into upright stripes. Fall speed is `(6 + 11 · size) · fallSpeed` px/s, 17 to 30 as measured.
 - **Crumbs:** the same with 0.6 s (divided by `airDrag`), plus gravity. Snow leaving a field is split into up to six
-  crumbs of scattered speed, so it sprays instead of drawing a dotted line.
+  crumbs of scattered speed and size, so it sprays instead of drawing a dotted line.
 - **Balls:** `acceleration = AIR · airDrag · |w| w / radius`, where `w = 3.5 · air - velocity`. One formula is both
   wind and air resistance. The 3.5 is a screen gain: the scene's wind speeds are small compared with real ones. The
   sideways `3.5 · air` is at most 1100 px/s, so that a storm does not blow a snowman apart.
@@ -379,7 +382,7 @@ depth -= change · dt / 3 ;  q += change
 
 - The 36 px lag smooths anything shorter than itself, so no spikes grow. The crest term moves mounds downwind.
 - Less capacity in shelter means snow drops there: drifts.
-- A drift stands no higher than 1.4 times the natural depth. Snow blown from an element onto a ground drift that is
+- A drift stands no higher than 1.4 times the natural depth, so where nothing can grow nothing drifts. Snow blown from an element onto a ground drift that is
   full leaves the page.
 - It is exactly conserving. Snow leaving the end of an element becomes crumbs. On the ground it re-enters upwind,
   carried in `field.flux`, so flat ground stays flat.
@@ -497,6 +500,7 @@ export interface SurfaceSpec extends Rect { id: number; radius: number; kind: 's
 export interface Surface extends Rect {
   id: number; radius: number; kind: SurfaceKind; active: boolean;
   field: SnowField | null;                                // null for a solid
+  openingUntil?: number;                                  // s of world age until which a wider size is its arrival
 }
 export interface SnowField {
   start: number;              // x of column 0, relative to surface.x (negative: the lip)
@@ -644,14 +648,21 @@ export function prepareBond(bond: Bond, h: number): void;
 export function solveBond(bond: Bond): void;
 export function bondLoad(bond: Bond, h: number, stickiness: number): number; // above 1 it breaks
 // hand-forces.ts
-export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void;
-export function applyPusher(balls: readonly Ball[], pusher: Pusher, trail: readonly Point[], h: number): void;
+export function applyGrip(grip: Grip, joined: boolean, scene: Scene, settings: Settings, h: number): void;
+export function applyPusher(
+  balls: readonly Ball[],
+  isJoined: (ball: Ball) => boolean,
+  pusher: Pusher,
+  trail: readonly Point[],
+  h: number,
+): void;
 // footprint.ts
 export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Settings, spill: Spill): void;
 // balls.ts
 export class BallSet {
   readonly list: Ball[];
   readonly bonds: Bond[];
+  readonly waiting: Map<number, { balls: Ball[]; bonds: Bond[] }>; // out of sight, by surface
   grip: Grip | null;
   pusher: Pusher | null;
   constructor(random: () => number);
@@ -662,6 +673,8 @@ export class BallSet {
   release(): void;
   breakApart(ball: Ball, reason: BreakReason, spill: Spill, events: WorldEvent[]): void;
   carry(surfaceId: number, dx: number, dy: number): void;
+  hide(surfaceId: number): void; // takes what rests there out of the world, frozen
+  show(surfaceId: number): readonly Ball[]; // puts it back
   wakeAll(): void;
   step(
     dt: number,
@@ -773,10 +786,10 @@ export class World implements HandContext {
 
 ### 6.6 Snow is conserved
 
-`total snow = fields + balls + crumbs = ledger.created - ledger.lost`.
+`total snow = fields + balls (waiting ones too) + crumbs = ledger.created - ledger.lost`.
 
 Created only by growth, `startDepth`, `pile`, `addBall` and `addSnowman`. Lost only by leaving the world, `clear`,
-and dropping a field that cannot be turned into crumbs, or
+removing an element that is out of sight, dropping a field that cannot be turned into crumbs, or
 blowing onto a ground drift that is full (4.9). Every other change takes from one place exactly what it gives
 to another.
 
@@ -838,6 +851,7 @@ export interface Stage {
   toWorld(clientX: number, clientY: number): { x: number; y: number };
   isDark(): boolean; // the background behind the target
   scale(): number; // screen px per CSS px inside the target
+  measureScale(): void; // reads it again
   destroy(): void;
 }
 export function createStage(target: HTMLElement | null, zIndex: number): Stage;
@@ -868,7 +882,7 @@ export function watchReducedMotion(onChange: (reduced: boolean) => void): () => 
 ```
 
 Further files: `render/{textures,snow-shape,snow-paint,ball-shape,ball-sprites,snowman-layout,snowman-features}.ts`
-and `page/{background,driver,events,find,follow,options,specs,view}.ts`.
+and `page/{background,clipping,driver,events,find,follow,options,specs,view}.ts`.
 
 `ElementList` is declared in `page/elements.ts` and re-exported by `index.ts`. `api/live.ts` connects these pieces,
 `api/inert.ts` is what a server gets, `api/types.ts` holds the public types and `index.ts` is the entry point.

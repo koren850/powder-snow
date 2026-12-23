@@ -49,6 +49,8 @@ export interface Spray {
 }
 
 const JITTER = 4; // px around the spot it left from
+const SMALLEST_BIT = 0.4; // of an even share
+const BIT_SPREAD = 1.5; // so that bits average an even share, and the largest is under two
 
 /** Without chance, snow leaving one spot every few steps would draw a dotted line through the air. */
 export function sprayGrains(
@@ -60,12 +62,16 @@ export function sprayGrains(
   vx: number,
   { piece, most, lift, slowest, fastest }: Spray,
 ): void {
-  const pieces = clamp(Math.ceil(area / piece), 1, most);
-  for (let i = 0; i < pieces; i++) {
-    const speed = vx * (slowest + (fastest - slowest) * random());
+  let left = area;
+  for (let pieces = clamp(Math.ceil(area / piece), 1, most); pieces > 0; pieces--) {
+    // Snow breaks into many small bits, which fly fast, and a few large ones. The last takes what is left.
+    const lightness = random();
+    const share = pieces === 1 ? left : (left / pieces) * (SMALLEST_BIT + BIT_SPREAD * (1 - lightness) ** 1.5);
+    left -= share;
+    const speed = vx * (slowest + (fastest - slowest) * lightness);
     const up = lift * (0.5 + 2.5 * random() * random());
     const at = x + JITTER * (2 * random() - 1);
-    emitGrain(grains, at, y - JITTER * random(), speed, -up, area / pieces);
+    emitGrain(grains, at, y - JITTER * random(), speed, -up, share);
   }
 }
 

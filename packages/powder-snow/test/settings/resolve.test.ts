@@ -109,6 +109,15 @@ describe('changesFrom', () => {
 });
 
 describe('colours in a browser', () => {
+  it.each(['var(--snow)', 'rgb(var(--snow))', 'oklch(from VAR(--snow) l c h)', 'rgb(env(--red) 0 0)'])(
+    'rejects %s, which a canvas cannot look up, and says what to do',
+    (value) => {
+      vi.stubGlobal('CSS', { supports: () => true });
+      expect(() => validateChanges({ snowColor: value })).toThrowError(/"snowColor" .*getComputedStyle/);
+      vi.unstubAllGlobals();
+    },
+  );
+
   it('rejects a word or a function the browser cannot paint', () => {
     vi.stubGlobal('CSS', { supports: (_property: string, value: string) => value === 'red' });
     for (const value of ['whit', 'rgb(oops)', 'inherit']) {

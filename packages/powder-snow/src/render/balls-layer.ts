@@ -74,7 +74,8 @@ export function createBallPainter(): {
 } {
   let sprites: ReturnType<typeof createBallSprites> | null = null;
   let spriteTheme: Theme | null = null;
-  const appeared = new Map<number, number>(); // head id to the time its face appeared
+  // When each head's face appeared. It outlasts the time a snowman waits out of sight, or it would wave at every return.
+  const appeared = new WeakMap<Ball, number>();
   let waving = false;
 
   function drawBall(context: CanvasRenderingContext2D, ball: Ball, settings: Settings, alpha: number): void {
@@ -106,8 +107,8 @@ export function createBallPainter(): {
     const head = between(snowman.head, alpha);
     const body = between(snowman.body, alpha);
     const tilt = Math.atan2(head.x - body.x, body.y - head.y);
-    if (time !== undefined && !appeared.has(snowman.head.id)) appeared.set(snowman.head.id, time);
-    const age = time === undefined ? Infinity : time - appeared.get(snowman.head.id)!;
+    if (time !== undefined && !appeared.has(snowman.head)) appeared.set(snowman.head, time);
+    const age = time === undefined ? Infinity : time - appeared.get(snowman.head)!;
     waving ||= isWaving(age);
 
     context.save();
@@ -141,9 +142,7 @@ export function createBallPainter(): {
       if (settings.snowmanFace) {
         for (const snowman of snowmen) drawSnowman(context, snowman, theme, alpha, time);
       }
-      const alive = new Set(balls.map((ball) => ball.id));
-      sprites.forget(alive);
-      for (const id of appeared.keys()) if (!alive.has(id)) appeared.delete(id);
+      sprites.forget(new Set(balls.map((ball) => ball.id)));
     },
     get waving() {
       return waving;

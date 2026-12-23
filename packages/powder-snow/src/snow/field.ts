@@ -21,7 +21,7 @@ export function createField(width: number, radius: number): SnowField {
     base,
     depth: new Float64Array(columns),
     firm: new Float64Array(columns),
-    cap: new Float64Array(columns),
+    cap: new Float64Array(columns).fill(Infinity), // until setCapacity works it out
     ceiling: new Float64Array(columns).fill(Infinity),
     flux: 0,
     awake: false,
@@ -29,7 +29,7 @@ export function createField(width: number, radius: number): SnowField {
   };
 }
 
-/** Fits a field to a new size, keeping its total area. */
+/** Fits a field to a new size, keeping its total area. Its capacity must then be worked out again. */
 export function layoutField(field: SnowField, width: number, radius: number): void {
   const fresh = createField(width, radius);
   const before = columnSum(field.depth);
@@ -37,7 +37,6 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
     const source = ((column + 0.5) / fresh.columns) * field.columns - 0.5;
     fresh.depth[column] = valueBetween(field.depth, source);
     fresh.firm[column] = valueBetween(field.firm, source);
-    fresh.cap[column] = valueBetween(field.cap, source);
   }
 
   const after = columnSum(fresh.depth);

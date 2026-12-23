@@ -2,11 +2,12 @@
 import { roundedTop } from '../geometry';
 import { CELL, type Ledger, type Scene, type Settings, type Spill, type Surface, type SurfaceSpec } from '../model';
 import { applyStartDepth, setCapacity } from '../snow/capacity';
-import { createField, layoutField } from '../snow/field';
+import { createField, layoutField, totalArea } from '../snow/field';
 import type { BallSet } from './balls';
 
 const GROUND_ID = 0;
 const GROUND_THICKNESS = 1000; // px below the content; thick enough that nothing gets past it
+const OPENING_TIME = 1.5; // s an element may take over each step of opening; at rest the page is read once a second
 const DROPPED_COLUMNS = 4; // columns that fall together as one crumb when an element goes
 
 export interface SurfaceWorld {
@@ -15,6 +16,7 @@ export interface SurfaceWorld {
   settings: Settings;
   ledger: Ledger;
   seed: number;
+  age: number; // s
   spill: Spill;
 }
 
@@ -52,22 +54,34 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
     if (surface.id !== GROUND_ID && !wanted.has(surface.id)) removeSurface(world, surface);
   }
 
-  const added: Surface[] = [];
+  const opening: Surface[] = [];
   for (const spec of specs) {
     const surface = surfaceById(scene, spec.id);
     if (surface) {
-      // Hidden since it was added, so it has never had a size to lay the starting snow on.
-      if (spec.active && !surface.active && (surface.width === 0 || surface.height === 0)) added.push(surface);
+      if (isOpening(surface, spec, world.age)) opening.push(surface);
       moveSurface(world, surface, spec);
     } else {
       const field = spec.kind === 'surface' ? createField(spec.width, spec.radius) : null;
       const fresh: Surface = { ...spec, field };
       scene.surfaces.push(fresh);
-      added.push(fresh);
+      opening.push(fresh);
     }
   }
   refreshCapacity(world);
-  for (const surface of added) world.ledger.created += applyStartDepth(surface, world.settings);
+  for (const surface of opening) {
+    world.ledger.created += applyStartDepth(surface, world.settings);
+    surface.openingUntil = world.age + OPENING_TIME;
+  }
+}
+
+/**
+ * Whether the element gets its first size or is still growing to its full one. The starting snow of a card that opens
+ * from nothing would otherwise be what its first sliver could hold.
+ */
+function isOpening(surface: Surface, spec: SurfaceSpec, age: number): boolean {
+  if (!spec.active) return false;
+  if (surface.width === 0 || surface.height === 0) return true;
+  return spec.width > surface.width && age < surface.openingUntil!;
 }
 
 export function surfaceById(scene: Scene, id: number): Surface | undefined {
@@ -82,12 +96,16 @@ export function refreshCapacity(world: SurfaceWorld): void {
 }
 
 function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): void {
-  // A hidden element keeps its last shape, and its snow, until it returns.
+  // A hidden element keeps its last shape, its snow and the balls on it until it returns.
   if (!spec.active) {
-    if (surface.active) world.balls.wakeAll();
+    if (surface.active) {
+      world.balls.hide(surface.id);
+      world.balls.wakeAll();
+    }
     surface.active = false;
     return;
   }
+  world.balls.show(surface.id);
   const moved = spec.x !== surface.x || spec.y !== surface.y;
   const resized = spec.width !== surface.width || spec.radius !== surface.radius;
   if (moved) world.balls.carry(surface.id, spec.x - surface.x, spec.y - surface.y);
@@ -101,7 +119,13 @@ function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): 
 }
 
 function removeSurface(world: SurfaceWorld, surface: Surface): void {
-  dropField(world, surface);
+  // What was out of sight goes with it: it must not rain down from nowhere.
+  for (const ball of world.balls.show(surface.id)) {
+    world.ledger.lost += ball.area;
+    world.balls.remove(ball);
+  }
+  if (surface.active) dropField(world, surface);
+  else if (surface.field) world.ledger.lost += totalArea(surface.field);
   world.scene.surfaces.splice(world.scene.surfaces.indexOf(surface), 1);
   world.balls.wakeAll();
   for (const ball of world.balls.list) {

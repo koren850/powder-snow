@@ -7,6 +7,8 @@ import type { SettingSpec } from './definitions';
 const COLOR =
   /^(?!(inherit|initial|unset|revert|revert-layer)$)(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|[a-z]+|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(.*\))$/i;
 
+const UNRESOLVED = /\b(var|env|attr)\(/i; // a browser accepts these before it knows their value, but a canvas cannot look it up
+
 /** The pattern alone lets any word through, and a browser then paints a misspelled colour black. */
 function isColor(value: string): boolean {
   // Looked up this way because a server has no `CSS`, and there the pattern has to do.
@@ -42,6 +44,13 @@ export function checkValue(key: string, spec: SettingSpec, value: unknown): numb
       if (typeof value !== 'boolean') throw invalid(key, 'true or false', value);
       return value;
     case 'color':
+      if (typeof value === 'string' && UNRESOLVED.test(value)) {
+        throw invalid(
+          key,
+          `a finished colour (read a variable with getComputedStyle(element).getPropertyValue('--name'))`,
+          value,
+        );
+      }
       if (typeof value !== 'string' || (value !== '' && !isColor(value))) {
         throw invalid(key, 'a CSS colour such as "#ffffff", or \'\' to follow the theme', value);
       }

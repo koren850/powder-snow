@@ -58,7 +58,8 @@ export function hand(world: World): {
 /** All snow in the world: lying, in balls and in the air (architecture, section 6.7). */
 export function totalSnow(world: World): number {
   const lying = world.scene.surfaces.reduce((sum, surface) => sum + (surface.field ? totalArea(surface.field) : 0), 0);
-  const inBalls = world.balls.list.reduce((sum, ball) => sum + ball.area, 0);
+  const waiting = [...world.balls.waiting.values()].flatMap(({ balls }) => balls);
+  const inBalls = [...world.balls.list, ...waiting].reduce((sum, ball) => sum + ball.area, 0);
   const inTheAir = world.grains.area.subarray(0, world.grains.count).reduce((sum, area) => sum + area, 0);
   return lying + inBalls + inTheAir;
 }

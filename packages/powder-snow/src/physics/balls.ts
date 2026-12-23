@@ -25,6 +25,7 @@ const SET_DOWN_SPEED = 120; // px/s; a stack let go slower than this is put down
 export class BallSet {
   readonly list: Ball[] = [];
   readonly bonds: Bond[] = [];
+  readonly waiting = new Map<number, { balls: Ball[]; bonds: Bond[] }>(); // by the hidden surface they rest on
   grip: Grip | null = null;
   pusher: Pusher | null = null;
 
@@ -148,13 +149,40 @@ export class BallSet {
 
   /** Moves everything resting on a surface along with it, without giving it any speed. */
   carry(surfaceId: number, dx: number, dy: number): void {
-    for (const ball of this.withJoined(this.list.filter((one) => one.support === surfaceId))) {
+    for (const ball of this.restingOn(surfaceId)) {
       ball.x += dx;
       ball.y += dy;
       ball.previousX += dx;
       ball.previousY += dy;
       (ball as SettledBall).restLine += dy;
     }
+  }
+
+  /** Everything resting on a surface, and all that is frozen to it. */
+  private restingOn(surfaceId: number): Set<Ball> {
+    return this.withJoined(this.list.filter((ball) => ball.support === surfaceId));
+  }
+
+  /** Takes what rests on a surface out of the world, just as it is, until `show`. A stack in the hand stays there. */
+  hide(surfaceId: number): void {
+    const resting = this.restingOn(surfaceId);
+    if (this.grip) for (const ball of this.withJoined([this.grip.ball])) resting.delete(ball);
+    if (resting.size === 0) return;
+    this.waiting.set(surfaceId, {
+      balls: takeOut(this.list, (ball) => resting.has(ball)),
+      bonds: takeOut(this.bonds, (bond) => resting.has(bond.a)),
+    });
+  }
+
+  /** Puts back what `hide` took from this surface, and returns those balls. */
+  show(surfaceId: number): readonly Ball[] {
+    const back = this.waiting.get(surfaceId);
+    if (!back) return [];
+    this.waiting.delete(surfaceId);
+    this.list.push(...back.balls);
+    this.list.sort((a, b) => a.id - b.id); // oldest first, as the limit on balls expects
+    this.bonds.push(...back.bonds);
+    return back.balls;
   }
 
   wakeAll(): void {
@@ -344,4 +372,11 @@ export class BallSet {
     crumble(ball, vx, spill, this.random);
     this.remove(ball);
   }
+}
+
+/** Removes and returns the items that match. */
+function takeOut<Item>(items: Item[], matches: (item: Item) => boolean): Item[] {
+  const taken = items.filter(matches);
+  items.splice(0, items.length, ...items.filter((item) => !matches(item)));
+  return taken;
 }

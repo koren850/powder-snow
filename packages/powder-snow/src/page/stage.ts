@@ -12,10 +12,12 @@ export interface Stage {
   isDark(): boolean; // the background behind the target
   /** Screen px per CSS px inside the target: not 1 when it, or the page, is zoomed or scaled. */
   scale(): number;
+  measureScale(): void; // reads the scale again; cheap enough for every frame
   destroy(): void;
 }
 
-const PROBE = 100; // px; wide enough that rounding cannot change the measured scale
+const PROBE = 100; // px; the canvas's width while it only measures
+const ROUNDING = 0.04; // px a browser may round a width by, which is no change of scale
 
 // Important, so that page rules for every `canvas` or `*` can neither paint, shift, stretch nor animate the overlay.
 const OVERLAY_STYLE = [
@@ -79,7 +81,15 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   let content = { width: 0, height: 0 };
   let origin = { x: 0, y: 0 }; // what left and top must be to put the canvas on the content's corner
   let placed = '';
+  let width = 0; // of the canvas, in CSS px
   let scale = 1;
+
+  /** The canvas shows how large a CSS px is on screen here. A target with no size at all tells nothing. */
+  function measureScale(): DOMRect {
+    const box = canvas.getBoundingClientRect();
+    if (box.width > 0 && Math.abs(box.width - width * scale) > ROUNDING) scale = box.width / width;
+    return box;
+  }
 
   function toWorld(clientX: number, clientY: number): { x: number; y: number } {
     if (!target) return { x: (clientX + window.scrollX) / scale, y: (clientY + window.scrollY) / scale };
@@ -100,10 +110,9 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
       placed = '';
       const scroller = target ?? document.documentElement;
       const { scrollWidth, scrollHeight } = scroller;
-      // The canvas itself then shows how large a CSS px is on screen here.
-      placeAt(canvas, { x: 0, y: 0, width: PROBE, height: PROBE });
-      const zero = canvas.getBoundingClientRect();
-      scale = zero.width / PROBE || 1;
+      width = PROBE;
+      placeAt(canvas, { x: 0, y: 0, width, height: PROBE });
+      const zero = measureScale();
       // A target measures itself in its own px; the page is measured in screen px.
       const unit = target ? 1 : scale;
       content = { width: scrollWidth / unit, height: scrollHeight / unit };
@@ -117,12 +126,14 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
       const next = `${view.x + origin.x}/${view.y + origin.y}/${view.width}/${view.height}`;
       if (next !== placed) {
         placed = next;
-        placeAt(canvas, { x: view.x + origin.x, y: view.y + origin.y, width: view.width, height: view.height });
+        width = view.width;
+        placeAt(canvas, { x: view.x + origin.x, y: view.y + origin.y, width, height: view.height });
       }
       return view;
     },
     isDark: () => probe(host),
     scale: () => scale,
+    measureScale: () => void measureScale(),
     destroy() {
       canvas.remove();
       if (madeRelative) target.style.position = previousPosition;
