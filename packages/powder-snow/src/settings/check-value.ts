@@ -5,7 +5,14 @@ import type { SettingSpec } from './definitions';
 
 // The colour notations a canvas understands: #hex, a colour name, or a colour function.
 const COLOR =
-  /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|[a-z]+|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(.*\))$/i;
+  /^(?!(inherit|initial|unset|revert|revert-layer)$)(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|[a-z]+|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(.*\))$/i;
+
+/** The pattern alone lets any word through, and a browser then paints a misspelled colour black. */
+function isColor(value: string): boolean {
+  // Looked up this way because a server has no `CSS`, and there the pattern has to do.
+  const { CSS } = globalThis as { CSS?: { supports(property: string, value: string): boolean } };
+  return COLOR.test(value) && (CSS?.supports('color', value) ?? true);
+}
 
 function describe(value: unknown): string {
   if (typeof value === 'string') return `"${value}"`;
@@ -35,7 +42,7 @@ export function checkValue(key: string, spec: SettingSpec, value: unknown): numb
       if (typeof value !== 'boolean') throw invalid(key, 'true or false', value);
       return value;
     case 'color':
-      if (typeof value !== 'string' || (value !== '' && !COLOR.test(value))) {
+      if (typeof value !== 'string' || (value !== '' && !isColor(value))) {
         throw invalid(key, 'a CSS colour such as "#ffffff", or \'\' to follow the theme', value);
       }
       return value;

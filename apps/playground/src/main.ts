@@ -2,25 +2,26 @@
 import './style.css';
 import { createSnow } from 'powder-snow';
 import { setUpActions } from './actions';
-import { setUpBoxes } from './boxes';
-import { SOLID_CLASS, SURFACE_CLASS } from './code';
+import { NARROW_SCENE, setUpBoxes } from './boxes';
+import { ARRIVAL_MINUTES, SOLID_CLASS, SURFACE_CLASS } from './code';
 import { byId } from './dom';
 import { readLink } from './link';
 import { setUpMotionNote } from './motion';
 import { setUpOutput } from './output';
 import { NARROW_SCREEN, setUpPanel } from './panel';
-import { setUpPresets } from './presets';
+import { buildPresetCards } from './presets';
 import { announce } from './status';
 import { createStore } from './store';
 import { setUpTheme } from './theme';
 
-const ARRIVAL_MINUTES = 13; // enough snow on the boxes and a first layer on the ground to play with at once
-const PHONE_ARRIVAL_MINUTES = 10;
+const SNOWMAN_FROM_PILL_LEFT = 230; // px, the right part of the Pill, clear of the invitation text
 
 const scene = byId('scene');
-// The panel decides how wide the scene is, so it is set up before the boxes measure it.
+// The panel decides how wide the scene is and the preset cards how tall, so both are settled before the boxes are
+// spread over it. The boxes come before the snow, which has to find them there.
 const narrow = matchMedia(NARROW_SCREEN).matches;
 document.body.classList.toggle('panel-closed', narrow);
+const showPresets = buildPresetCards();
 setUpBoxes(scene, () => snow.refresh());
 
 const start = readLink(location.hash);
@@ -31,9 +32,6 @@ const snow = createSnow({
   preset: start.preset,
   settings: start.settings,
 });
-// A phone has less room above the boxes, so it gets a thinner start and no snowman.
-snow.pile(narrow ? PHONE_ARRIVAL_MINUTES : ARRIVAL_MINUTES);
-if (!narrow) snow.addSnowman({ on: '#box-pill', x: byId('box-pill').offsetLeft + 90, size: 0.8 });
 // Heard from the first touch on, so that the snowman of the arrival is not announced.
 const announceSnowmen = () => snow.on('snowman', ({ balls }) => announce(`A snowman of ${balls} balls is standing.`));
 scene.addEventListener('pointerdown', announceSnowmen, { once: true });
@@ -41,11 +39,17 @@ scene.addEventListener('pointerdown', announceSnowmen, { once: true });
 setUpTheme(() => snow.refresh());
 
 const store = createStore(snow);
-setUpPresets(store);
+showPresets(store);
 setUpPanel(store);
 setUpActions(store, scene);
 setUpOutput(store, scene);
 setUpMotionNote(store);
+
+snow.pile(ARRIVAL_MINUTES);
+// A narrow scene has no room for a snowman under the invitation text.
+if (scene.clientWidth >= NARROW_SCENE) {
+  snow.addSnowman({ on: '#box-pill', x: byId('box-pill').offsetLeft + SNOWMAN_FROM_PILL_LEFT, size: 0.8 });
+}
 
 window.addEventListener('hashchange', () => {
   const shared = readLink(location.hash);

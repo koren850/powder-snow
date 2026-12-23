@@ -20,7 +20,7 @@ import { BallSet } from './physics/balls';
 import { placeBall, placeSnowman, type Placing } from './physics/placing';
 import { fitGround, fitSurfaces, refreshCapacity, type SurfaceWorld } from './physics/surfaces';
 import { applyStartDepth } from './snow/capacity';
-import { drift } from './snow/drift';
+import { drift, DRIFTING_WIND } from './snow/drift';
 import { markChanged, totalArea } from './snow/field';
 import { grow } from './snow/grow';
 import { creep, slide } from './snow/settle';
@@ -35,7 +35,6 @@ const GROW_EVERY = 30; // steps; growth is far too slow to need more
 const PILE_STEP = 5; // s per step when snow is piled ahead of time
 const LONGEST_PILE = 120; // minutes
 const FALLING = { piece: 8, most: 6, lift: 20, slowest: 0.5, fastest: 1 }; // snow that slides or blows over an edge
-const DRIFTING_WIND = 40; // px/s; below this no lying snow moves
 
 export class World implements HandContext {
   settings: Settings;
@@ -116,7 +115,7 @@ export class World implements HandContext {
     this.steps++;
     this.age += STEP;
     const { scene, settings, wind } = this;
-    wind.step(STEP, settings, this.view, scene.surfaces, this.balls.list);
+    wind.step(STEP, settings, scene.surfaces, this.balls.list);
     this.hand.step(STEP);
     this.balls.step(STEP, scene, wind, settings, this.spill, this.events, this.ledger);
     stepGrains(this.grains, STEP, wind, scene, settings, this.ledger);
@@ -135,6 +134,23 @@ export class World implements HandContext {
     const area = placeSnowman(this.placing(), x, surfaceId, balls, size);
     this.ledger.created += area;
     return area > 0;
+  }
+
+  /**
+   * Time passing while everything rests, when snow can only grow and smooth. Far cheaper than stepping, and it
+   * leaves sleeping balls asleep. The next steps do the sliding.
+   */
+  rest(seconds: number): void {
+    const chunk = GROW_EVERY * STEP;
+    for (let left = seconds; left > TIME_TOLERANCE; left -= chunk) {
+      const dt = Math.min(chunk, left);
+      this.age += dt;
+      for (const surface of this.scene.surfaces) {
+        if (!surface.active) continue;
+        this.ledger.created += grow(surface, dt, this.age, this.settings);
+        creep(surface, dt);
+      }
+    }
   }
 
   /** Lying snow as if this much time had passed. */

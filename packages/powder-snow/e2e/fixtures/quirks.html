@@ -1,0 +1,20 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <!-- No doctype on purpose: many old pages have none. -->
+    <style>
+      body {
+        margin: 0;
+        height: 8000px;
+        background: #262624;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import { createSnow } from '/dist/index.js';
+      window.createSnow = createSnow;
+    </script>
+  </body>
+</html>

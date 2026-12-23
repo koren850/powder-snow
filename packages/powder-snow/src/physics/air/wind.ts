@@ -1,6 +1,6 @@
 /** The one wind that flakes, crumbs, balls and lying snow all feel (architecture, section 4.8). */
 import { noise } from '../../math';
-import type { Air, Ball, Rect, Settings, Surface } from '../../model';
+import type { Air, Ball, Settings, Surface } from '../../model';
 import { Puffs } from './puffs';
 import { Shelter } from './shelter';
 
@@ -25,8 +25,7 @@ export class Wind implements Air {
     this.shortSeed = seed + 1;
   }
 
-  // Shelter is worked out where it is asked for, so the view is not needed.
-  step(dt: number, settings: Settings, _view: Rect, surfaces: readonly Surface[], balls: readonly Ball[]): void {
+  step(dt: number, settings: Settings, surfaces: readonly Surface[], balls: readonly Ball[]): void {
     const direction = settings.wind < 0 ? -1 : 1; // a storm in still air blows to the right
     this.speed = settings.wind + direction * STORM_WIND * settings.storm;
     this.gustiness = settings.gustiness;

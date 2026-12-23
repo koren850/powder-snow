@@ -3,9 +3,13 @@ import type { PointerKind, PointerSample } from '../model';
 import type { Hand } from './hand';
 
 // Presses on these belong to the page, unless they are on a ball.
-const PAGE_CONTROLS =
-  'a[href], button, input, textarea, select, label, summary, [contenteditable], [role=button], [draggable=true], ' +
-  '[data-snow-ignore]';
+const ROLES =
+  'button link checkbox radio switch tab menuitem menuitemcheckbox menuitemradio option slider combobox textbox';
+const PAGE_CONTROLS = [
+  'a[href], button, input, textarea, select, label, summary, audio[controls], video[controls]',
+  '[contenteditable], [draggable=true], [data-snow-ignore]',
+  ...ROLES.split(' ').map((role) => `[role=${role}]`),
+].join(', ');
 
 export type ToWorld = (clientX: number, clientY: number) => { x: number; y: number };
 
@@ -36,6 +40,7 @@ export function take(session: Session, event: Event, position: Position, kind: P
 }
 
 export function isOnControl(event: Event): boolean {
-  const element = (event.composedPath?.()[0] ?? event.target) as Partial<Element> | null;
-  return Boolean(element?.closest?.(PAGE_CONTROLS));
+  // Every node on the way up, because `closest` stops at the edge of a shadow root.
+  const path = event.composedPath?.() ?? [];
+  return path.some((node) => (node as Partial<Element>).matches?.(PAGE_CONTROLS));
 }

@@ -6,7 +6,7 @@ import { checkImpact, crumble } from './breaking';
 import { findContacts } from './collide';
 import { rollUp, stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
-import { applyGrip, applyPusher } from './hand-forces';
+import { applyGrip, applyPusher, type Point } from './hand-forces';
 import { Joints, pairKey } from './joints';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
@@ -16,8 +16,11 @@ import { correctOverlap, solveContact, type Contact } from './solver';
 export { setBallArea };
 
 const SUBSTEPS = 8;
+const HELD_STRENGTH = 10; // times what a joint takes while its stack is carried, or a brisk hand would tear off the base
+const SWIPE_STEPS = 6; // 0.1 s; a pointer that takes longer to cross a ball is pushing it, not swiping
 const ITERATIONS = 8; // passes of the solver per substep; enough for a stack of twelve to stand
 const UNDISTURBING_SPEED = 5; // px/s; anything faster wakes a sleeping ball it touches
+const SET_DOWN_SPEED = 120; // px/s; a stack let go slower than this is put down, faster it is thrown
 
 export class BallSet {
   readonly list: Ball[] = [];
@@ -27,6 +30,7 @@ export class BallSet {
 
   private readonly random: () => number;
   private readonly joints = new Joints();
+  private readonly pusherTrail: Point[] = []; // where the pushing pointer was in the last steps, oldest first
   private readonly contacts: Contact[] = [];
   private contactCount = 0;
   private readonly lowestFirst: SettledBall[] = [];
@@ -84,6 +88,7 @@ export class BallSet {
     }
     if (this.grip?.ball === ball) this.grip = null;
     this.snowmen.forget(ball);
+    this.joints.forgive(ball);
     this.list.splice(index, 1);
   }
 
@@ -103,6 +108,7 @@ export class BallSet {
   grab(ball: Ball, x: number, y: number): void {
     this.release();
     wake(ball, this.settled());
+    this.joints.forgive(ball);
     ball.held = true;
     ball.support = -1;
     ball.level = 1;
@@ -111,9 +117,29 @@ export class BallSet {
 
   release(): void {
     if (!this.grip) return;
-    this.grip.ball.held = false;
-    this.grip.ball.calmFor = 0;
+    const { ball } = this.grip;
+    ball.held = false;
+    ball.calmFor = 0;
     this.grip = null;
+    if (this.isJoined(ball) && Math.hypot(ball.vx, ball.vy) < SET_DOWN_SPEED) this.setDown(ball);
+  }
+
+  /** Stops a stack where it is: rolling on with the last of the hand's speed, its base would tip it over. */
+  private setDown(ball: Ball): void {
+    for (const one of this.withJoined([ball])) one.vx = one.vy = one.spin = 0;
+  }
+
+  /** These balls and all that are frozen to them, directly or through others. */
+  private withJoined(balls: readonly Ball[]): Set<Ball> {
+    const found = new Set(balls);
+    for (let size = 0; size !== found.size;) {
+      size = found.size;
+      for (const { a, b } of this.bonds) {
+        if (found.has(b)) found.add(a);
+        if (found.has(a)) found.add(b);
+      }
+    }
+    return found;
   }
 
   breakApart(ball: Ball, reason: BreakReason, spill: Spill, events: WorldEvent[]): void {
@@ -122,15 +148,7 @@ export class BallSet {
 
   /** Moves everything resting on a surface along with it, without giving it any speed. */
   carry(surfaceId: number, dx: number, dy: number): void {
-    const carried = new Set(this.list.filter((ball) => ball.support === surfaceId));
-    for (let size = 0; size !== carried.size;) {
-      size = carried.size;
-      for (const { a, b } of this.bonds) {
-        if (carried.has(b)) carried.add(a);
-        if (carried.has(a)) carried.add(b);
-      }
-    }
-    for (const ball of carried) {
+    for (const ball of this.withJoined(this.list.filter((one) => one.support === surfaceId))) {
       ball.x += dx;
       ball.y += dy;
       ball.previousX += dx;
@@ -165,6 +183,7 @@ export class BallSet {
     for (let substep = 0; substep < SUBSTEPS; substep++) {
       this.substep(dt / SUBSTEPS, scene, air, settings, spill, events);
     }
+    this.rememberPusher();
     rollUp(this.list, scene, settings);
     this.removeFallen(scene, ledger);
 
@@ -180,23 +199,34 @@ export class BallSet {
     return this.list as SettledBall[];
   }
 
+  private rememberPusher(): void {
+    if (!this.pusher) {
+      this.pusherTrail.length = 0;
+      return;
+    }
+    this.pusherTrail.push({ x: this.pusher.x, y: this.pusher.y });
+    if (this.pusherTrail.length > SWIPE_STEPS) this.pusherTrail.shift();
+  }
+
   private substep(h: number, scene: Scene, air: Air, settings: Settings, spill: Spill, events: WorldEvent[]): void {
     for (const ball of this.list) {
       if (!ball.asleep && !ball.held) applyGravityAndAir(ball, air, settings, h);
     }
-    if (this.grip) applyGrip(this.grip, scene, settings, h);
+    if (this.grip) applyGrip(this.grip, this.isJoined(this.grip.ball), scene, settings, h);
     if (this.pusher) {
-      applyPusher(this.list, this.pusher, h);
+      applyPusher(this.list, (ball) => this.isJoined(ball), this.pusher, this.pusherTrail, h);
       this.wakePushed();
     }
 
-    this.findContacts(scene, settings);
+    this.findContacts(h, scene, settings);
     this.findBroken(h, scene, settings);
     this.solve(h, settings);
 
     for (const ball of this.list) {
       if (ball.asleep) continue;
       limitSpeed(ball);
+      // Friction on what a joined ball is slid over would still turn it in the hand.
+      if (ball.held && this.isJoined(ball)) ball.spin = 0;
       ball.x += ball.vx * h;
       ball.y += ball.vy * h;
       ball.angle += ball.spin * h;
@@ -207,6 +237,10 @@ export class BallSet {
     for (const [ball, vx] of this.broken) this.crumbleAway(ball, vx, 'impact', spill, events);
     // Every substep, so that a rolling ball ploughs into loose snow before it can run up it like a ramp.
     stampBalls(this.list, scene, settings, spill);
+  }
+
+  private isJoined(ball: Ball): boolean {
+    return this.bonds.some((bond) => bond.a === ball || bond.b === ball);
   }
 
   private wakePushed(): void {
@@ -222,19 +256,20 @@ export class BallSet {
     this.lowestFirst.sort((first, second) => second.y - first.y);
   }
 
-  private findContacts(scene: Scene, settings: Settings): void {
+  private findContacts(h: number, scene: Scene, settings: Settings): void {
     this.sortLowestFirst();
     let count = findContacts(this.lowestFirst, scene, settings, this.contacts);
-    this.wakeTouched(count);
+    this.wakeTouched(count, h);
     if (this.bonds.length > 0) count = this.dropJoined(count);
     this.contactCount = count;
   }
 
-  /** A moving ball wakes the sleeping one it reaches. */
-  private wakeTouched(count: number): void {
+  /** A moving ball wakes the sleeping one it reaches, or will reach in this substep. */
+  private wakeTouched(count: number, h: number): void {
     for (let i = 0; i < count; i++) {
-      const { a, b, gap } = this.contacts[i]!;
-      if (!b || a.asleep === b.asleep || gap > TOUCHING) continue;
+      const { a, b, gap, closing } = this.contacts[i]!;
+      // A fast ball would otherwise stop, and shatter, against a sleeper that never gives way.
+      if (!b || a.asleep === b.asleep || gap > Math.max(TOUCHING, closing * h)) continue;
       const awake = a.asleep ? b : a;
       if (awake.held || Math.hypot(awake.vx, awake.vy) > UNDISTURBING_SPEED) {
         wake(a.asleep ? a : b, this.settled());
@@ -272,8 +307,12 @@ export class BallSet {
       for (const bond of bonds) solveBond(bond);
       for (let i = 0; i < this.contactCount; i++) solveContact(this.contacts[i]!, h);
     }
+    const carried = this.grip && bonds.length > 0 ? this.withJoined([this.grip.ball]) : null;
     for (const bond of bonds) {
-      if (bondLoad(bond, h, settings.stickiness) > 1) this.bonds.splice(this.bonds.indexOf(bond), 1);
+      const strength = settings.stickiness * (carried?.has(bond.a) ? HELD_STRENGTH : 1);
+      if (bondLoad(bond, h, strength) <= 1) continue;
+      this.joints.tear(bond);
+      this.bonds.splice(this.bonds.indexOf(bond), 1);
     }
   }
 

@@ -20,13 +20,14 @@
 
     <nav class="presets" aria-label="Presets">
       <ul id="presets"></ul>
+      <p id="preset-about" class="preset-about"></p>
     </nav>
 
     <main class="workspace">
       <section id="scene" class="scene" aria-label="Snow scene. The buttons below add balls and snowmen.">
         <div class="invitation">
-          <h1>Push the snow. Hold to make a ball.</h1>
-          <p>Drag the boxes around. Choose what each one does to the snow.</p>
+          <h1>Push the snow. Press and hold on it to make a ball.</h1>
+          <p>Stack balls to build a snowman. You can drag the boxes too.</p>
         </div>
       </section>
 
@@ -37,9 +38,9 @@
         </p>
         <button type="button" id="add-ball">Add ball</button>
         <button type="button" id="add-snowman">Add snowman</button>
-        <button type="button" id="clear">Clear</button>
+        <button type="button" id="clear">Remove snow</button>
         <button type="button" id="pause">Pause</button>
-        <button type="button" id="reset">Back to Claude-style</button>
+        <button type="button" id="reset">Start over</button>
         <span class="export">
           <button type="button" id="copy-code" class="primary">Copy code</button>
           <button type="button" id="share">Share</button>
@@ -73,6 +74,7 @@
       <p id="output-note"></p>
       <pre tabindex="0"><code id="output-text"></code></pre>
       <form method="dialog">
+        <p id="dialog-status" class="dialog-status" role="status"></p>
         <button type="button" id="output-copy" class="primary">Copy</button>
         <button type="submit">Close</button>
       </form>

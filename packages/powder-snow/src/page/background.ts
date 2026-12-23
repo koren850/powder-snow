@@ -2,7 +2,7 @@
 
 const SEE_THROUGH = 0.5; // a background more transparent than this does not decide the colour
 
-/** `color` as red, green, blue and alpha, 0 to 255. */
+/** Whether a colour (0 to 255 per channel) reads as dark. */
 export function isDarkColor(red: number, green: number, blue: number): boolean {
   // Perceived brightness (ITU-R BT.601 weights).
   return 0.299 * red + 0.587 * green + 0.114 * blue < 128;

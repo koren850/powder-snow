@@ -3,7 +3,8 @@
  * meanwhile and is not otherwise touched, so it comes back exactly as it was.
  */
 import { SETTING_HELP, type Settings } from 'powder-snow/settings';
-import { button, element, isPageDark } from './dom';
+import { create } from '../dom';
+import { button, isPageDark } from './dom';
 import { formatValue } from './format';
 import type { HelpContext } from './popup';
 import { demoSettings, type Demo } from './scenes';
@@ -28,13 +29,13 @@ function setAside(context: HelpContext): () => void {
 
 export function showOnPage(name: keyof Settings, demo: Demo, context: HelpContext, anchor: HTMLElement): void {
   const dark = isPageDark();
-  const heading = element('p', { class: 'snow-help-heading', role: 'status' });
+  const heading = create('p', { className: 'snow-help-heading', role: 'status' });
   const stop = button('Stop', 'snow-help-button', () => finish());
-  const holder = element('div', { class: 'snow-help-theatre' });
-  const overlay = element(
+  const holder = create('div', { className: 'snow-help-theatre' });
+  const overlay = create(
     'div',
-    { class: 'snow-help-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': SETTING_HELP[name].label },
-    element('div', { class: 'snow-help-bar' }, heading, stop),
+    { className: 'snow-help-overlay', role: 'dialog', ariaModal: 'true', ariaLabel: SETTING_HELP[name].label },
+    create('div', { className: 'snow-help-bar' }, heading, stop),
     holder,
   );
   overlay.dataset.theme = dark ? 'dark' : 'light';

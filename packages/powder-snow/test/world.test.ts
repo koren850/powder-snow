@@ -85,11 +85,13 @@ describe('frame rate', () => {
   });
 
   it('draws between steps, and drops what a stall left over', () => {
-    const world = makeWorld();
-    expect(world.advance(STEP * 1.5)).toBeCloseTo(0.5);
+    const world = makeWorld({ timeScale: 4 }); // a long frame then wants 24 steps
+    expect(world.advance((STEP * 1.5) / 4)).toBeCloseTo(0.5);
     const age = world.age;
     world.advance(10);
-    expect(world.age - age).toBeLessThanOrEqual(8 * STEP + 1e-9);
+    expect(world.age - age).toBeCloseTo(8 * STEP);
+    world.advance(0);
+    expect(world.age - age).toBeCloseTo(8 * STEP);
   });
 });
 
@@ -216,5 +218,42 @@ describe('the world', () => {
     run(world, 2);
     expect(world.balls.list).toHaveLength(0);
     expectSane(world);
+  });
+});
+
+describe('long waits', () => {
+  it('does not build a tower in the lee of a box, however long the storm lasts', () => {
+    const world = makeWorld({ storm: 1, wind: 100 });
+    world.pile(30);
+    run(world, 180);
+    const ground = world.scene.surfaces[0]!.field!;
+    expect(Math.max(...ground.depth)).toBeLessThan(1.5 * Math.max(...ground.cap));
+  }, 30_000);
+
+  it('grows while resting as it would step by step, without waking a ball', () => {
+    const stepped = makeWorld({ growth: 4 });
+    const rested = makeWorld({ growth: 4 });
+    for (const world of [stepped, rested]) {
+      world.addBall(200, 0, 12, 0, 0);
+      run(world, 30);
+    }
+    expect(rested.balls.list[0]!.asleep).toBe(true);
+    run(stepped, 20);
+    for (let second = 0; second < 20; second++) rested.rest(1);
+    expect(rested.balls.list[0]!.asleep).toBe(true);
+    const lying = (world: World) => totalSnow(world);
+    expect(lying(rested) / lying(stepped)).toBeCloseTo(1, 2);
+    expect(rested.age).toBeCloseTo(stepped.age);
+  });
+
+  it('lays the starting snow on an element that was hidden when the snow began', () => {
+    const world = makeWorld({ startDepth: 20 });
+    const [box] = world.scene.surfaces.slice(1);
+    const tab: SurfaceSpec = { id: 2, x: 0, y: 0, width: 0, height: 0, radius: 0, kind: 'surface', active: false };
+    const spec = { id: 1, x: box!.x, y: box!.y, width: box!.width, height: box!.height, radius: box!.radius };
+    const shown = { ...spec, kind: 'surface' as const, active: true };
+    world.setSurfaces([shown, tab]);
+    world.setSurfaces([shown, { ...tab, x: 100, y: 700, width: 300, height: 50, active: true }]);
+    expect(Math.max(...world.scene.surfaces.at(-1)!.field!.depth)).toBeCloseTo(20);
   });
 });

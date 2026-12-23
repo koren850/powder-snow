@@ -41,63 +41,69 @@ export function createSnow(options?: SnowOptions): Snow;
 export type ElementList = string | Element | ReadonlyArray<string | Element>;
 
 export interface SnowOptions {
-  target?: string | HTMLElement;   // where the snow lives. Default: the whole page
-  surfaces?: ElementList;          // snow lands on these and balls hit them
-  solids?: ElementList;            // balls hit these, no snow gathers
-  ground?: boolean;                // snow at the bottom of the target. Default true
-  preset?: PresetName;             // default 'claude-style'
-  settings?: Partial<Settings>;    // changes on top of the preset
-  zIndex?: number;                 // default 9999 for a page, 1 inside an element
-  seed?: number;                   // fixes swells, gusts and flakes. Default random
+  target?: string | HTMLElement; // where the snow lives. Default: the whole page
+  surfaces?: ElementList; // snow lands on these and balls hit them
+  solids?: ElementList; // balls hit these, no snow gathers
+  ground?: boolean; // snow at the bottom of the target. Default true
+  preset?: PresetName; // default 'claude-style'
+  settings?: Partial<Settings>; // changes on top of the preset
+  zIndex?: number; // default 9999 for a page, 1 inside an element
+  seed?: number; // fixes swells, gusts and flakes. Default random
 }
 
 export interface Snow {
   readonly settings: Readonly<Settings>;
-  readonly preset: PresetName;              // the last preset applied
-  readonly running: boolean;                // false when paused, destroyed or on a server
-  set(changes: Partial<Settings>): void;    // keeps snow and balls
-  usePreset(name: PresetName): void;        // defaults plus preset; drops earlier changes
-  addBall(options?: BallOptions): boolean;  // false: no room for it
+  readonly preset: PresetName; // the last preset applied
+  readonly running: boolean; // false when paused, destroyed or on a server
+  set(changes: Partial<Settings>): void; // keeps snow and balls
+  usePreset(name: PresetName): void; // defaults plus preset; drops earlier changes
+  addBall(options?: BallOptions): boolean; // false: no room for it
   addSnowman(options?: SnowmanOptions): boolean;
-  pile(minutes: number): void;              // lying snow as if this much time had passed, 0 to 120
-  clear(): void;                            // removes lying snow, balls and crumbs
-  refresh(): void;                          // re-read elements and sizes now
+  pile(minutes: number): void; // lying snow as if this much time had passed, 0 to 120
+  clear(): void; // removes lying snow, balls and crumbs
+  refresh(): void; // re-read elements and sizes now
   pause(): void;
   resume(): void;
-  destroy(): void;                          // removes canvas, listeners, observers and style changes
+  destroy(): void; // removes canvas, listeners, observers and style changes
   on<K extends keyof SnowEvents>(name: K, handler: (event: SnowEvents[K]) => void): () => void; // returns "off"
 }
 
 export interface BallOptions {
-  x?: number;                  // px from the target's left edge. Default: middle of what is visible
-  on?: string | Element;       // surface to drop onto. Default: whatever is below the top of the view
-  radius?: number;             // 3 to maxRadius px. Default 14
-  velocity?: { x: number; y: number };   // px/s
+  x?: number; // px from the target's left edge. Default: middle of what is visible
+  on?: string | Element; // surface to drop onto. Default: whatever is below the top of the view
+  radius?: number; // 3 to maxRadius px. Default 14
+  velocity?: { x: number; y: number }; // px/s
 }
 
 export interface SnowmanOptions {
   x?: number;
   on?: string | Element;
-  balls?: number;              // 2 to maxStack. Default 3
-  size?: number;               // 0.4 to 1.5. Default 1
+  balls?: number; // 2 to maxStack. Default 3
+  size?: number; // 0.4 to 1.5. Default 1
 }
 
 export interface SnowEvents {
-  snowman: { x: number; y: number; balls: number };     // a stack of three or more first formed
+  snowman: { x: number; y: number; balls: number }; // a stack of three or more first formed
   break: { x: number; y: number; radius: number; reason: BreakReason };
 }
 export type BreakReason = 'impact' | 'size' | 'limit' | 'stack' | 'bond';
 
 export type PresetName =
-  | 'claude-style' | 'realistic' | 'blizzard' | 'dry-powder'
-  | 'wet-snow' | 'moon' | 'bouncy' | 'quiet';
+  'claude-style' | 'realistic' | 'blizzard' | 'dry-powder' | 'wet-snow' | 'moon' | 'bouncy' | 'quiet';
 
 export const PRESET_NAMES: readonly PresetName[];
 
 export type SnowErrorCode =
-  | 'target-not-found' | 'invalid-selector' | 'unknown-option' | 'unknown-setting'
-  | 'unknown-preset' | 'invalid-value' | 'no-canvas';
-export class SnowError extends Error { readonly code: SnowErrorCode }
+  | 'target-not-found'
+  | 'invalid-selector'
+  | 'unknown-option'
+  | 'unknown-setting'
+  | 'unknown-preset'
+  | 'invalid-value'
+  | 'no-canvas';
+export class SnowError extends Error {
+  readonly code: SnowErrorCode;
+}
 export type { Settings };
 ```
 
@@ -105,16 +111,19 @@ Event and option positions are px inside the target (for a page: document coordi
 
 ### 2.2 Wrong input
 
-| Input | Result |
-|---|---|
-| `target` selector matches nothing | throws `target-not-found` |
-| selector with bad syntax | throws `invalid-selector` |
-| unknown option, setting or preset | throws; the message suggests the closest name |
-| wrong type, `NaN`, `Infinity` | throws `invalid-value`; the message names the key and what was expected |
-| number outside its range | clamped, with one `console.warn` per key |
-| `surfaces` or `solids` selector matches nothing | fine; it may appear later |
-| any call after `destroy()` | does nothing (`destroy()` twice is fine) |
-| an event handler that throws | reported with `queueMicrotask`; the snow keeps running |
+| Input                                                            | Result                                                                  |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `target` selector matches nothing                                | throws `target-not-found`                                               |
+| selector with bad syntax                                         | throws `invalid-selector`                                               |
+| unknown option, setting or preset                                | throws; the message suggests the closest name                           |
+| wrong type, `NaN`, `Infinity`                                    | throws `invalid-value`; the message names the key and what was expected |
+| a colour the browser does not know                               | throws `invalid-value` (a server can only check the form)               |
+| `target` that cannot show children (`img`, `input`, `canvas`, …) | throws `invalid-value`                                                  |
+| `target` element that is not on the page                         | one `console.warn`                                                      |
+| number outside its range                                         | clamped, with one `console.warn` per key                                |
+| `surfaces` or `solids` selector matches nothing                  | fine; it may appear later                                               |
+| any call after `destroy()`                                       | does nothing (`destroy()` twice is fine)                                |
+| an event handler that throws                                     | reported with `queueMicrotask`; the snow keeps running                  |
 
 `createSnow` and `set` check everything before they change anything.
 
@@ -131,7 +140,8 @@ Event and option positions are px inside the target (for a page: document coordi
 - Selectors are looked up inside the target. Elements passed directly are used as given.
 - One `MutationObserver` marks the lists stale; they are queried again at most every 100 ms.
 - A new match joins with no snow. An element removed from the page drops its snow as crumbs, and balls on it fall.
-- A hidden element (`display: none` or zero size) is inactive and keeps its snow until it returns.
+- A hidden element (`display: none`, zero size, or scrolled out of a box that clips it) is inactive and keeps its
+  snow until it returns.
 - An element in both lists is a surface. The target and its ancestors are ignored.
 - If the page empties the target, the canvas is added again.
 
@@ -157,7 +167,8 @@ instance that takes it (the innermost target). It calls `preventDefault`, and th
 One canvas, a child of the target (`body` for a page), `position: absolute`, `pointer-events: none`,
 `aria-hidden`. It covers the visible part of the target plus 200 px on each side, never past the content, and is
 moved there each frame. It therefore scrolls natively with the page. A `static` element target gets
-`position: relative`, restored on destroy. Pixel ratio is capped at 2. Content size is read with the canvas shrunk to
+`position: relative`, restored on destroy. Its styles are `!important`, so that page rules for `canvas` cannot move
+or paint it. In a zoomed or scaled page or target the measured scale keeps it in place. Pixel ratio is capped at 2. Content size is read with the canvas shrunk to
 zero, and the canvas is placed by measuring where `left: 0; top: 0` lands.
 
 ### 3.3 Surfaces
@@ -194,7 +205,7 @@ crumbs are drawn at `position - velocity · STEP · (1 - alpha)`.
 
 ### 4.2 Order of one step
 
-1. Wind: advance the gusts; every 15 steps, recompute shelter.
+1. Wind: advance the gusts and file which elements and slow balls cast shelter.
 2. Hand: plough, gather, move the grip goal.
 3. Balls, eight substeps: gravity and drag; grip; pointer push; find contacts; bonds; contacts (last, so nothing is
    pushed through them); move; correct overlap.
@@ -209,24 +220,25 @@ crumbs are drawn at `position - velocity · STEP · (1 - alpha)`.
 Contacts are solved with accumulated impulses.
 
 - **Normal:** if there is a gap, the pair may close it but not cross it. If they overlap, the goal speed is zero.
-- **Bounce:** `bounce · closing speed`, only above 60 px/s, so resting contacts stay quiet.
+- **Bounce:** `bounce · closing speed`, only above 60 px/s and above the speed of a 25 ms free fall (37.5 px/s at
+  gravity 1), so resting contacts stay quiet even under heavy gravity.
 - **Overlap:** beyond 0.25 px it is removed by moving positions (20 % per substep). Speed is never added.
 - **Friction:** ball on ball 0.5, on snow 0.6, on an element 0.4, times `friction`.
 - **Rolling resistance:** lever arm `c · radius · rollingDrag`. A resting contact (under 8 px/s) holds harder than a
   moving one, as a settled ball does.
 
-| `c` | moving | resting | What it gives |
-|---|---|---|---|
-| on snow | 0.04 | 0.15 | a 200 px/s ball rolls about 4 s; a resting one holds slopes up to 8° |
-| on a bare element | 0.02 | 0.03 | balls run on, and a gale can roll them off ledges |
+| `c`               | moving | resting | What it gives                                                        |
+| ----------------- | ------ | ------- | -------------------------------------------------------------------- |
+| on snow           | 0.04   | 0.15    | a 200 px/s ball rolls about 4 s; a resting one holds slopes up to 8° |
+| on a bare element | 0.02   | 0.03    | balls run on, and a gale can roll them off ledges                    |
 
-| Constant | Value | Reason |
-|---|---|---|
-| `GRAVITY` | 1500 px/s² at 1× | measured 1490 |
-| `AIR` (see 4.8) | 0.003 | a 14 px ball falls at 1200 px/s after 500 px, as measured |
-| `MAX_SPEED` | 3000 px/s | no tunnelling at 480 Hz |
-| `BREAK_SPEED` | 550 px/s | a 14 px ball breaks after a fall of about 110 px; a 20 px ball survives 40 px |
-| `MAX_LIFT` | 120 px/s | overlap is eased out without popping |
+| Constant        | Value            | Reason                                                                        |
+| --------------- | ---------------- | ----------------------------------------------------------------------------- |
+| `GRAVITY`       | 1500 px/s² at 1× | measured 1490                                                                 |
+| `AIR` (see 4.8) | 0.003            | a 14 px ball falls at 1200 px/s after 500 px, as measured                     |
+| `MAX_SPEED`     | 3000 px/s        | no tunnelling at 480 Hz                                                       |
+| `BREAK_SPEED`   | 550 px/s         | a 14 px ball breaks after a fall of about 110 px; a 20 px ball survives 40 px |
+| `MAX_LIFT`      | 120 px/s         | overlap is eased out without popping                                          |
 
 Two balls under 40 px/s of each other cling while `stickiness > 0` (rolling arm `0.65 r`), so that one set on
 another does not roll off before a joint forms. A base carrying others (flattened more than 9 %) has a rolling arm of
@@ -277,6 +289,9 @@ into something solid. The ball follows as a critically damped spring with
 setting can make it oscillate. This matches the measured 31 rad/s at 14 px and 24 rad/s at 20 px. Gravity does not apply. A held ball never breaks from the hand's own pull, though it can break a joint by jerking. On release it
 keeps its speed: that is the throw.
 
+A ball with others joined to it is slid, not rolled, so that the stack does not turn over like a wheel. Let go slower
+than 120 px/s, the stack is put down and stops; faster, it is thrown.
+
 ### 4.6 Bonds
 
 A ball counts as standing on another only within 60° of straight above it; further to the side it leans against it,
@@ -290,7 +305,9 @@ so a snowman reads as one body and not as beads. A held ball does not turn insid
 `S = 120000 · stickiness · min(1, 0.35 + 0.65 · age)`. Above 1 it breaks. Compression never breaks it, and it
 strengthens over one second, as freezing does. While it is fresh (0.8 s) and the lower ball is calm, the upper ball slides
 towards the top, as if pressed into place, so stacks stand upright. A ball put on more than 32° off the top gets no
-bond and rolls off, and a bond on a standing stack that leans more than 40° for 0.12 s lets go. With these numbers a hanging 9 px ball uses 40 % of its joint.
+bond and rolls off, and a bond on a standing stack that leans more than 40° for 0.12 s lets go. A pair wedged from
+the side in a heap waits four times longer for each joint between them that broke under load, so that a heap can come
+to rest. With these numbers a hanging 9 px ball uses 40 % of its joint.
 
 **Weight shows.** A calm ball on snow or an element settles 8 % of its radius, 14 % with others on top, and its outline is
 flat there. A rolling or held ball is round.
@@ -305,7 +322,7 @@ A stack higher than `maxStack` collapses. Above `maxBalls` the oldest ball break
 
 ### 4.7 Sleeping
 
-Balls joined by contacts or bonds form a group. It sleeps when every member has speed and `spin · radius` under
+Balls joined by contacts or bonds form a group, which rests on whatever any of them rests on. It sleeps when every member has speed and `spin · radius` under
 5 px/s for 0.5 s. It wakes on a moving ball or the pointer touching it, its surface moving or going, the snow under it
 dropping by 0.5 px, wind above its resting resistance, or a settings change.
 
@@ -337,10 +354,10 @@ than 60 px/s cast shelter, the strongest lee wins, and an element's lee starts b
 Wind push on a ball, px/s². A ball resting on snow needs more than 240 to start.
 
 | Wind | r = 5 | r = 12 | r = 25 |
-|---|---|---|---|
-| 40 | 12 | 5 | 2 |
-| 220 | 356 | 148 | 71 |
-| 300 | 662 | 276 | 132 |
+| ---- | ----- | ------ | ------ |
+| 40   | 12    | 5      | 2      |
+| 220  | 356   | 148    | 71     |
+| 300  | 662   | 276    | 132    |
 
 So a breeze moves nothing, a gale rolls small balls, and a snowman stands.
 
@@ -362,6 +379,8 @@ depth -= change · dt / 3 ;  q += change
 
 - The 36 px lag smooths anything shorter than itself, so no spikes grow. The crest term moves mounds downwind.
 - Less capacity in shelter means snow drops there: drifts.
+- A drift stands no higher than 1.4 times the natural depth. Snow blown from an element onto a ground drift that is
+  full leaves the page.
 - It is exactly conserving. Snow leaving the end of an element becomes crumbs. On the ground it re-enters upwind,
   carried in `field.flux`, so flat ground stays flat.
 - Firm snow moves five times slower.
@@ -384,10 +403,10 @@ ground   (after 420 s):  d' = 0.129 · (cap / 190) · min(1, (age - 420) / 300) 
 both times growth · (1 + 2 · storm)
 ```
 
-| Seconds, surface | 27 | 48 | 91 | 391 | 1291 |
-|---|---|---|---|---|---|
-| this law, px | 5 | 12 | 23 | 51 | 68 |
-| measured, px | 5 to 6 | 11 to 14 | 18 to 26 | 37 to 57 | 54 to 87 |
+| Seconds, surface | 27     | 48       | 91       | 391      | 1291     |
+| ---------------- | ------ | -------- | -------- | -------- | -------- |
+| this law, px     | 5      | 12       | 23       | 51       | 68       |
+| measured, px     | 5 to 6 | 11 to 14 | 18 to 26 | 37 to 57 | 54 to 87 |
 
 The ground gives 19, 90, 150 and 190 px at 5, 15, 25 and 35 minutes after it starts, inside the measured ranges.
 
@@ -406,33 +425,38 @@ Falling flakes are decoration: they vanish where they land and add no snow. Dept
 The canvas receives no events. We listen on the target (the window for a page) and take a press only when it starts
 on snow or a ball.
 
-A **page control** is anything inside `a[href], button, input, textarea, select, label, summary, [contenteditable],
-[role=button], [draggable=true], [data-snow-ignore]`.
+A **page control** is anything inside `a[href], button, input, textarea, select, label, summary, audio[controls],
+video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an element with the role of a control
+(button, link, checkbox, switch, tab, menu item, option, slider, text box and the like), also inside a shadow root.
 
-| Gesture | Result |
-|---|---|
-| mouse or pen hovers | ploughs what it passes through; pushes balls gently. Never cancels the event |
-| press on a ball | take it (even over a link) |
-| press on snow that is not on a page control | start a ball and gather |
-| press anywhere else | not ours: links, selection and dragging work |
-| move while holding | the ball follows and grows |
-| hold still | gathers 900 px²/s from within `radius + 8` px |
-| release | the ball keeps its speed |
-| touch on a ball | take it; cancel `touchstart` |
-| touch on snow, moving at once, mostly up or down | the page scrolls |
-| touch on snow, moving at once, mostly sideways | plough; cancel `touchmove` |
-| touch on snow, still for 200 ms | gather; later moves are ours |
-| second finger, `pointercancel`, Escape, window blur | put the ball down with no speed |
+| Gesture                                             | Result                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| mouse or pen hovers                                 | ploughs what it passes through; pushes balls gently. Never cancels the event |
+| press on a ball                                     | take it (even over a link)                                                   |
+| press on snow that is not on a page control         | start a ball and gather                                                      |
+| press anywhere else                                 | not ours: links, selection and dragging work                                 |
+| move while holding                                  | the ball follows and grows                                                   |
+| hold still                                          | gathers 900 px²/s from within `radius + 8` px                                |
+| release                                             | the ball keeps its speed                                                     |
+| touch on a ball                                     | take it; cancel `touchstart`                                                 |
+| touch on snow, moving at once, mostly up or down    | the page scrolls                                                             |
+| touch on snow, moving at once, mostly sideways      | plough; cancel `touchmove`                                                   |
+| touch on snow, still for 200 ms                     | gather; later moves are ours                                                 |
+| second finger, `pointercancel`, Escape, window blur | put the ball down with no speed                                              |
 
-- **Plough:** a disc of radius `9 · ploughSize` px swept along the path cuts everything above its lower edge, but no
-  more than 48 px below the snow ahead, so deep snow gets a furrow and not a canyon. 85 % is put down ahead as a round
+- **Plough:** a disc of radius `9 · ploughSize` px swept along the path cuts everything above its lower edge. On the
+  ground it cuts no more than 48 px below the snow ahead, so deep snow gets a furrow and not a canyon. 85 % is put down ahead as a round
   heap that widens fast once it is 30 px tall; what would lie past the end of an element falls. `15 % · spray` (at most
   all of it) flies as fine crumbs, thrown faster than the pointer so that the track stays bare.
 - A hovering mouse or pen reaches snow `6 + 9 · ploughSize` px below it, since its own plough has just cut there.
 - Gathering stops at `maxRadius`. A just-released ball is not pushed until the pointer leaves it. A push outlasts the
   last movement by 0.05 s. A pointer that reappears over 40 px away after 0.25 s ploughs no line to get there.
+- **Carrying a stack:** the hand pulls a joined ball with a quarter of the usual stiffness, and joints take ten times
+  more while their stack is held, so that a brisk hand does not tear off the base. Let go, they are as weak as before.
 - **Push:** only while moving into the ball, at most 600 px/s and `3 · GRAVITY` of acceleration, no bounce, and only
-  sideways when the ball is resting on something.
+  sideways when the ball is resting on something. A pointer that enters a ball and leaves the
+  other side within 0.1 s is a swipe, and strikes it with a tenth of its speed. Balls frozen into a stack ignore the
+  push and only give way to a swipe, so that a hand can come near a snowman and pick it up.
 - While holding, cancel `selectstart`, `dragstart` and `contextmenu`. After a drag over 4 px, swallow the next
   `click`, so a throw across a link does not follow it.
 - The cursor is `grab` over snow or a ball and `grabbing` while holding, set on the target and restored.
@@ -443,19 +467,19 @@ A **page control** is anything inside `a[href], button, input, textarea, select,
 
 ### 6.1 Who may import what
 
-| Module | May import |
-|---|---|
-| `math.ts`, `geometry.ts`, `errors.ts` | `math.ts`, and types from `model.ts` |
-| `settings/` | `settings/`, `errors.ts`, `math.ts` |
-| `model.ts` | types from `settings/` |
-| `snow/` | `snow/`, model, math, geometry |
-| `physics/air/` | the above, `snow/`, `physics/air/` |
-| `physics/` | the above, `physics/` |
-| `interaction/hand.ts`, `interaction/snow-grab.ts` | the above |
-| `world.ts` | all of the above |
-| `render/` | model, math, geometry, settings, and types from `world.ts` |
-| `page/`, `interaction/{listen,mouse,touch,session}.ts` | model, math, errors |
-| `index.ts`, `api/` | everything |
+| Module                                                 | May import                                                      |
+| ------------------------------------------------------ | --------------------------------------------------------------- |
+| `math.ts`, `geometry.ts`, `errors.ts`                  | `math.ts`, and types from `model.ts`                            |
+| `settings/`                                            | `settings/`, `errors.ts`, `math.ts`                             |
+| `model.ts`                                             | types from `settings/`                                          |
+| `snow/`                                                | `snow/`, model, math, geometry                                  |
+| `physics/air/`                                         | model, math, geometry, `snow/`, `physics/air/`                  |
+| `physics/`                                             | model, math, geometry, `snow/`, `physics/`                      |
+| `interaction/hand.ts`, `interaction/snow-grab.ts`      | model, math, geometry, `snow/`, `physics/`, `snow-grab`         |
+| `world.ts`                                             | the line above, `settings/`, `errors.ts`, `interaction/hand.ts` |
+| `render/`                                              | model, math, geometry, settings, and types from `world.ts`      |
+| `page/`, `interaction/{listen,mouse,touch,session}.ts` | model, math, errors                                             |
+| `index.ts`, `api/`                                     | everything                                                      |
 
 ESLint enforces this. A second type check with no `DOM` library covers the DOM-free files.
 
@@ -540,7 +564,7 @@ export type SnowErrorCode;                                         // as in sect
 // settings/definitions.ts   the facts: group, type, range, default, basic
 // settings/presets.ts       export const PRESETS: Record<PresetName, Partial<Settings>>; export const PRESET_NAMES
 // settings/resolve.ts
-export function resolveSettings(preset: PresetName, changes?: unknown): Settings;   // validates and clamps
+export function resolveSettings(preset: PresetName, changes?: unknown): Settings; // validates and clamps
 export function validateChanges(changes: unknown): Partial<Settings>;
 export function changesFrom(preset: PresetName, settings: Settings): Partial<Settings>;
 // settings/help.ts          export const SETTING_HELP, PRESET_HELP
@@ -552,30 +576,42 @@ export function changesFrom(preset: PresetName, settings: Settings): Partial<Set
 ```ts
 // field.ts
 export function createField(width: number, radius: number): SnowField;
-export function layoutField(field: SnowField, width: number, radius: number): void;   // keeps total area
-export function columnAt(surface: Surface, x: number): number;                        // -1 outside
-export function topAt(surface: Surface, x: number): number;                // world y of the snow top; Infinity outside
-export function supportAt(surface: Surface, column: number, sink: number): number;    // world y, section 4.4
-export function addSnow(surface: Surface, x: number, area: number, spread: number): number;  // area that did not fit
-export function takeAbove(surface: Surface, column: number, y: number): number;       // cuts to y, rest firm; area
-export function takeNear(surface: Surface, x: number, halfWidth: number, area: number): number;  // area taken
+export function layoutField(field: SnowField, width: number, radius: number): void; // keeps total area
+export function columnAt(surface: Surface, x: number): number; // -1 outside
+export function topAt(surface: Surface, x: number): number; // world y of the snow top; Infinity outside
+export function supportAt(surface: Surface, column: number, sink: number): number; // world y, section 4.4
+export function addSnow(surface: Surface, x: number, area: number, spread: number): number; // area that did not fit
+export function takeAbove(surface: Surface, column: number, y: number): number; // cuts to y, rest firm; area
+export function takeNear(surface: Surface, x: number, halfWidth: number, area: number): number; // area taken
 export function totalArea(field: SnowField): number;
-export function columnX(surface: Surface, column: number): number;          // world x of a column's middle
-export function markChanged(field: SnowField): void;                        // after writing depth or firm directly
+export function columnX(surface: Surface, column: number): number; // world x of a column's middle
+export function markChanged(field: SnowField): void; // after writing depth or firm directly
 // capacity.ts
-export function setCapacity(surface: Surface, others: readonly Surface[], contentHeight: number,
-  seed: number, settings: Settings): void;
-export function applyStartDepth(surface: Surface, settings: Settings): number;        // area created
+export function setCapacity(
+  surface: Surface,
+  others: readonly Surface[],
+  contentHeight: number,
+  seed: number,
+  settings: Settings,
+): void;
+export function applyStartDepth(surface: Surface, settings: Settings): number; // area created
 // grow.ts
-export function grow(surface: Surface, dt: number, age: number, settings: Settings): number;  // area created
+export function grow(surface: Surface, dt: number, age: number, settings: Settings): number; // area created
 // settle.ts
 export function slide(surface: Surface, settings: Settings, spill: Spill): void;
 export function creep(surface: Surface, dt: number): void;
 // drift.ts
 export function drift(surface: Surface, dt: number, air: Air, settings: Settings, spill: Spill): void;
 // plough.ts
-export function plough(surface: Surface, x: number, y: number, radius: number, direction: -1 | 1,
-  spray: number, spill: Spill): number;                                               // area moved
+export function plough(
+  surface: Surface,
+  x: number,
+  y: number,
+  radius: number,
+  direction: -1 | 1,
+  spray: number,
+  spill: Spill,
+): number; // area moved
 ```
 
 ### 6.4 `physics/` and `physics/air/`
@@ -583,10 +619,20 @@ export function plough(surface: Surface, x: number, y: number, radius: number, d
 ```ts
 // solver.ts
 export interface Contact {
-  a: Ball; b: Ball | null;                 // null: the immovable world
-  normalX: number; normalY: number; gap: number; friction: number; rollArm: number; bounce: number;
-  surfaceId: number; soft: boolean;        // soft: snow, corrected straight up
-  closing: number; normalImpulse: number; tangentImpulse: number; rollImpulse: number;
+  a: Ball;
+  b: Ball | null; // null: the immovable world
+  normalX: number;
+  normalY: number;
+  gap: number;
+  friction: number;
+  rollArm: number;
+  bounce: number;
+  surfaceId: number;
+  soft: boolean; // soft: snow, corrected straight up
+  closing: number;
+  normalImpulse: number;
+  tangentImpulse: number;
+  rollImpulse: number;
 }
 export function solveContact(contact: Contact, h: number): void;
 export function correctOverlap(contact: Contact, h: number, gravity: number): void;
@@ -596,10 +642,10 @@ export function findContacts(balls: readonly Ball[], scene: Scene, settings: Set
 export function createBond(a: Ball, b: Ball): Bond;
 export function prepareBond(bond: Bond, h: number): void;
 export function solveBond(bond: Bond): void;
-export function bondLoad(bond: Bond, h: number, stickiness: number): number;          // above 1 it breaks
+export function bondLoad(bond: Bond, h: number, stickiness: number): number; // above 1 it breaks
 // hand-forces.ts
 export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void;
-export function applyPusher(balls: readonly Ball[], pusher: Pusher, h: number): void;
+export function applyPusher(balls: readonly Ball[], pusher: Pusher, trail: readonly Point[], h: number): void;
 // footprint.ts
 export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Settings, spill: Spill): void;
 // balls.ts
@@ -609,7 +655,7 @@ export class BallSet {
   grip: Grip | null;
   pusher: Pusher | null;
   constructor(random: () => number);
-  add(x: number, y: number, area: number, vx?: number, vy?: number): Ball;   // does not touch the ledger
+  add(x: number, y: number, area: number, vx?: number, vy?: number): Ball; // does not touch the ledger
   remove(ball: Ball): void;
   under(x: number, y: number, slack: number): Ball | null;
   grab(ball: Ball, x: number, y: number): void;
@@ -617,27 +663,47 @@ export class BallSet {
   breakApart(ball: Ball, reason: BreakReason, spill: Spill, events: WorldEvent[]): void;
   carry(surfaceId: number, dx: number, dy: number): void;
   wakeAll(): void;
-  step(dt: number, scene: Scene, air: Air, settings: Settings, spill: Spill, events: WorldEvent[],
-    ledger: Ledger): void;                                             // section 4.2, steps 3 to 5
+  step(
+    dt: number,
+    scene: Scene,
+    air: Air,
+    settings: Settings,
+    spill: Spill,
+    events: WorldEvent[],
+    ledger: Ledger,
+  ): void; // section 4.2, steps 3 to 5
 }
-export function setBallArea(ball: Ball, area: number): void;          // radius, mass, inertia; keeps momentum
+export function setBallArea(ball: Ball, area: number): void; // radius, mass, inertia; keeps momentum
 
 // air/wind.ts
 export class Wind implements Air {
   constructor(seed: number);
-  step(dt: number, settings: Settings, view: Rect, surfaces: readonly Surface[], balls: readonly Ball[]): void;
+  step(dt: number, settings: Settings, surfaces: readonly Surface[], balls: readonly Ball[]): void;
   speedAt(x: number, y: number, gustShift?: number): number;
   stir(x: number, y: number, vx: number): void;
 }
 // air/flakes.ts
-export function createFlakes(capacity: number): Flakes;                               // 3000
-export function stepFlakes(flakes: Flakes, dt: number, view: Rect, air: Air, scene: Scene,
-  settings: Settings, random: () => number): void;                    // count: 130 per 10⁶ px² · amount · (1 + 4 storm)
+export function createFlakes(capacity: number): Flakes; // 3000
+export function stepFlakes(
+  flakes: Flakes,
+  dt: number,
+  view: Rect,
+  air: Air,
+  scene: Scene,
+  settings: Settings,
+  random: () => number,
+): void; // count: 130 per 10⁶ px² · amount · (1 + 4 storm)
 // air/grains.ts
-export function createGrains(capacity: number): Grains;                               // 600
+export function createGrains(capacity: number): Grains; // 600
 export function emitGrain(grains: Grains, x: number, y: number, vx: number, vy: number, area: number): void;
-export function stepGrains(grains: Grains, dt: number, air: Air, scene: Scene, settings: Settings,
-  ledger: Ledger): void;                                              // lands with addSnow
+export function stepGrains(
+  grains: Grains,
+  dt: number,
+  air: Air,
+  scene: Scene,
+  settings: Settings,
+  ledger: Ledger,
+): void; // lands with addSnow
 ```
 
 Further files in `physics/`: `snow-contacts`, `joints`, `forces`, `rest`, `breaking`, `limits`, `placing`,
@@ -650,50 +716,58 @@ When the crumb store is full, new area is added to an existing crumb, so none is
 ```ts
 // interaction/hand.ts
 export interface HandContext {
-  readonly balls: BallSet; readonly scene: Scene; readonly wind: Wind; readonly grains: Grains;
-  readonly events: WorldEvent[]; settings: Settings;
+  readonly balls: BallSet;
+  readonly scene: Scene;
+  readonly wind: Wind;
+  readonly grains: Grains;
+  readonly events: WorldEvent[];
+  settings: Settings;
 }
 export class Hand {
   constructor(context: HandContext);
-  hit(x: number, y: number): 'ball' | 'snow' | null;       // within 6 px of snow counts
-  down(sample: PointerSample): boolean;                    // false: leave the press to the page
-  move(sample: PointerSample): void;                       // hovering or holding
+  hit(x: number, y: number): 'ball' | 'snow' | null; // within 6 px of snow counts
+  down(sample: PointerSample): boolean; // false: leave the press to the page
+  move(sample: PointerSample): void; // hovering or holding
   up(sample: PointerSample): void;
   cancel(): void;
-  step(dt: number): void;                                  // plough and gather
+  step(dt: number): void; // plough and gather
   readonly cursor: CursorHint;
 }
 
 // interaction/listen.ts
-export function listen(root: HTMLElement | Window, hand: Hand,
+export function listen(
+  root: HTMLElement | Window,
+  hand: Hand,
   toWorld: (clientX: number, clientY: number) => { x: number; y: number },
-  wake: () => void): () => void;                           // returns "remove everything"
+  wake: () => void,
+): () => void; // returns "remove everything"
 
 // world.ts
 export class World implements HandContext {
   settings: Settings;
-  readonly scene: Scene;            // the ground is scene.surfaces[0] when on
+  readonly scene: Scene; // the ground is scene.surfaces[0] when on
   readonly balls: BallSet;
   readonly wind: Wind;
   readonly flakes: Flakes;
   readonly grains: Grains;
   readonly hand: Hand;
   readonly ledger: Ledger;
-  readonly events: WorldEvent[];    // the caller empties it
+  readonly events: WorldEvent[]; // the caller empties it
   view: Rect;
-  reducedMotion: boolean;           // no falling flakes, gusts or spray
-  age: number;                      // simulated seconds, drives growth
+  reducedMotion: boolean; // no falling flakes, gusts or spray
+  age: number; // simulated seconds, drives growth
   constructor(settings: Settings, seed: number);
   setSettings(settings: Settings): void;
   resize(width: number, height: number, ground: boolean): void;
-  setSurfaces(specs: readonly SurfaceSpec[]): void;        // adds, moves, removes by id
-  advance(seconds: number): number;                        // returns alpha
-  step(): void;                                            // exactly one STEP, section 4.2
+  setSurfaces(specs: readonly SurfaceSpec[]): void; // adds, moves, removes by id
+  advance(seconds: number): number; // returns alpha
+  step(): void; // exactly one STEP, section 4.2
+  rest(seconds: number): void; // growth and creep only, while everything rests
   addBall(x: number, surfaceId: number | null, radius: number, vx: number, vy: number): boolean;
   addSnowman(x: number, surfaceId: number | null, balls: number, size: number): boolean;
   pile(minutes: number): void;
   clear(): void;
-  readonly resting: boolean;        // no flakes, crumbs, awake balls, sliding or drifting, and no press
+  readonly resting: boolean; // no flakes, crumbs, awake balls, sliding or drifting, and no press
 }
 ```
 
@@ -702,14 +776,23 @@ export class World implements HandContext {
 `total snow = fields + balls + crumbs = ledger.created - ledger.lost`.
 
 Created only by growth, `startDepth`, `pile`, `addBall` and `addSnowman`. Lost only by leaving the world, `clear`,
-and dropping a field that cannot be turned into crumbs. Every other change takes from one place exactly what it gives
+and dropping a field that cannot be turned into crumbs, or
+blowing onto a ground drift that is full (4.9). Every other change takes from one place exactly what it gives
 to another.
 
 ### 6.7 `render/`, `page/`
 
 ```ts
 // render/theme.ts
-export interface Theme { snow: string; shade: string; flake: string; scarf: string; nose: string }
+export interface Theme {
+  snow: string;
+  shade: string;
+  flake: string;
+  scarf: string;
+  nose: string;
+  flakeEdge: string; // a ring around each flake on light pages; '' for none
+  rim: number; // opacity of a soft edge on light pages
+}
 export function themeFor(settings: Settings, darkBackground: boolean): Theme;
 // render/renderer.ts
 export interface Renderer {
@@ -718,40 +801,67 @@ export interface Renderer {
   draw(world: World, view: Rect, alpha: number): void;
   destroy(): void;
 }
-export function createRenderer(canvas: HTMLCanvasElement): Renderer | null;   // null: no 2D context
+export function createRenderer(canvas: HTMLCanvasElement): Renderer | null; // null: no 2D context
 // Renderer.animating: an arm is waving or a repaint is waiting, so the loop must not sleep.
-// Theme.rim: a soft edge on light pages only, so that white snow shows.
 // render/snow-layer.ts, balls-layer.ts, particles-layer.ts
-export function createSnowPainter(): { draw(context: CanvasRenderingContext2D, surfaces: readonly Surface[],
-  theme: Theme, settings: Settings): void };
-export function createBallPainter(): { draw(context: CanvasRenderingContext2D, balls: readonly Ball[],
-  theme: Theme, settings: Settings, alpha: number): void };
-export function drawParticles(context: CanvasRenderingContext2D, flakes: Flakes, grains: Grains,
-  theme: Theme, settings: Settings, alpha: number): void;
+export function createSnowPainter(): {
+  draw(context: CanvasRenderingContext2D, surfaces: readonly Surface[], theme: Theme, settings: Settings): void;
+  readonly pending: boolean;
+};
+export function createBallPainter(): {
+  draw(
+    context: CanvasRenderingContext2D,
+    balls: readonly Ball[],
+    theme: Theme,
+    settings: Settings,
+    alpha: number,
+    surfaces?: readonly Surface[],
+    time?: number,
+    bonds?: readonly Bond[],
+  ): void;
+};
+export function drawParticles(
+  context: CanvasRenderingContext2D,
+  flakes: Flakes,
+  grains: Grains,
+  theme: Theme,
+  settings: Settings,
+  alpha: number,
+): void;
 
 // page/stage.ts
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
-  readonly root: HTMLElement | Window;                     // where to listen
+  readonly root: HTMLElement | Window; // where to listen
   contentSize(): { width: number; height: number };
-  placeCanvas(): Rect;                                     // moves the canvas, returns the view
+  placeCanvas(): Rect; // moves the canvas, returns the view
   toWorld(clientX: number, clientY: number): { x: number; y: number };
-  isDark(): boolean;                                       // the background behind the target
+  isDark(): boolean; // the background behind the target
+  scale(): number; // screen px per CSS px inside the target
   destroy(): void;
 }
 export function createStage(target: HTMLElement | null, zIndex: number): Stage;
 // page/elements.ts
 export interface ElementWatcher {
-  measure(now: number): void;                              // calls onChange when something differs
+  measure(now: number): void; // calls onChange when something differs
   refresh(): void;
   idOf(element: string | Element): number | null;
   destroy(): void;
 }
-export function watchElements(stage: Stage, target: HTMLElement | null, surfaces: ElementList, solids: ElementList,
-  onChange: (specs: SurfaceSpec[]) => void): ElementWatcher;
+export function watchElements(
+  stage: Stage,
+  target: HTMLElement | null,
+  surfaces: ElementList,
+  solids: ElementList,
+  onChange: (specs: SurfaceSpec[]) => void,
+): ElementWatcher;
 // page/loop.ts
-export function createLoop(frame: (seconds: number) => boolean /* false: sleep */):
-  { wake(): void; pause(): void; resume(): void; destroy(): void };
+export function createLoop(frame: (seconds: number) => boolean /* false: sleep */): {
+  wake(): void;
+  pause(): void;
+  resume(): void;
+  destroy(): void;
+};
 // page/visibility.ts
 export function watchVisibility(element: HTMLElement, onChange: (visible: boolean) => void): () => void;
 export function watchReducedMotion(onChange: (reduced: boolean) => void): () => void;
@@ -770,16 +880,18 @@ down a corner, and draws a little snow over the foot of a resting ball. None of 
 
 Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, at 1440 × 900.
 
-| Part | ms |
-|---|---|
-| balls, 8 substeps | 0.8 |
-| flakes, crumbs, wind | 0.4 |
-| lying snow | 0.4 |
+| Part                          | ms  |
+| ----------------------------- | --- |
+| balls, 8 substeps             | 0.8 |
+| flakes, crumbs, wind          | 0.4 |
+| lying snow                    | 0.4 |
 | drawing flakes, balls, crumbs | 1.1 |
-| drawing lying snow | 1.0 |
+| drawing lying snow            | 1.0 |
 
-- **Data:** particles and snow columns are typed arrays; balls are plain objects; contacts are pooled. A step
-  allocates nothing.
+- **Data:** particles and snow columns are typed arrays; balls are plain objects. Particles, snow and contacts are
+  reused; a step with balls still allocates a few small lists.
+- **Condition:** the times above are with a canvas drawn by the graphics chip. Without it, or on a much slower
+  processor, a storm costs two to four times as much per frame.
 - **Cached:** each field is painted to its own offscreen canvas and repainted only when `version` changes, at most
   30 times a second (10 for growth alone). Ball sprites are rebuilt when the radius changes by 0.5 px. The grain
   texture is built once per theme. Element positions are read only when something may have moved.
@@ -787,7 +899,7 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 29 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 31 kB today, so that check fails. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings
@@ -821,44 +933,48 @@ snow still shows and can be touched.
 
 A preset lists only what differs from the defaults; the values are in `settings/presets.ts`.
 
-| Preset | What it is for |
-|---|---|
-| `claude-style` (default) | the measured behaviour, no changes |
-| `realistic` | a gusty breeze, bigger flakes and brittle snow |
-| `blizzard` | a storm that builds drifts while you watch |
-| `dry-powder` | fine snow that sprays and hardly sticks |
-| `wet-snow` | heavy snow, made for snowmen |
-| `moon` | one sixth gravity and no air |
-| `bouncy` | snowballs like rubber balls |
-| `quiet` | background only, lowest CPU |
+| Preset                   | What it is for                                 |
+| ------------------------ | ---------------------------------------------- |
+| `claude-style` (default) | the measured behaviour, no changes             |
+| `realistic`              | a gusty breeze, bigger flakes and brittle snow |
+| `blizzard`               | a storm that builds drifts while you watch     |
+| `dry-powder`             | fine snow that sprays and hardly sticks        |
+| `wet-snow`               | heavy snow, made for snowmen                   |
+| `moon`                   | one sixth gravity and no air                   |
+| `bouncy`                 | snowballs like rubber balls                    |
+| `quiet`                  | background only, lowest CPU                    |
 
 ## 10. Tests
 
 Vitest in Node, with no DOM shim for the simulation. Helpers in `test/helpers.ts`:
 
 ```ts
-export function makeWorld(changes?: Partial<Settings>): World;  // 1300 × 900, box 656 × 100 at (320, 400), radius 20, seed 1, no flakes
-export function run(world: World, seconds: number): void;       // whole steps
-export function hand(world: World): { move(x: number, y: number, seconds: number): void; press(): boolean; release(): void };
+export function makeWorld(changes?: Partial<Settings>): World; // 1300 × 900, box 656 × 100 at (320, 400), radius 20, seed 1, no flakes
+export function run(world: World, seconds: number): void; // whole steps
+export function hand(world: World): {
+  move(x: number, y: number, seconds: number): void;
+  press(): boolean;
+  release(): void;
+};
 export function totalSnow(world: World): number;
 ```
 
-| Tests for | Check |
-|---|---|
-| settings | every default in range; presets resolve; bad input gives the documented error; `changesFrom` round trip; docs table current |
-| math, geometry | same seed, same numbers; noise in range; rounded top and closest point, inside and out |
-| solver, collide | free fall, parabola, momentum, `5/7 g sin θ`, sliding to rolling at 5/7 speed, bounce share, nothing enters an element |
-| soft snow | a ball nudged up 5°, 20° and 40° rises at most `0.7 v²/g + 1` px, and rolls back from 20° and 40°; depth never above ceiling + 0.5; resting ball moves under 0.5 px in 30 s; energy never rises |
-| balls, bonds | snowmen of 2 to 12 stand for a minute; a ball put 0, 10 and 20° off the top ends within 9° of upright, one put 45 or 60° off falls; a broken ball leaves a round mound; carried gently holds, jerked breaks; break speed both sides; moved surface carries a stack |
-| held ball | under 3 px/s when pressed into floor, wall and ball; keeps up with the pointer |
-| growth, capacity | the measured depth table; ends stay near zero; dug snow refills |
-| slide, creep, plough, field | area conserved; slope settles to repose; resize keeps area |
-| drift | 60 s at 300: flat stays flat (neighbour step under 0.5 px); wind 40 moves nothing; a mound moves downwind; drift forms in shelter |
-| wind, flakes, crumbs | wind table of 4.8; shelter; flakes stay in view; crumbs return all their area |
-| hand | gather, carry, throw, stack; 200 px through 14 px of snow gives a ball 24 to 34 px across, through 25 px 36 to 50 px; the follow times in the behaviour page within 10 % |
-| world | 8 seeds of random play: finite, in bounds, conserved; same state after equal steps fed at 30, 60 and 144 Hz; every setting at both ends; a quiet world rests |
-| speed, size | 60 balls in a storm: `step` under 2 ms in Node; bundle under 20 kB |
-| page (Playwright: Chrome, Firefox, Safari) | links and text selection work; touch scrolls or plays; resize, scroll, sticky header, scrolling target, no extra scroll length; late and removed elements; two instances; `destroy()` leaves nothing; server import; frame time |
+| Tests for                                  | Check                                                                                                                                                                                                                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| settings                                   | every default in range; presets resolve; bad input gives the documented error; `changesFrom` round trip; docs table current                                                                                                                                        |
+| math, geometry                             | same seed, same numbers; noise in range; rounded top and closest point, inside and out                                                                                                                                                                             |
+| solver, collide                            | free fall, parabola, momentum, `5/7 g sin θ`, sliding to rolling at 5/7 speed, bounce share, nothing enters an element                                                                                                                                             |
+| soft snow                                  | a ball nudged up 5°, 20° and 40° rises at most `0.7 v²/g + 1` px, and rolls back from 20° and 40°; depth never above ceiling + 0.5; resting ball moves under 0.5 px in 30 s; energy never rises                                                                    |
+| balls, bonds                               | snowmen of 2 to 12 stand for a minute; a ball put 0, 10 and 20° off the top ends within 9° of upright, one put 45 or 60° off falls; a broken ball leaves a round mound; carried gently holds, jerked breaks; break speed both sides; moved surface carries a stack |
+| held ball                                  | under 3 px/s when pressed into floor, wall and ball; keeps up with the pointer                                                                                                                                                                                     |
+| growth, capacity                           | the measured depth table; ends stay near zero; dug snow refills                                                                                                                                                                                                    |
+| slide, creep, plough, field                | area conserved; slope settles to repose; resize keeps area                                                                                                                                                                                                         |
+| drift                                      | 60 s at 300: flat stays flat (neighbour step under 0.5 px); wind 40 moves nothing; a mound moves downwind; drift forms in shelter                                                                                                                                  |
+| wind, flakes, crumbs                       | wind table of 4.8; shelter; flakes stay in view; crumbs return all their area                                                                                                                                                                                      |
+| hand                                       | gather, carry, throw, stack; 200 px through 14 px of snow gives a ball 24 to 34 px across, through 25 px 36 to 50 px; the follow times in the behaviour page within 10 %                                                                                           |
+| world                                      | 8 seeds of random play: finite, in bounds, conserved; same state after equal steps fed at 30, 60 and 144 Hz; every setting at both ends; a quiet world rests                                                                                                       |
+| speed, size                                | 60 balls in a storm: `step` under 2 ms in Node; bundle under 20 kB                                                                                                                                                                                                 |
+| page (Playwright: Chrome, Firefox, Safari) | links and text selection work; touch scrolls or plays; resize, scroll, sticky header, scrolling target, no extra scroll length; late and removed elements; two instances; `destroy()` leaves nothing; server import; frame time                                    |
 
 ## 11. Readability
 

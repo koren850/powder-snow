@@ -29,8 +29,10 @@ Or set an even depth in pixels with `settings: { startDepth: 20 }`.
 ```js
 import { createSnow } from 'powder-snow';
 
-const snow = createSnow({ preset: 'quiet', zIndex: 0 });
+const snow = createSnow({ preset: 'quiet', zIndex: -1 });
 ```
+
+`zIndex: -1` puts the snow behind your text. Elements with a background of their own cover it.
 
 `quiet` adds no pointer listeners and has no ground hills. To keep another preset but make it untouchable, use
 `settings: { interactive: false }`.

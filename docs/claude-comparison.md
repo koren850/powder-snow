@@ -34,7 +34,7 @@ numbers for powder-snow below come from running its simulation with a box of the
 - **A ball held in deep snow** rides on top of it, and dragging it back and forth many times digs a trench.
 - **A scarf.** powder-snow gives snowmen a scarf. What claude.ai puts on a snowman of three balls was not measured.
 - **Largest ball.** powder-snow stops a ball at 64 px across. No limit was measured on claude.ai.
-- **Light pages.** Falling flakes are faint on a light background. The light theme of claude.ai was not measured, so
+- **Light pages.** Falling flakes have a thin blue-grey ring, so that they show on white. The light theme of claude.ai was not measured, so
   powder-snow's light colours are its own.
 
 ## Not compared

@@ -15,7 +15,7 @@ export function checkSelector(selector: string): void {
   try {
     document.createDocumentFragment().querySelector(selector);
   } catch {
-    throw new SnowError('invalid-selector', `"${selector}" is not a CSS selector.`);
+    throw new SnowError('invalid-selector', `"${selector}" is not a CSS selector; pass one such as ".card".`);
   }
 }
 

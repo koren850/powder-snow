@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ball, settings, solid, VIEW, windWith } from './scene';
+import { ball, settings, solid, windWith } from './scene';
 
 const places = Array.from({ length: 200 }, (_, i) => i * 37);
 
@@ -32,7 +32,7 @@ describe('wind', () => {
   it('carries each gust across the page at the wind speed', () => {
     const wind = windWith({ wind: 120 });
     const before = places.map((x) => wind.speedAt(x, 100));
-    for (let step = 0; step < 120; step++) wind.step(1 / 60, settings({ wind: 120 }), VIEW, [], []);
+    for (let step = 0; step < 120; step++) wind.step(1 / 60, settings({ wind: 120 }), [], []);
     places.forEach((x, i) => expect(wind.speedAt(x + 240, 100)).toBeCloseTo(before[i]!, 6));
   });
 
@@ -101,7 +101,7 @@ describe('puffs from the pointer', () => {
     return wind;
   };
   const later = (wind: ReturnType<typeof windWith>, seconds: number) => {
-    for (let step = 0; step < Math.round(seconds * 60); step++) wind.step(1 / 60, settings(), VIEW, [], []);
+    for (let step = 0; step < Math.round(seconds * 60); step++) wind.step(1 / 60, settings(), [], []);
     return wind.speedAt(500, 500);
   };
 

@@ -6,7 +6,7 @@ import { roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, type SnowField, type Surface } from '../model';
 
-const LIP = 6; // px of snow that can hang past each end of an element
+export const LIP = 6; // px of snow that can hang past each end of an element
 const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
 
 export function createField(width: number, radius: number): SnowField {

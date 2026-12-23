@@ -8,9 +8,9 @@ const ROLES: readonly { role: Role; label: string }[] = [
   { role: 'solid', label: 'Balls hit it' },
   { role: 'ignored', label: 'Ignored' },
 ];
-const NARROW_SCENE = 760; // px; below this the boxes are stacked instead of spread
+export const NARROW_SCENE = 760; // px; below this the boxes are stacked instead of spread
 const MARGIN = 14; // px kept between a starting box and the edge of the scene
-const SMALLEST = { width: 250, height: 80 }; // px, still room for the three choices
+const SMALLEST = { width: 250, height: 96 }; // px, room for the three choices above the resize handle
 const KEY_STEP = 12; // px moved by one press of an arrow key
 
 interface Bounds {
@@ -124,9 +124,10 @@ function enableDragging(scene: HTMLElement): void {
 export function setUpBoxes(scene: HTMLElement, onChange: () => void): void {
   const narrow = scene.clientWidth < NARROW_SCENE;
   for (const plan of BOX_PLANS) {
+    const share = narrow ? plan.narrow : plan.wide;
+    if (!share) continue;
     const box = createBox(plan, scene, onChange);
     scene.append(box);
-    const share = narrow ? plan.narrow : plan.wide;
     const width = Math.min(plan.width, scene.clientWidth - 2 * MARGIN);
     const height = narrow ? SMALLEST.height : plan.height;
     place(box, scene, {

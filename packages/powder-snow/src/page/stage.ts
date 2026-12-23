@@ -10,33 +10,57 @@ export interface Stage {
   placeCanvas(): Rect; // moves the canvas, returns the view
   toWorld(clientX: number, clientY: number): { x: number; y: number };
   isDark(): boolean; // the background behind the target
+  /** Screen px per CSS px inside the target: not 1 when it, or the page, is zoomed or scaled. */
+  scale(): number;
   destroy(): void;
+}
+
+const PROBE = 100; // px; wide enough that rounding cannot change the measured scale
+
+// Important, so that page rules for every `canvas` or `*` can neither paint, shift, stretch nor animate the overlay.
+const OVERLAY_STYLE = [
+  'position:absolute;margin:0;padding:0;border:0;border-radius:0;outline:0;box-shadow:none;background:none',
+  'min-width:0;min-height:0;max-width:none;max-height:none;opacity:1;filter:none;mix-blend-mode:normal',
+  'transform:none;translate:none;rotate:none;scale:none;transition:none;animation:none;pointer-events:none',
+]
+  .join(';')
+  .split(';')
+  .map((declaration) => `${declaration}!important`)
+  .join(';');
+
+/** Moves and sizes the canvas, as firmly as the rest of its style. */
+function placeAt(canvas: HTMLCanvasElement, { x, y, width, height }: Rect): void {
+  for (const [name, value] of Object.entries({ left: x, top: y, width, height })) {
+    canvas.style.setProperty(name, `${value}px`, 'important');
+  }
 }
 
 function createOverlay(zIndex: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.setAttribute('data-powder-snow', '');
-  canvas.style.cssText =
-    'position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;max-width:none;max-height:none;' +
-    `pointer-events:none;z-index:${zIndex}`;
+  canvas.style.cssText = `${OVERLAY_STYLE};z-index:${zIndex}!important`;
+  placeAt(canvas, { x: 0, y: 0, width: 0, height: 0 });
   return canvas;
 }
 
 /** The part of the content that is on screen, in content coordinates. */
-function visiblePart(target: HTMLElement | null): Rect {
-  const screen = document.documentElement;
-  if (!target) return { x: window.scrollX, y: window.scrollY, width: screen.clientWidth, height: screen.clientHeight };
+function visiblePart(target: HTMLElement | null, scale: number): Rect {
+  // Without a doctype the root element is as tall as the document, and the scrolling element is the window's size.
+  const screen = document.scrollingElement ?? document.documentElement;
+  const width = screen.clientWidth / scale;
+  const height = screen.clientHeight / scale;
+  if (!target) return { x: window.scrollX / scale, y: window.scrollY / scale, width, height };
   const box = target.getBoundingClientRect();
-  const left = box.left + target.clientLeft;
-  const top = box.top + target.clientTop;
+  const left = box.left / scale + target.clientLeft;
+  const top = box.top / scale + target.clientTop;
   const x = Math.max(0, -left);
   const y = Math.max(0, -top);
   return {
     x: x + target.scrollLeft,
     y: y + target.scrollTop,
-    width: Math.max(0, Math.min(target.clientWidth, screen.clientWidth - left) - x),
-    height: Math.max(0, Math.min(target.clientHeight, screen.clientHeight - top) - y),
+    width: Math.max(0, Math.min(target.clientWidth, width - left) - x),
+    height: Math.max(0, Math.min(target.clientHeight, height - top) - y),
   };
 }
 
@@ -48,19 +72,21 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   // The canvas is positioned against its target, so the target must be a positioned element.
   const madeRelative = target !== null && getComputedStyle(target).position === 'static';
   const previousPosition = target?.style.position ?? '';
+  const hadStyle = target?.hasAttribute('style') ?? false;
   if (madeRelative) target.style.position = 'relative';
   host.appendChild(canvas);
 
   let content = { width: 0, height: 0 };
   let origin = { x: 0, y: 0 }; // what left and top must be to put the canvas on the content's corner
   let placed = '';
+  let scale = 1;
 
   function toWorld(clientX: number, clientY: number): { x: number; y: number } {
-    if (!target) return { x: clientX + window.scrollX, y: clientY + window.scrollY };
+    if (!target) return { x: (clientX + window.scrollX) / scale, y: (clientY + window.scrollY) / scale };
     const box = target.getBoundingClientRect();
     return {
-      x: clientX - box.left - target.clientLeft + target.scrollLeft,
-      y: clientY - box.top - target.clientTop + target.scrollTop,
+      x: (clientX - box.left) / scale - target.clientLeft + target.scrollLeft,
+      y: (clientY - box.top) / scale - target.clientTop + target.scrollTop,
     };
   }
 
@@ -70,32 +96,37 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
     toWorld,
     contentSize() {
       // Shrunk to nothing, the canvas cannot be what makes the content large.
-      canvas.style.cssText += ';left:0;top:0;width:0;height:0';
+      placeAt(canvas, { x: 0, y: 0, width: 0, height: 0 });
       placed = '';
       const scroller = target ?? document.documentElement;
-      content = { width: scroller.scrollWidth, height: scroller.scrollHeight };
+      const { scrollWidth, scrollHeight } = scroller;
+      // The canvas itself then shows how large a CSS px is on screen here.
+      placeAt(canvas, { x: 0, y: 0, width: PROBE, height: PROBE });
       const zero = canvas.getBoundingClientRect();
+      scale = zero.width / PROBE || 1;
+      // A target measures itself in its own px; the page is measured in screen px.
+      const unit = target ? 1 : scale;
+      content = { width: scrollWidth / unit, height: scrollHeight / unit };
       const corner = toWorld(zero.left, zero.top);
       origin = { x: -corner.x, y: -corner.y };
       return content;
     },
     placeCanvas() {
       if (!canvas.isConnected) host.appendChild(canvas);
-      const view = canvasView(visiblePart(target), content);
+      const view = canvasView(visiblePart(target, scale), content);
       const next = `${view.x + origin.x}/${view.y + origin.y}/${view.width}/${view.height}`;
       if (next !== placed) {
         placed = next;
-        canvas.style.left = `${view.x + origin.x}px`;
-        canvas.style.top = `${view.y + origin.y}px`;
-        canvas.style.width = `${view.width}px`;
-        canvas.style.height = `${view.height}px`;
+        placeAt(canvas, { x: view.x + origin.x, y: view.y + origin.y, width: view.width, height: view.height });
       }
       return view;
     },
     isDark: () => probe(host),
+    scale: () => scale,
     destroy() {
       canvas.remove();
       if (madeRelative) target.style.position = previousPosition;
+      if (madeRelative && !hadStyle && !target.getAttribute('style')) target.removeAttribute('style');
     },
   };
 }

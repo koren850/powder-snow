@@ -1,7 +1,9 @@
-import { PRESET_NAMES, resolveSettings } from 'powder-snow/settings';
+import { PRESET_NAMES, SETTINGS, resolveSettings } from 'powder-snow/settings';
 import { describe, expect, it } from 'vitest';
-import { writeCode } from '../src/code';
+import { ARRIVAL_MINUTES, writeCode } from '../src/code';
+import { formatValue as formatInHelp } from '../src/help/format';
 import { readLink, writeLink } from '../src/link';
+import { formatValue, type NumberSpec } from '../src/scale';
 
 describe('share links', () => {
   it('holds nothing for untouched Claude-style', () => {
@@ -51,5 +53,30 @@ describe('copied code', () => {
       preset: 'moon',
       settings: { emoji: `'\\\n"`, wind: 40 },
     });
+  });
+});
+
+describe('copied code, on an empty page', () => {
+  const code = (preset: 'claude-style' | 'bouncy' | 'quiet') =>
+    writeCode({ preset, settings: {}, hasSurfaces: true, hasSolids: false });
+
+  it('says how to install and starts as the playground does', () => {
+    expect(code('claude-style')).toContain('npm install powder-snow');
+    expect(code('claude-style')).toContain(`snow.pile(${ARRIVAL_MINUTES});`);
+    expect(code('claude-style')).toContain('snow.addSnowman(');
+  });
+
+  it('builds no snowman where one could not be touched or would not stand', () => {
+    for (const preset of ['bouncy', 'quiet'] as const) {
+      expect(code(preset)).toContain('snow.pile(');
+      expect(code(preset)).not.toContain('addSnowman');
+    }
+  });
+});
+
+describe('a value', () => {
+  it('is written the same in the panel and in the help popup', () => {
+    const amount = SETTINGS.amount as NumberSpec;
+    expect(formatInHelp('amount', 1)).toBe(formatValue(amount, 1));
   });
 });

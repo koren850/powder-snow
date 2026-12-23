@@ -5,7 +5,8 @@ A short tour. The exact rules and numbers are in [architecture.md](architecture.
 ## One canvas over your page
 
 The library adds one canvas that clicks pass through. It reads where your elements are and draws snow around them.
-Nothing in your page is moved or restyled (a `static` target element gets `position: relative` while the snow is there).
+Nothing in your page is moved or restyled, with two small exceptions: a `static` target element gets
+`position: relative` while the snow is there, and the cursor changes while the pointer is over snow or a ball.
 
 ```
 your page            |  what the library keeps

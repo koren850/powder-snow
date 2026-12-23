@@ -25,7 +25,7 @@ npm test --workspace powder-snow-playground
 npm run size
 ```
 
-`npm run size` compares the script-tag file with a budget of 20 kB gzipped. The library is about 29 kB today, so this
+`npm run size` compares the script-tag file with a budget of 20 kB gzipped. The library is about 31 kB today, so this
 check fails; do not make it larger without a reason.
 
 Browser tests need Chrome and Playwright's Firefox and WebKit:
@@ -33,6 +33,13 @@ Browser tests need Chrome and Playwright's Firefox and WebKit:
 ```sh
 npx playwright install chrome firefox webkit
 npm run e2e
+```
+
+The playground has its own browser tests, in Chrome. Build the library first:
+
+```sh
+npm run build
+npm run e2e --workspace powder-snow-playground
 ```
 
 ## Rules of the code

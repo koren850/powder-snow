@@ -14,7 +14,7 @@ export function settings(changes: Partial<Settings> = {}): Settings {
 /** A wind that has blown for one step with these settings. */
 export function windWith(changes: Partial<Settings>, surfaces: Surface[] = [], balls: Ball[] = []): Wind {
   const wind = new Wind(1);
-  wind.step(1 / 60, settings(changes), VIEW, surfaces, balls);
+  wind.step(1 / 60, settings(changes), surfaces, balls);
   return wind;
 }
 

@@ -8,6 +8,9 @@ export function setUpMotionNote(store: Store): void {
     byId('motion-note').hidden = !(asked.matches && store.snow.settings.reducedMotion === 'respect');
   };
   asked.addEventListener('change', update);
-  byId('motion-allow').addEventListener('click', () => store.set({ reducedMotion: 'ignore' }));
+  byId('motion-allow').addEventListener('click', () => {
+    byId('add-ball').focus(); // the note and its button are about to disappear
+    store.set({ reducedMotion: 'ignore' });
+  });
   store.subscribe(update);
 }

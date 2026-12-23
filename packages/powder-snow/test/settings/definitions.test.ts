@@ -60,7 +60,7 @@ describe('help', () => {
   it('shows demo values that the setting accepts', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     for (const [key, help] of Object.entries(SETTING_HELP)) {
-      if (!help.demo) continue;
+      if (help.low === undefined) continue;
       expect(validateChanges({ [key]: help.low }), key).toEqual({ [key]: help.low });
       expect(validateChanges({ [key]: help.high }), key).toEqual({ [key]: help.high });
     }

@@ -1,25 +1,15 @@
-/** A short way to build elements, and the one question about the page: is it dark? */
-
-export function element<Tag extends keyof HTMLElementTagNameMap>(
-  tag: Tag,
-  attributes: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[Tag] {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
+/** The popup's buttons, and the one question about the page: is it dark? */
+import { create } from '../dom';
 
 export function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
-  const node = element('button', { type: 'button', class: className }, label);
+  const node = create('button', { type: 'button', className }, label);
   node.addEventListener('click', onClick);
   return node;
 }
 
 /** Looks at the background colour the page really has, so that a theme switch on the page is followed. */
 export function isPageDark(): boolean {
-  const context = element('canvas', { width: '1', height: '1' }).getContext('2d', { willReadFrequently: true });
+  const context = create('canvas', { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   for (const node of [document.body, document.documentElement]) {
     if (!context) break;
     context.clearRect(0, 0, 1, 1);

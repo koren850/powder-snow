@@ -26,8 +26,8 @@ const PUSH_LINGER = 0.05; // s a push outlasts the last movement: a slow screen 
 const PAUSE = 0.25; // s, and
 const JUMP = 40; // px: a pointer that reappears this far away after a pause did not sweep the way there
 const SHORTEST_SAMPLE_TIME = 1 / 240; // s: keeps the speed finite when two samples share a time
-const POWDER = { piece: 3, most: 8, lift: 70, slowest: 1.4, fastest: 2.4 };
-const FASTEST_SPRAY = 400; // px/s: a flick of the mouse must not shoot snow across the page // what the pointer throws up: fine, and some of it far
+const POWDER = { piece: 3, most: 8, lift: 70, slowest: 1.4, fastest: 2.4 }; // what the pointer throws up: fine, some far
+const FASTEST_SPRAY = 400; // px/s: a flick of the mouse must not shoot snow across the page
 const CRUMB_SEED = 1; // any number; a fixed one makes the spray repeat exactly
 
 export interface HandContext {

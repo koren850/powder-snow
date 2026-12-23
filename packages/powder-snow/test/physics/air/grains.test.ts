@@ -11,7 +11,7 @@ function fall(grains: Grains, seconds: number, surfaces: Surface[] = [], changes
   const scene: Scene = { surfaces, width: VIEW.width, height: VIEW.height };
   const ledger: Ledger = { created: 0, lost: 0 };
   for (let step = 0; step < Math.round(seconds / STEP); step++) {
-    wind.step(STEP, settings(changes), VIEW, surfaces, []);
+    wind.step(STEP, settings(changes), surfaces, []);
     stepGrains(grains, STEP, wind, scene, settings(changes), ledger);
   }
   return ledger;

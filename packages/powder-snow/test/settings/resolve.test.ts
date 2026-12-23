@@ -107,3 +107,14 @@ describe('changesFrom', () => {
     }
   });
 });
+
+describe('colours in a browser', () => {
+  it('rejects a word or a function the browser cannot paint', () => {
+    vi.stubGlobal('CSS', { supports: (_property: string, value: string) => value === 'red' });
+    for (const value of ['whit', 'rgb(oops)', 'inherit']) {
+      expect(() => resolveSettings('claude-style', { snowColor: value }), value).toThrowError(/CSS colour/);
+    }
+    expect(resolveSettings('claude-style', { snowColor: 'red' }).snowColor).toBe('red');
+    vi.unstubAllGlobals();
+  });
+});

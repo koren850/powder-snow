@@ -4,8 +4,8 @@ The `claude-style` preset recreates the holiday snow on claude.ai, designed by A
 snow does **as seen on screen**. Numbers come from reading the pixels of the public page on 23 December 2026, in a
 2280 × 1111 px page area with a 656 × 103 px message box. No code from claude.ai is used or quoted here.
 
-Sizes are CSS pixels. "About" means the measurement was rough. Points under *Not measured yet* are impressions, to be
-checked side by side before release.
+Sizes are CSS pixels. "About" means the measurement was rough. Points under *Not measured yet* have not been
+measured.
 
 ## Falling snow
 - About 73 visible flakes in 570,000 px², so roughly 130 per million px². Calm and sparse.

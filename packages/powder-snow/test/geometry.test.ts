@@ -30,6 +30,16 @@ describe('roundedTop', () => {
   });
 });
 
+describe('roundedTop with sizes that do not divide evenly', () => {
+  it('never gives NaN past the end of the element', () => {
+    for (let width = 200; width <= 700; width += 0.25) {
+      for (const radius of [13.3333, 22.4]) {
+        expect(roundedTop(width, radius, width + 4)).toBeCloseTo(radius);
+      }
+    }
+  });
+});
+
 describe('closestOnRounded', () => {
   it.each([
     ['above', 250, 190, 0, -1, 10],

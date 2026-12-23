@@ -23,7 +23,7 @@ export function fitGround(world: SurfaceWorld, width: number, height: number, gr
   const { scene, balls } = world;
   scene.width = width;
   scene.height = height;
-  const old = scene.surfaces.find((surface) => surface.id === GROUND_ID);
+  const old = surfaceById(scene, GROUND_ID);
   balls.wakeAll();
 
   if (!ground) {
@@ -54,8 +54,10 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
 
   const added: Surface[] = [];
   for (const spec of specs) {
-    const surface = scene.surfaces.find((candidate) => candidate.id === spec.id);
+    const surface = surfaceById(scene, spec.id);
     if (surface) {
+      // Hidden since it was added, so it has never had a size to lay the starting snow on.
+      if (spec.active && !surface.active && (surface.width === 0 || surface.height === 0)) added.push(surface);
       moveSurface(world, surface, spec);
     } else {
       const field = spec.kind === 'surface' ? createField(spec.width, spec.radius) : null;
@@ -66,6 +68,10 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
   }
   refreshCapacity(world);
   for (const surface of added) world.ledger.created += applyStartDepth(surface, world.settings);
+}
+
+export function surfaceById(scene: Scene, id: number): Surface | undefined {
+  return scene.surfaces.find((surface) => surface.id === id);
 }
 
 export function refreshCapacity(world: SurfaceWorld): void {

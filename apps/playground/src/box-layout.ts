@@ -10,7 +10,7 @@ export interface BoxPlan {
   width: number; // px
   height: number; // px
   wide: { x: number; y: number }; // share of the free room on a wide scene
-  narrow: { x: number; y: number }; // and on a phone
+  narrow: { x: number; y: number } | null; // and on a phone, which has no room for all of them
 }
 
 export const BOX_PLANS: readonly BoxPlan[] = [
@@ -21,8 +21,8 @@ export const BOX_PLANS: readonly BoxPlan[] = [
     role: 'surface',
     width: 300,
     height: 112,
-    wide: { x: 0.12, y: 0.54 },
-    narrow: { x: 0, y: 0.38 },
+    wide: { x: 0.12, y: 0.8 },
+    narrow: { x: 0, y: 0.36 },
   },
   {
     id: 'box-pill',
@@ -30,9 +30,9 @@ export const BOX_PLANS: readonly BoxPlan[] = [
     corners: 'fully round',
     role: 'surface',
     width: 320,
-    height: 88,
-    wide: { x: 0.57, y: 0.38 },
-    narrow: { x: 1, y: 0.67 },
+    height: 96,
+    wide: { x: 0.66, y: 0.46 },
+    narrow: { x: 1, y: 0.76 },
   },
   {
     id: 'box-slab',
@@ -40,8 +40,8 @@ export const BOX_PLANS: readonly BoxPlan[] = [
     corners: 'square corners',
     role: 'solid',
     width: 270,
-    height: 88,
-    wide: { x: 0.9, y: 0.68 },
-    narrow: { x: 0, y: 0.9 },
+    height: 96,
+    wide: { x: 0.9, y: 0.92 },
+    narrow: null,
   },
 ];

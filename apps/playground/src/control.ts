@@ -17,6 +17,8 @@ function slider(id: string, spec: NumberSpec, change: Change): Field {
   const input = create('input', { id, type: 'range', min: '0', max: String(stops.length - 1), step: '1' });
   const output = create('output');
   output.setAttribute('for', id);
+  // The slider already speaks its value; a live <output> would read out every one of them after a preset click.
+  output.setAttribute('aria-live', 'off');
   input.addEventListener('input', () => change(stops[Number(input.value)]));
   return {
     elements: [output, input],
@@ -42,7 +44,10 @@ function color(id: string, label: string, change: Change): Field {
   const follow = create('button', { type: 'button', className: 'follow-theme', textContent: 'Theme color' });
   follow.setAttribute('aria-label', `${label}: use the theme color`);
   input.addEventListener('input', () => change(input.value));
-  follow.addEventListener('click', () => change(''));
+  follow.addEventListener('click', () => {
+    input.focus(); // the button is about to disappear
+    change('');
+  });
   return {
     elements: [follow, input],
     show(value) {

@@ -1,5 +1,4 @@
 /** The buttons under the scene that act on the snow. */
-import { PRESET_NAMES } from 'powder-snow/settings';
 import { byId } from './dom';
 import { announce } from './status';
 import type { Store } from './store';
@@ -12,13 +11,19 @@ export function setUpActions(store: Store, scene: HTMLElement): void {
   const somewhere = () => scene.clientWidth * (EDGE + Math.random() * (1 - 2 * EDGE));
   const on = (id: string, run: () => void) => byId(id).addEventListener('click', run);
 
-  on('add-ball', () => announce(snow.addBall({ x: somewhere() }) ? 'Ball added.' : 'No room for a ball there.'));
+  // In a narrow scene a new ball or snowman can stand where the headline is, so the words make way.
+  const startPlaying = () => scene.classList.add('in-play');
+  on('add-ball', () => {
+    startPlaying();
+    announce(snow.addBall({ x: somewhere() }) ? 'Ball added.' : 'No room for a ball there.');
+  });
   on('add-snowman', () => {
+    startPlaying();
     announce(snow.addSnowman({ x: somewhere() }) ? 'Snowman added.' : 'No room for a snowman there.');
   });
   on('clear', () => {
     snow.clear();
-    announce('All snow and balls cleared.');
+    announce('All snow and balls removed.');
   });
   on('pause', () => {
     if (snow.running) snow.pause();
@@ -26,9 +31,9 @@ export function setUpActions(store: Store, scene: HTMLElement): void {
     byId('pause').textContent = snow.running ? 'Pause' : 'Play';
     announce(snow.running ? 'Snow playing.' : 'Snow paused.');
   });
+  // Loading the page again is the one way to get every box, role, setting and the first snow back as they were.
   on('reset', () => {
-    store.usePreset(PRESET_NAMES[0]!);
     history.replaceState(null, '', location.pathname + location.search);
-    announce('Back to Claude-style.');
+    location.reload();
   });
 }

@@ -1,13 +1,11 @@
 /** The popup's looks, added to the page the first time it is needed. */
-import { element } from './dom';
+import { create } from '../dom';
 
 const STYLES = `
 .snow-help, .snow-help-overlay {
-  --help-background: #fff; --help-text: #26303c; --help-soft: #56657a; --help-line: #cfd9e6; --help-accent: #b4532f;
+  --help-background: var(--surface-raised); --help-text: var(--ink); --help-soft: var(--ink-soft);
+  --help-line: var(--line); --help-accent: var(--lantern);
   color: var(--help-text); font: 14px/1.45 system-ui, sans-serif; text-align: left; box-sizing: border-box;
-}
-.snow-help[data-theme=dark], .snow-help-overlay[data-theme=dark] {
-  --help-background: #2c2c2a; --help-text: #f2f1ec; --help-soft: #b4b3ad; --help-line: #4b4b47; --help-accent: #e58a6b;
 }
 .snow-help *, .snow-help-overlay * { box-sizing: border-box; }
 .snow-help {
@@ -41,9 +39,8 @@ const STYLES = `
 .snow-help-scenes figure { flex: 1 1 0; min-width: 0; margin: 0; }
 .snow-help-scene {
   height: 182px; overflow: hidden; border: 1px solid var(--help-line); border-radius: 10px;
-  background: #e9eef5;
+  background: var(--sky);
 }
-.snow-help[data-theme=dark] .snow-help-scene { background: #1f1f1d; }
 .snow-help-frame { display: block; border: 0; pointer-events: none; }
 .snow-help-scenes figcaption {
   margin-top: 5px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums;
@@ -55,9 +52,8 @@ const STYLES = `
 .snow-help-actions { display: flex; gap: 8px; margin-top: 12px; }
 .snow-help-overlay {
   position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center;
-  overflow: hidden; background: #e9eef5; touch-action: none;
+  overflow: hidden; background: var(--sky); touch-action: none;
 }
-.snow-help-overlay[data-theme=dark] { background: #1f1f1d; }
 .snow-help-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px;
   padding: 16px 12px; }
 .snow-help-heading { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -66,7 +62,7 @@ const STYLES = `
 
 export function addStyles(): void {
   if (document.getElementById('snow-help-styles')) return;
-  const style = element('style', { id: 'snow-help-styles' });
+  const style = create('style', { id: 'snow-help-styles' });
   style.textContent = STYLES;
   document.head.append(style);
 }

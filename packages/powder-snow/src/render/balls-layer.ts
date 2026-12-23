@@ -1,5 +1,5 @@
 /** Draws balls and snowmen. */
-import { CELL, type Ball, type Settings, type Surface } from '../model';
+import { CELL, type Ball, type Bond, type Settings, type Surface } from '../model';
 import { flatLine } from './ball-shape';
 import { createBallSprites } from './ball-sprites';
 import { findSnowmen, type Snowman } from './snowman-layout';
@@ -68,6 +68,7 @@ export function createBallPainter(): {
     alpha: number,
     surfaces: readonly Surface[],
     time?: number,
+    bonds?: readonly Bond[],
   ): void;
   readonly waving: boolean;
 } {
@@ -124,13 +125,13 @@ export function createBallPainter(): {
   }
 
   return {
-    draw(context, balls, theme, settings, alpha, surfaces, time) {
+    draw(context, balls, theme, settings, alpha, surfaces, time, bonds) {
       if (!sprites || spriteTheme !== theme) {
         sprites = createBallSprites(theme);
         spriteTheme = theme;
       }
       waving = false;
-      const snowmen = findSnowmen(balls);
+      const snowmen = findSnowmen(balls, bonds);
       // Lower balls first, so that a head lies over its body.
       for (const ball of [...balls].sort((a, b) => a.level - b.level)) {
         drawBall(context, ball, settings, alpha);

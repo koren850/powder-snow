@@ -99,10 +99,17 @@ export function fallAsleep(balls: readonly SettledBall[], links: readonly Link[]
   for (const ball of balls) {
     if (!ball.asleep && ball.calmFor < SLEEP_AFTER) restless.add(groups.get(ball.id)!);
   }
+  // A ball only leaning on others stands on nothing itself, but rests on whatever its group rests on.
+  const grounds = new Map<number, number>();
+  for (const ball of balls) {
+    if (ball.support >= 0) grounds.set(groups.get(ball.id)!, ball.support);
+  }
   for (const ball of balls) {
     if (ball.asleep || restless.has(groups.get(ball.id)!)) continue;
     // Something that hangs in the air (no gravity, say) has nothing to rest on and stays awake.
-    if (ball.support < 0) continue;
+    const ground = ball.support >= 0 ? ball.support : grounds.get(groups.get(ball.id)!);
+    if (ground === undefined) continue;
+    ball.support = ground;
     ball.asleep = true;
     ball.group = groups.get(ball.id)!;
     ball.restLine = snowLine(ball, scene);

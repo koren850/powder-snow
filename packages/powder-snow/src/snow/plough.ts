@@ -6,7 +6,7 @@ import { addSnow, columnAt, columnX, takeAbove, topAt } from './field';
 const SPRAY_SHARE = 0.15; // of the cut snow that flies when the spray setting is 1
 const MIN_CRUMB = 1; // px²; less than this is not worth throwing
 const SPRAY_SPEED = 60; // px/s forwards, so crumbs come down on the heap ahead
-const DEEPEST_BITE = 48; // px below the snow ahead: in deep snow the pointer ploughs a furrow, not a canyon
+const DEEPEST_BITE = 48; // px below the snow ahead: in deep ground snow the pointer ploughs a furrow, not a canyon
 const HEAP_BREADTH = 2; // px of reach per px of snow ahead: turns 24 px of snow into the measured 39 px heap
 const TALL_HEAP = 30; // px of snow ahead from which a heap spreads much faster than it rises
 const TALL_BREADTH = 10; // px of further reach per px above that
@@ -25,8 +25,7 @@ export function plough(
   spray: number,
   spill: Spill,
 ): number {
-  const ahead = topAt(surface, x + direction * (radius + CELL));
-  const moved = cutDisc(surface, x, y, radius, ahead === Infinity ? Infinity : ahead + DEEPEST_BITE);
+  const moved = cutDisc(surface, x, y, radius, biteFloor(surface, x + direction * (radius + CELL)));
   if (moved <= 0) return 0;
 
   let sprayed = moved * clamp(SPRAY_SHARE * spray, 0, 1);
@@ -53,6 +52,15 @@ export function plough(
   const end = direction > 0 ? surface.x + surface.width : surface.x;
   if (over > 0) spill(clamp(heapX, Math.min(front, end), Math.max(front, end)), y, over, direction * SPRAY_SPEED);
   return moved;
+}
+
+/**
+ * The lowest world height one pass may cut to. Only the ground has a limit: on an element the snow ahead is soon the
+ * plough's own heap, and a floor that rose with it would leave the track like a washboard.
+ */
+function biteFloor(surface: Surface, aheadX: number): number {
+  const top = surface.kind === 'ground' ? topAt(surface, aheadX) : Infinity;
+  return top === Infinity ? Infinity : top + DEEPEST_BITE;
 }
 
 /** The share of a round heap, `reach` each side of `x`, that would lie past the end of the element. */

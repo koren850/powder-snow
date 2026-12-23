@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Ball } from '../../src/model';
+import type { Ball, Bond } from '../../src/model';
 import { findSnowmen } from '../../src/render/snowman-layout';
 import { isWaving, waveAngle } from '../../src/render/snowman-features';
 
@@ -21,6 +21,18 @@ describe('who wears the face', () => {
     expect(findSnowmen([ball(100, 100, 20, 1), ball(140, 100, 20, 1)])).toEqual([]);
     expect(findSnowmen([ball(100, 100, 20, 1), ball(100, 68, 14, 2, true)])).toEqual([]);
     expect(findSnowmen([ball(100, 100, 20, 1), ball(400, 68, 14, 2)])).toEqual([]);
+  });
+
+  it('is still the top of a joined stack that is carried, when no ball stands on anything', () => {
+    const [bottom, middle, head] = [ball(100, 100, 24, 1, true), ball(102, 62, 18, 1), ball(104, 34, 12, 1)];
+    const joint = (a: Ball, b: Ball) => ({ a, b }) as Bond;
+    const bonds = [joint(bottom, middle), joint(head, middle)];
+    expect(findSnowmen([bottom, middle, head], bonds)).toEqual([{ head, body: middle, balls: 3 }]);
+  });
+
+  it('is nobody for a joined pair lying on its side', () => {
+    const [a, b] = [ball(100, 100, 20, 1), ball(136, 100, 20, 1)];
+    expect(findSnowmen([a, b], [{ a, b } as Bond])).toEqual([]);
   });
 
   it('keeps two snowmen apart', () => {

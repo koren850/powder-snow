@@ -1,6 +1,6 @@
 /** Finds what touches what. */
 import { closestOnRounded } from '../geometry';
-import type { Ball, Scene, Settings, Surface } from '../model';
+import { GRAVITY, type Ball, type Scene, type Settings, type Surface } from '../model';
 import { flatOf, soleOf, SUPPORTING_NORMAL } from './shape';
 import { findSnowPoints } from './snow-contacts';
 import { separatingSpeed, type Contact } from './solver';
@@ -15,6 +15,8 @@ const SNOW_ROLL = { moving: 0.04, resting: 0.15 }; // lever arm as a share of th
 const ELEMENT_ROLL = { moving: 0.02, resting: 0.03 }; // bare elements are slick, so a gale clears ledges
 const CLING = 0.65; // snow on snow: a ball set gently on another stays up to 32° off the top, long enough to freeze
 const CLING_SPEED = 40; // px/s between two balls under which they cling
+// Gravity adds speed between substeps; under heavy gravity a bouncy ball would live off it and hop for ever.
+const QUIET_FALL = 0.025; // s of free fall whose speed is too little to bounce from
 const LOADED_FLAT = 0.09; // only a ball with others on top is flattened more than this
 
 interface Material {
@@ -58,10 +60,11 @@ class ContactList {
     contact.gap = gap;
     contact.friction = material.friction * this.settings.friction;
     contact.rollArm = b ? ballArm(a, b, this.settings) : groundArm(a, material) * this.settings.rollingDrag;
-    contact.bounce = this.settings.bounce;
     contact.surfaceId = surfaceId;
     contact.soft = material.soft;
     contact.closing = Math.max(0, -separatingSpeed(contact));
+    const quiet = contact.closing <= GRAVITY * this.settings.gravity * QUIET_FALL;
+    contact.bounce = quiet ? 0 : this.settings.bounce;
     contact.normalImpulse = 0;
     contact.tangentImpulse = 0;
     contact.rollImpulse = 0;

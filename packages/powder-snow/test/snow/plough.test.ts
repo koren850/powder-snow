@@ -71,6 +71,13 @@ describe('ploughing', () => {
     expect(fallen.total()).toBeCloseTo(0.15 * moved, 8);
   });
 
+  it('leaves deep snow on an element as bare as shallow snow, not a washboard of its own heap', () => {
+    const surface = box();
+    cover(surface, 60);
+    for (let x = 340; x <= 900; x += 3) plough(surface, x, 397, RADIUS, 1, 0, collector().spill);
+    for (let x = 360; x < 870; x += 3) expect(depthAt(surface, x)).toBeLessThan(5);
+  });
+
   it('does nothing above the snow or inside the element', () => {
     const surface = deepBox();
     const { spill } = collector();

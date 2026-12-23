@@ -18,7 +18,7 @@ describe('speed of the air', () => {
     const ledger = { created: 0, lost: 0 };
     const step = () => {
       while (grains.count < 600) emitGrain(grains, random() * VIEW.width, random() * 400, 0, 0, 1);
-      wind.step(STEP, storm, VIEW, surfaces, balls);
+      wind.step(STEP, storm, surfaces, balls);
       stepGrains(grains, STEP, wind, scene, storm, ledger);
       stepFlakes(flakes, STEP, VIEW, wind, scene, storm, random);
     };

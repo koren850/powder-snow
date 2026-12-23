@@ -48,7 +48,7 @@ function fakeWindow() {
 /** Sends an event and returns it, so that a test can see whether it was cancelled. */
 function send(target: EventTarget, type: string, details: object = {}, onControl = false): Event {
   const event = new Event(type, { cancelable: true });
-  const element = { closest: () => (onControl ? {} : null) };
+  const element = { matches: () => onControl };
   for (const [name, value] of Object.entries({ composedPath: () => [element], ...details })) {
     Object.defineProperty(event, name, { value });
   }
@@ -100,6 +100,20 @@ describe('mouse', () => {
     expect(send(page, 'pointerdown', mouse(50), true).defaultPrevented).toBe(true);
     expect(calls).toEqual(['down 50']);
   });
+
+  it('leaves a press to a link that surrounds the pressed node from outside its shadow root', () => {
+    const path = [{ matches: () => false }, {}, { matches: (selector: string) => selector.includes('a[href]') }];
+    const event = send(page, 'pointerdown', { ...mouse(150), composedPath: () => path });
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each(['link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'option', 'slider'])(
+    'leaves a press on an element with role %s to the page',
+    (role) => {
+      const path = [{ matches: (selector: string) => selector.split(', ').includes(`[role=${role}]`) }];
+      expect(send(page, 'pointerdown', { ...mouse(150), composedPath: () => path }).defaultPrevented).toBe(false);
+    },
+  );
 
   it('leaves right clicks, modified clicks and already handled presses alone', () => {
     send(page, 'pointerdown', { ...mouse(150), button: 2 });
@@ -237,6 +251,14 @@ describe('several instances and removal', () => {
     send(page, 'touchstart', finger(150));
     vi.advanceTimersByTime(200);
     expect(second.calls.filter((call) => call.startsWith('down'))).toEqual([]);
+    removeSecond();
+  });
+
+  it('puts the old cursor back when two instances showed theirs', () => {
+    const removeSecond = listen(page as unknown as Window, fakeHand().hand, (x, y) => ({ x, y }), wake);
+    send(page, 'pointermove', mouse(150));
+    send(page, 'pointermove', mouse(300));
+    expect(page.document.documentElement.style.cursor).toBe('crosshair');
     removeSecond();
   });
 

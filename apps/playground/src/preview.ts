@@ -44,8 +44,16 @@ function balls(settings: Settings): SVGElement[] {
   return [];
 }
 
+function pageText(): SVGElement[] {
+  return [46, 34, 40].map((width, index) =>
+    shape('rect', { x: 10, y: 12 + index * 8, width, height: 3, rx: 1.5, class: 'preview-text' }),
+  );
+}
+
 export function drawPreview(settings: Settings): SVGElement {
   const svg = shape('svg', { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, class: 'preview', 'aria-hidden': 'true' });
-  svg.append(...flakes(settings), ground(settings), ...balls(settings));
+  // Snow that cannot be touched is a background: it is drawn behind lines of page text, with nothing on the ground.
+  const front = settings.interactive ? [ground(settings), ...balls(settings)] : pageText();
+  svg.append(...flakes(settings), ...front);
   return svg;
 }

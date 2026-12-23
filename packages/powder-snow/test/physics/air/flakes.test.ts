@@ -15,7 +15,7 @@ function sky(changes: Partial<Settings> = {}, seconds = 0, surfaces: Surface[] =
   const scene: Scene = { surfaces, width: VIEW.width, height: VIEW.height };
   const blow = (duration: number, view = VIEW) => {
     for (let step = 0; step < Math.max(1, Math.round(duration / STEP)); step++) {
-      wind.step(STEP, settings(changes), view, surfaces, []);
+      wind.step(STEP, settings(changes), surfaces, []);
       stepFlakes(flakes, STEP, view, wind, scene, settings(changes), random);
     }
   };

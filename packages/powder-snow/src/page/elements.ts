@@ -9,6 +9,7 @@ export type { ElementList };
 const QUERY_GAP = 100; // ms at least between two searches of the page
 const FULL_INTERVAL = 500; // ms between reads of every element, to catch what no event announces
 const MOVING_FOR = 500; // ms an element is read every frame after it last moved
+const CLIP_SLACK = 8; // px a top edge may stick out of a clipping box, as a card that lifts on hover does
 
 export interface ElementWatcher {
   measure(now: number): void; // `now` in ms; calls onChange when something differs
@@ -20,6 +21,7 @@ export interface ElementWatcher {
 interface Watched {
   element: Element;
   kind: ElementKind;
+  clippers: Element[]; // the boxes around it that cut off what scrolls out of them
   pinned: boolean; // fixed or sticky: it moves in the content whenever the page scrolls
   movedAt: number;
   spec: SurfaceSpec;
@@ -32,6 +34,24 @@ function isPinned(element: Element): boolean {
     if (position === 'fixed' || position === 'sticky') return true;
   }
   return false;
+}
+
+/** The ancestors inside the target that hide what leaves them. A fixed element escapes them. */
+function clippersOf(element: Element, target: Element): Element[] {
+  const clippers: Element[] = [];
+  for (let node = element; node.parentElement && node.parentElement !== target; node = node.parentElement) {
+    if (getComputedStyle(node).position === 'fixed') break;
+    const { overflowX, overflowY } = getComputedStyle(node.parentElement);
+    if (overflowX !== 'visible' || overflowY !== 'visible') clippers.push(node.parentElement);
+  }
+  return clippers;
+}
+
+/** Whether the top edge, where the snow lies, can be seen inside the box that clips it. */
+function topShows(box: DOMRect, clipper: Element): boolean {
+  const clip = clipper.getBoundingClientRect();
+  const within = box.top >= clip.top - CLIP_SLACK && box.top < clip.bottom;
+  return within && box.right > clip.left && box.left < clip.right;
 }
 
 export function watchElements(
@@ -67,11 +87,14 @@ export function watchElements(
     const box = entry.element.getBoundingClientRect();
     const style = getComputedStyle(entry.element);
     const { x, y } = stage.toWorld(box.left, box.top);
-    const radius = cornerRadius([style.borderTopLeftRadius, style.borderTopRightRadius], box.width, box.height);
-    const active = box.width > 0 && box.height > 0 && style.visibility !== 'hidden';
+    const width = box.width / stage.scale();
+    const height = box.height / stage.scale();
+    const radius = cornerRadius([style.borderTopLeftRadius, style.borderTopRightRadius], width, height);
+    const shown = entry.clippers.every((clipper) => topShows(box, clipper));
+    const active = width > 0 && height > 0 && style.visibility !== 'hidden' && shown;
     const old = entry.spec;
-    if (old.width > 0 && (old.x !== x || old.y !== y || old.width !== box.width)) entry.movedAt = now;
-    entry.spec = { id: old.id, kind: old.kind, x, y, width: box.width, height: box.height, radius, active };
+    if (old.width > 0 && (old.x !== x || old.y !== y || old.width !== width)) entry.movedAt = now;
+    entry.spec = { id: old.id, kind: old.kind, x, y, width, height, radius, active };
   }
 
   function query(): void {
@@ -81,7 +104,9 @@ export function watchElements(
       if (id === undefined) ids.set(element, (id = nextId++));
       const old = known.get(element);
       const spec = old?.spec ?? { id, kind, x: 0, y: 0, width: 0, height: 0, radius: 0, active: false };
-      return { element, kind, movedAt: old?.movedAt ?? -Infinity, pinned: isPinned(element), spec: { ...spec, kind } };
+      const clippers = clippersOf(element, target ?? document.body);
+      const movedAt = old?.movedAt ?? -Infinity;
+      return { element, kind, movedAt, clippers, pinned: isPinned(element), spec: { ...spec, kind } };
     });
     resizes.disconnect();
     for (const entry of watched) resizes.observe(entry.element);
@@ -117,6 +142,7 @@ export function watchElements(
       queriedAt = -Infinity;
     },
     idOf(element) {
+      if (typeof element === 'string') checkSelector(element);
       const found = typeof element === 'string' ? (target ?? document).querySelector(element) : element;
       return watched.find((entry) => entry.element === found)?.spec.id ?? null;
     },

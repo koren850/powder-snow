@@ -4,7 +4,7 @@
  */
 import { createSnow, type Snow } from 'powder-snow';
 import type { Settings } from 'powder-snow/settings';
-import { element } from './dom';
+import { create } from '../dom';
 
 export const FLOOR_MARGIN = 26; // px from the bottom of a scene to the top of its ledge
 const SEED = 7; // both sides of a demo get the same snow, so only the setting differs
@@ -49,7 +49,6 @@ export interface StageSize {
 }
 
 export interface Stage {
-  readonly frame: HTMLIFrameElement;
   destroy(): void;
 }
 
@@ -64,12 +63,13 @@ const PAGE_STYLE = `
 `;
 
 const COLORS = {
-  dark: { page: '#1f1f1d', ledge: '#44443f' },
-  light: { page: '#e9eef5', ledge: '#9aa8bb' },
+  // The sky and boxes of style.css: the frame is a page of its own and cannot read its variables.
+  dark: { page: '#111c31', ledge: '#2b3b5c' },
+  light: { page: '#a9bdd6', ledge: '#566d8f' },
 };
 
 function createFrame(size: StageSize): HTMLIFrameElement {
-  const frame = element('iframe', { class: 'snow-help-frame', tabindex: '-1', 'aria-hidden': 'true', title: 'Demo' });
+  const frame = create('iframe', { className: 'snow-help-frame', tabIndex: -1, ariaHidden: 'true', title: 'Demo' });
   frame.style.width = `${size.width}px`;
   frame.style.height = `${size.height}px`;
   const color = COLORS[size.dark ? 'dark' : 'light'];
@@ -90,7 +90,7 @@ interface Run {
 
 /** The pointer of a demo: real pointer events, sent inside the frame, and a dot that shows where it is. */
 function createPointer(zone: HTMLElement) {
-  const dot = element('div', { class: 'pointer', hidden: '' });
+  const dot = create('div', { className: 'pointer', hidden: true });
   zone.append(dot);
   let pressed = false;
   function send(type: string, x: number, y: number): void {
@@ -120,7 +120,7 @@ function createPointer(zone: HTMLElement) {
 }
 
 function createTrail(zone: HTMLElement, size: StageSize): CanvasRenderingContext2D | null {
-  const canvas = element('canvas', { class: 'trail' });
+  const canvas = create('canvas', { className: 'trail' });
   canvas.width = size.width * devicePixelRatio;
   canvas.height = size.height * devicePixelRatio;
   canvas.style.width = `${size.width}px`;
@@ -129,38 +129,18 @@ function createTrail(zone: HTMLElement, size: StageSize): CanvasRenderingContext
   return canvas.getContext('2d');
 }
 
-function startRun(
-  body: HTMLElement,
-  scene: SceneDefinition,
-  size: StageSize,
-  settings: Partial<Settings>,
-  trails: boolean,
-): Run {
-  const zone = element('div', { class: 'zone' });
-  zone.style.width = `${size.width}px`;
-  zone.style.height = `${size.height}px`;
-  body.append(zone);
+function createLedge(zone: HTMLElement, floor: number): HTMLElement {
+  const ledge = create('div', { className: 'ledge' });
+  ledge.style.top = `${floor}px`;
+  zone.append(ledge);
+  return ledge;
+}
+
+function createActor(zone: HTMLElement, snow: Snow, size: StageSize, ledge: HTMLElement | undefined): Actor {
   const floor = size.height - FLOOR_MARGIN;
-  let ledge: HTMLElement | undefined;
-  if (scene.ledge !== false) {
-    ledge = element('div', { class: 'ledge' });
-    ledge.style.top = `${floor}px`;
-    zone.append(ledge);
-  }
-  const trail = trails && scene.trail ? createTrail(zone, size) : null;
-  const snow = createSnow({
-    target: zone,
-    surfaces: '.ledge',
-    solids: '.shelf',
-    ground: scene.ground ?? false,
-    settings,
-    seed: SEED,
-  });
-  const pointer = createPointer(zone);
   const done = new Set<string>();
   const perched: (() => void)[] = [];
-
-  const actor: Actor = {
+  return {
     snow,
     ledge,
     width: size.width,
@@ -172,7 +152,7 @@ function startRun(
       run();
     },
     perch(x, heightAboveFloor, radius) {
-      const shelf = element('div', { class: 'shelf' });
+      const shelf = create('div', { className: 'shelf' });
       shelf.style.left = `${x - radius}px`;
       shelf.style.width = `${2 * radius}px`;
       shelf.style.top = `${floor - heightAboveFloor + radius + 1}px`;
@@ -189,8 +169,32 @@ function startRun(
     dropPerched() {
       for (const release of perched.splice(0)) release();
     },
-    ...pointer,
+    ...createPointer(zone),
   };
+}
+
+function startRun(
+  body: HTMLElement,
+  scene: SceneDefinition,
+  size: StageSize,
+  settings: Partial<Settings>,
+  trails: boolean,
+): Run {
+  const zone = create('div', { className: 'zone' });
+  zone.style.width = `${size.width}px`;
+  zone.style.height = `${size.height}px`;
+  body.append(zone);
+  const ledge = scene.ledge === false ? undefined : createLedge(zone, size.height - FLOOR_MARGIN);
+  const trail = trails && scene.trail ? createTrail(zone, size) : null;
+  const snow = createSnow({
+    target: zone,
+    surfaces: '.ledge',
+    solids: '.shelf',
+    ground: scene.ground ?? false,
+    settings,
+    seed: SEED,
+  });
+  const actor = createActor(zone, snow, size, ledge);
   scene.start?.(actor);
   return {
     actor,
@@ -272,7 +276,6 @@ export function createStage(
   parent.append(frame);
 
   return {
-    frame,
     destroy() {
       cancelAnimationFrame(request);
       run?.destroy();

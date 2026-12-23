@@ -3,12 +3,12 @@ import { clamp } from '../../math';
 import { GRAVITY } from '../../model';
 import { roundedTop } from '../../geometry';
 import type { Air, Grains, Ledger, Scene, Settings, Surface } from '../../model';
-import { addSnow, topAt } from '../../snow/field';
+import { driftRoom, DRIFTING_WIND } from '../../snow/drift';
+import { addSnow, columnAt, LIP, topAt } from '../../snow/field';
 
 const RESPONSE_TIME = 0.6; // s to take up the air's speed: a crumb is heavier than a flake
 const ROUNDING_REST = 1e-6; // px²; what addSnow can leave over from rounding, not from lack of room
 const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and not a spike
-const LIP = 6; // px a snow field reaches past each end of its surface
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
 
@@ -80,6 +80,16 @@ export function stepGrains(
   // Air drag couples a crumb to the wind, so with no air (airDrag 0) it flies freely.
   const blend = 1 - Math.exp((-dt * settings.airDrag) / RESPONSE_TIME);
   const fall = GRAVITY * settings.gravity * dt;
+  const blowing = settings.drift > 0 && (settings.storm > 0 || Math.abs(settings.wind) > DRIFTING_WIND);
+  // Blown onto a ground drift that can stand no higher, snow carries on off the page. Snow from a box would
+  // otherwise pile up in its lee for as long as the storm lasts.
+  const full = (surface: Surface, i: number): boolean => {
+    const column = columnAt(surface, grains.x[i]!);
+    if (!blowing || surface.kind !== 'ground' || column < 0 || driftRoom(surface.field!, column) > 0) return false;
+    ledger.lost += grains.area[i]!;
+    grains.area[i] = 0;
+    return true;
+  };
   // Backwards, because removing a crumb moves the last one into its place.
   for (let i = grains.count - 1; i >= 0; i--) {
     const x = grains.x[i]!;
@@ -91,7 +101,7 @@ export function stepGrains(
     keepBetweenWalls(grains, i, scene.width);
 
     for (const surface of scene.surfaces) {
-      if (touch(grains, i, surface, x, y)) break; // one thing per step
+      if (touch(grains, i, surface, x, y, full)) break; // one thing per step
     }
     if (grains.area[i]! <= 0) {
       remove(grains, i); // all of it has landed
@@ -106,7 +116,14 @@ export function stepGrains(
  * Lets crumb `i`, which was at (fromX, fromY), meet one surface. Returns true if they touched. A crumb that has
  * given away all its snow is left with area 0.
  */
-function touch(grains: Grains, i: number, surface: Surface, fromX: number, fromY: number): boolean {
+function touch(
+  grains: Grains,
+  i: number,
+  surface: Surface,
+  fromX: number,
+  fromY: number,
+  full: (surface: Surface, i: number) => boolean,
+): boolean {
   const x = grains.x[i]!;
   const y = grains.y[i]!;
   if (!surface.active || x < surface.x - LIP || x > surface.x + surface.width + LIP) return false;
@@ -116,7 +133,7 @@ function touch(grains: Grains, i: number, surface: Surface, fromX: number, fromY
   if (surface.field) {
     const top = topAt(surface, x);
     if (fromAbove && grains.vy[i]! >= 0 && y >= top) {
-      land(grains, i, surface, top);
+      if (!full(surface, i)) land(grains, i, surface, top);
       return true;
     }
   }

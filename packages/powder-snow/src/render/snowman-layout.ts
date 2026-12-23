@@ -1,5 +1,5 @@
 /** Finds the stacks among the balls, to know who wears the face. */
-import type { Ball } from '../model';
+import type { Ball, Bond } from '../model';
 
 const TOUCHING = 1.2; // balls this close, in summed radii, count as resting on each other
 const UPRIGHT = Math.cos((45 * Math.PI) / 180); // a head further to the side than this is only a neighbour
@@ -10,15 +10,20 @@ export interface Snowman {
   balls: number;
 }
 
+function isOver(ball: Ball, under: Ball): boolean {
+  const rise = under.y - ball.y;
+  return rise > 0 && rise >= UPRIGHT * Math.hypot(ball.x - under.x, rise);
+}
+
 /** The ball one level down that `ball` sits on. */
-function ballUnder(ball: Ball, balls: readonly Ball[]): Ball | null {
+function restingOn(ball: Ball, balls: readonly Ball[]): Ball | null {
+  if (ball.level < 2 || ball.held) return null;
   let best: Ball | null = null;
   let bestGap = Infinity;
   for (const other of balls) {
     if (other.level !== ball.level - 1 || other.held) continue;
     const gap = Math.hypot(ball.x - other.x, ball.y - other.y) / (ball.radius + other.radius);
-    const upright = other.y - ball.y >= UPRIGHT * Math.hypot(ball.x - other.x, ball.y - other.y);
-    if (upright && gap < TOUCHING && gap < bestGap) {
+    if (isOver(ball, other) && gap < TOUCHING && gap < bestGap) {
       best = other;
       bestGap = gap;
     }
@@ -26,16 +31,28 @@ function ballUnder(ball: Ball, balls: readonly Ball[]): Ball | null {
   return best;
 }
 
-/** One entry per stack of two or more, found from its top ball. */
-export function findSnowmen(balls: readonly Ball[]): Snowman[] {
-  const bodies = new Map<Ball, Ball>();
-  const carriers = new Set<Ball>();
-  for (const ball of balls) {
-    if (ball.level < 2 || ball.held) continue;
-    const body = ballUnder(ball, balls);
-    if (!body) continue;
-    bodies.set(ball, body);
-    carriers.add(body);
+/** The ball joined to `ball` from below: a joint outlasts the levels, which reset when the stack is picked up. */
+function joinedUnder(ball: Ball, bonds: readonly Bond[]): Ball | null {
+  for (const { a, b } of bonds) {
+    const other = a === ball ? b : b === ball ? a : null;
+    if (other && isOver(ball, other)) return other;
   }
-  return [...bodies].filter(([head]) => !carriers.has(head)).map(([head, body]) => ({ head, body, balls: head.level }));
+  return null;
+}
+
+/** One entry per stack of two or more, found from its top ball. */
+export function findSnowmen(balls: readonly Ball[], bonds: readonly Bond[] = []): Snowman[] {
+  const bodies = new Map<Ball, Ball>();
+  for (const ball of balls) {
+    const body = joinedUnder(ball, bonds) ?? restingOn(ball, balls);
+    if (body) bodies.set(ball, body);
+  }
+  const carriers = new Set(bodies.values());
+  const heightOf = (ball: Ball): number => {
+    const under = bodies.get(ball);
+    return under ? 1 + heightOf(under) : ball.level;
+  };
+  return [...bodies]
+    .filter(([head]) => !carriers.has(head))
+    .map(([head, body]) => ({ head, body, balls: Math.max(head.level, heightOf(head)) }));
 }

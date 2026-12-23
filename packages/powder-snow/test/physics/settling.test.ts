@@ -1,0 +1,71 @@
+/** Heaps, leaning balls and tipped stacks must all come to rest (architecture, sections 4.3, 4.6 and 4.7). */
+import { describe, expect, it } from 'vitest';
+import { createBond } from '../../src/physics/bonds';
+import { Joints } from '../../src/physics/joints';
+import { fallAsleep } from '../../src/physics/rest';
+import type { SettledBall } from '../../src/physics/shape';
+import { makeWorld, run } from '../helpers';
+import { ball } from './scenes';
+
+describe('a heap of balls in a corner', () => {
+  // Heaps that went on trembling, joints forming and breaking, before wedged pairs had to wait longer.
+  for (const seed of [3, 8, 16]) {
+    it(`is asleep half a minute after the last ball (heap ${seed})`, { timeout: 30_000 }, () => {
+      let state = seed * 97; // the generator the heaps were found with
+      const next = () => (state = (state * 16807) % 2147483647) / 2147483647;
+      const world = makeWorld({ growth: 0 });
+      for (let i = 0; i < 12; i++) {
+        ball(world, 15 + next() * 95, 850 - next() * 200, 7 + next() * 9);
+        run(world, 0.4);
+      }
+      run(world, 30);
+      expect(world.balls.list.filter((one) => !one.asleep)).toHaveLength(0);
+    });
+  }
+});
+
+describe('a bouncy ball under heavy gravity', () => {
+  for (const gravity of [2, 3]) {
+    it(`stops hopping (gravity ${gravity})`, () => {
+      const world = makeWorld({ growth: 0, bounce: 0.9, toughness: 5, gravity });
+      const one = ball(world, 100, 700, 14);
+      run(world, 30);
+      expect(one.asleep).toBe(true);
+    });
+  }
+});
+
+describe('a still ball that only leans on another', () => {
+  it('falls asleep with the group that stands on something', () => {
+    const world = makeWorld({ growth: 0 });
+    const standing = ball(world, 100, 886, 14) as SettledBall;
+    const leaning = ball(world, 127, 880, 14) as SettledBall;
+    standing.support = 0;
+    standing.calmFor = leaning.calmFor = 1;
+    fallAsleep([standing, leaning], [{ upper: leaning, lower: standing }], world.scene);
+    expect(leaning.asleep).toBe(true);
+    expect(leaning.support).toBe(0);
+  });
+
+  it('stays awake when nothing in the group stands on anything', () => {
+    const world = makeWorld({ growth: 0 });
+    const first = ball(world, 100, 200, 14) as SettledBall;
+    const second = ball(world, 127, 200, 14) as SettledBall;
+    first.calmFor = second.calmFor = 1;
+    fallAsleep([first, second], [{ upper: first, lower: second }], world.scene);
+    expect(first.asleep || second.asleep).toBe(false);
+  });
+});
+
+describe('a joint tipped right over', () => {
+  it('lets go when only what was its upper ball rests on something', () => {
+    const world = makeWorld({ growth: 0 });
+    const upper = ball(world, 130, 886, 10);
+    const lower = ball(world, 100, 880, 14);
+    upper.support = 0;
+    const bonds = [createBond(upper, lower)];
+    const joints = new Joints();
+    for (let step = 0; step < 12; step++) joints.age(bonds, 1 / 60);
+    expect(bonds).toHaveLength(0);
+  });
+});

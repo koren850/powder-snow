@@ -1,7 +1,7 @@
 /** The snow on a real page: connects the world, the canvas, the pointer and the frame loop. */
 import { SnowError } from '../errors';
 import { listen } from '../interaction/listen';
-import { STEP, type Rect, type Settings } from '../model';
+import type { Rect, Settings } from '../model';
 import { createDriver, type Driver } from '../page/driver';
 import { watchElements, type ElementWatcher } from '../page/elements';
 import { createEmitter } from '../page/events';
@@ -32,17 +32,37 @@ const ELEMENT_Z_INDEX = 1; // above the element's own content, below the page's 
 const MAX_PIXEL_RATIO = 2; // sharper is not visible in snow and costs four times the pixels
 const DEFAULT_BALL_RADIUS = 14; // px, the size of a ball in the reference behaviour
 
+// Elements that never show a child, so a canvas inside one would stay unseen.
+const CHILDLESS = 'audio, br, canvas, embed, hr, iframe, img, input, object, select, svg, textarea, video';
+
+/** A canvas can only be seen inside an element that shows its children, on the page. */
+function checkTarget(target: HTMLElement): HTMLElement {
+  if (target.matches(CHILDLESS)) {
+    const name = target.tagName.toLowerCase();
+    throw new SnowError('invalid-value', `the target <${name}> cannot show snow; wrap it and use the wrapper instead.`);
+  }
+  if (!target.isConnected) console.warn('powder-snow: the target is not on the page; add it before createSnow.');
+  return target;
+}
+
 function findTarget(target: SnowOptions['target']): HTMLElement | null {
-  if (typeof target !== 'string')
-    return target === document.body || target === document.documentElement ? null : (target ?? null);
+  if (typeof target !== 'string') {
+    if (!target || target === document.body || target === document.documentElement) return null;
+    return checkTarget(target);
+  }
   let found: Element | null;
   try {
     found = document.querySelector(target);
   } catch {
-    throw new SnowError('invalid-selector', `"${target}" is not a CSS selector.`);
+    throw new SnowError('invalid-selector', `"${target}" is not a CSS selector; pass one such as ".card".`);
   }
-  if (!found) throw new SnowError('target-not-found', `nothing matches the target "${target}".`);
-  return found === document.body || found === document.documentElement ? null : (found as HTMLElement);
+  if (!found)
+    throw new SnowError(
+      'target-not-found',
+      `nothing matches the target "${target}"; create the snow once that element exists.`,
+    );
+  if (found === document.body || found === document.documentElement) return null;
+  return checkTarget(found as HTMLElement);
 }
 
 export function liveSnow(options: SnowOptions, startPreset: PresetName, startSettings: Settings): Snow {
@@ -57,7 +77,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
   let watcher: ElementWatcher;
   try {
     const made = createRenderer(stage.canvas);
-    if (!made) throw new SnowError('no-canvas', 'this browser cannot draw on a canvas.');
+    if (!made) throw new SnowError('no-canvas', 'this browser cannot draw on a canvas, so leave the snow out here.');
     renderer = made;
     watcher = watchElements(stage, target, options.surfaces ?? [], options.solids ?? [], (specs) =>
       world.setSurfaces(specs),
@@ -93,7 +113,8 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
   function sync(): void {
     view = page.update(performance.now());
     world.view = view;
-    renderer.resize(view.width, view.height, Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+    const pixelRatio = (window.devicePixelRatio || 1) * stage.scale();
+    renderer.resize(view.width, view.height, Math.min(pixelRatio, MAX_PIXEL_RATIO));
   }
 
   function dispatch(): void {
@@ -123,10 +144,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
       // A handler of an event may have destroyed the snow.
       return !destroyed && (!world.resting || renderer.animating);
     },
-    idle(seconds) {
-      const steps = Math.round((seconds / STEP) * settings.timeScale);
-      for (let step = 0; step < steps; step++) world.step();
-    },
+    idle: (seconds) => world.rest(seconds * settings.timeScale),
     missed: (seconds) => world.pile((seconds * settings.timeScale) / 60),
     resized: () => page.recheck(),
     reducedMotion(reduced) {
@@ -152,7 +170,14 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     on: string | Element | undefined,
   ): { x: number; surfaceId: number | null } | null {
     sync();
-    const surfaceId = on === undefined ? null : watcher.idOf(on);
+    let surfaceId = on === undefined ? null : watcher.idOf(on);
+    if (on !== undefined && surfaceId === null) {
+      // The element may have been added in this very task, before the page was looked at again.
+      watcher.refresh();
+      page.recheck();
+      sync();
+      surfaceId = watcher.idOf(on);
+    }
     if (on !== undefined && surfaceId === null) return null;
     return { x: x ?? view.x + view.width / 2, surfaceId };
   }
@@ -207,7 +232,11 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     pile(minutes) {
       change(() => {
         if (!Number.isFinite(minutes)) throw new SnowError('invalid-value', '"minutes" expects a finite number.');
-        world.pile(inRange('minutes', minutes, 0, 120));
+        const amount = inRange('minutes', minutes, 0, 120);
+        watcher.refresh(); // so that elements added in this very task get their snow too
+        page.recheck();
+        sync();
+        world.pile(amount);
       }, undefined);
     },
     clear: () => change(() => world.clear(), undefined),

@@ -1,5 +1,5 @@
 /** Falling flakes. They are decoration: they ride the wind, vanish where they land and add no snow. */
-import { topAt } from '../../snow/field';
+import { LIP, topAt } from '../../snow/field';
 import type { Air, Flakes, Rect, Scene, Settings, Surface } from '../../model';
 
 const FLAKES_PER_PIXEL = 130 / 1e6; // calm and sparse, as measured
@@ -18,7 +18,6 @@ const GUST_SPREAD = 900; // px of different gust readings, more than one broad s
 const SHIFT_STEP = 0.754878; // a second even spread, independent of the drifts
 const GOLDEN_STEP = 0.618034; // spreads the flakes' own drifts evenly without storing them
 const EDGE = 8; // px beyond the view, so a flake never pops in or out at the edge
-const LIP = 6; // px a snow field reaches past each end of its surface
 
 export function createFlakes(capacity: number): Flakes {
   return {
@@ -43,6 +42,7 @@ export function stepFlakes(
 ): void {
   matchCount(flakes, view, air, settings, random);
   const blend = 1 - Math.exp(-dt / RESPONSE_TIME);
+  const reachable = surfacesInView(scene.surfaces, view);
   for (let i = 0; i < flakes.count; i++) {
     const x = flakes.x[i]!;
     const y = flakes.y[i]!;
@@ -56,7 +56,7 @@ export function stepFlakes(
 
     const nextX = x + vx * dt;
     const nextY = y + vy * dt;
-    if (lands(scene.surfaces, nextX, y, nextY)) {
+    if (lands(reachable, nextX, y, nextY)) {
       spawn(flakes, i, view, view.y - EDGE, air, settings, random);
     } else {
       // Leaving one side brings it in at the other, which keeps the sky full while the page scrolls.
@@ -109,10 +109,20 @@ function gustShift(i: number): number {
   return GUST_SPREAD * ((i * SHIFT_STEP) % 1);
 }
 
+/** The tops a flake can cross: they all stay in the view, and a long page has hundreds of elements outside it. */
+function surfacesInView(surfaces: readonly Surface[], view: Rect): Surface[] {
+  const top = view.y - EDGE;
+  const bottom = view.y + view.height + EDGE;
+  // No snow is a whole view tall, so an element further down than that cannot reach up into it.
+  return surfaces.filter((surface) => surface.y + surface.radius + 1 > top && surface.y - view.height < bottom);
+}
+
 /** Whether a flake moving from height `fromY` to `toY` comes down on the top of something. */
 function lands(surfaces: readonly Surface[], x: number, fromY: number, toY: number): boolean {
   for (const surface of surfaces) {
-    if (!surface.active || x < surface.x - LIP || x > surface.x + surface.width + LIP) continue;
+    // No top is lower than the rounded corners, so a flake already past them cannot cross it.
+    if (!surface.active || fromY >= surface.y + surface.radius + 1) continue;
+    if (x < surface.x - LIP || x > surface.x + surface.width + LIP) continue;
     const top = surface.field ? topAt(surface, x) : surface.y;
     // Only a crossing counts: flakes are drawn over the page, so one already below a top keeps falling.
     if (fromY < top && toY >= top) return true;

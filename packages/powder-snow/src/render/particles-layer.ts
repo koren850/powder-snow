@@ -11,13 +11,18 @@ const GROUPS = [
   { upTo: Infinity, opacity: 0.86 },
 ] as const;
 const ROUND_FROM = 1.6; // px across; a smaller square cannot be told from a dot
+const EDGE_WIDTH = 0.6; // px of ring around a flake on a light page: under a device px it fades into the page
+const EDGE_OPACITY = 0.75; // of the flake's own, so that the ring stays softer than the flake
+const RINGED_BOOST = 1.25; // a ringed flake needs to be more solid: a light page gives it less to stand out from
 const EMOJI_SCALE = 6; // an emoji is this many times wider than the flake it replaces
 const EMOJI_PICTURE = 64; // px
 const SMALLEST_CRUMB = 1.2; // px across
 const LARGEST_CRUMB = 5; // larger dots look like small balls
 const LUMP_SHARE = 0.12; // of crumbs are small irregular lumps; the rest is powder
 const POWDER_SIZE = 0.55; // of a crumb's full size, for the smallest powder
-const LUMP_CORNERS = 5;
+const POWDER_SHARE = 0.75; // powder is finer than a lump carrying the same snow
+const LUMP_CORNERS = 7;
+const POWDER_CORNERS = 5; // the fewest that do not read as a block or a splinter on a sharp screen
 
 /** Where a particle is between steps: a little behind its position, along its speed. */
 export function drawnAt(position: number, speed: number, alpha: number): number {
@@ -33,17 +38,16 @@ function chanceOf(area: number): number {
   return (area * 7919.37) % 1;
 }
 
-function traceCrumb(context: CanvasRenderingContext2D, x: number, y: number, area: number): void {
+/** An irregular outline with the crumb's own turn and unevenness, sharp at any pixel density. */
+export function traceCrumb(context: CanvasRenderingContext2D, x: number, y: number, area: number): void {
   const chance = chanceOf(area);
-  const size = crumbSize(area);
-  if (chance >= LUMP_SHARE) {
-    const across = size * (POWDER_SIZE + (1 - POWDER_SIZE) * chanceOf(chance)) * 0.7;
-    context.rect(x - across / 2, y - across / 2, across, across);
-    return;
-  }
-  for (let corner = 0; corner < LUMP_CORNERS; corner++) {
-    const angle = (corner / LUMP_CORNERS + chance) * 2 * Math.PI;
-    const reach = (size / 2) * (0.7 + 0.8 * chanceOf(chance + corner));
+  const lump = chance < LUMP_SHARE;
+  const powder = (POWDER_SIZE + (1 - POWDER_SIZE) * chanceOf(chance)) * POWDER_SHARE;
+  const radius = (crumbSize(area) / 2) * (lump ? 1 : powder);
+  const corners = lump ? LUMP_CORNERS : POWDER_CORNERS;
+  for (let corner = 0; corner < corners; corner++) {
+    const angle = (corner / corners + chance) * 2 * Math.PI;
+    const reach = radius * (0.75 + 0.55 * chanceOf(chance + corner));
     context[corner === 0 ? 'moveTo' : 'lineTo'](x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
   }
   context.closePath();
@@ -66,24 +70,51 @@ function pictureOf(text: string, color: string): HTMLCanvasElement {
   return canvas;
 }
 
-function drawDots(context: CanvasRenderingContext2D, flakes: Flakes, settings: Settings, alpha: number): void {
+/** One path of the flakes whose size is from `smallest` up to `upTo`, each `grow` px wider than it is. */
+function traceFlakes(
+  context: CanvasRenderingContext2D,
+  flakes: Flakes,
+  settings: Settings,
+  alpha: number,
+  smallest: number,
+  upTo: number,
+  grow: number,
+): void {
+  context.beginPath();
+  for (let index = 0; index < flakes.count; index++) {
+    const base = flakes.size[index]!;
+    if (base < smallest || base >= upTo) continue;
+    const size = base * settings.flakeSize + grow;
+    const x = drawnAt(flakes.x[index]!, flakes.vx[index]!, alpha);
+    const y = drawnAt(flakes.y[index]!, flakes.vy[index]!, alpha);
+    if (size < ROUND_FROM) {
+      context.rect(x - size / 2, y - size / 2, size, size);
+    } else {
+      context.moveTo(x + size / 2, y);
+      context.arc(x, y, size / 2, 0, 2 * Math.PI);
+    }
+  }
+}
+
+function drawDots(
+  context: CanvasRenderingContext2D,
+  flakes: Flakes,
+  theme: Theme,
+  settings: Settings,
+  alpha: number,
+): void {
   let smallest = 0;
   for (const { upTo, opacity } of GROUPS) {
-    context.globalAlpha = Math.min(1, opacity * settings.flakeOpacity);
-    context.beginPath();
-    for (let index = 0; index < flakes.count; index++) {
-      const base = flakes.size[index]!;
-      if (base < smallest || base >= upTo) continue;
-      const size = base * settings.flakeSize;
-      const x = drawnAt(flakes.x[index]!, flakes.vx[index]!, alpha);
-      const y = drawnAt(flakes.y[index]!, flakes.vy[index]!, alpha);
-      if (size < ROUND_FROM) {
-        context.rect(x - size / 2, y - size / 2, size, size);
-      } else {
-        context.moveTo(x + size / 2, y);
-        context.arc(x, y, size / 2, 0, 2 * Math.PI);
-      }
+    const solid = Math.min(1, opacity * settings.flakeOpacity * (theme.flakeEdge ? RINGED_BOOST : 1));
+    if (theme.flakeEdge) {
+      context.fillStyle = theme.flakeEdge;
+      context.globalAlpha = solid * EDGE_OPACITY;
+      traceFlakes(context, flakes, settings, alpha, smallest, upTo, 2 * EDGE_WIDTH);
+      context.fill();
     }
+    context.fillStyle = theme.flake;
+    context.globalAlpha = solid;
+    traceFlakes(context, flakes, settings, alpha, smallest, upTo, 0);
     context.fill();
     smallest = upTo;
   }
@@ -130,8 +161,8 @@ export function drawParticles(
     context.lineWidth = 1;
     context.stroke();
   }
-  context.fillStyle = theme.flake;
-  if (settings.emoji) drawEmoji(context, flakes, theme.flake, settings, alpha);
-  else drawDots(context, flakes, settings, alpha);
+  // A plain symbol has no ring, so on a light page it takes the ring's colour.
+  if (settings.emoji) drawEmoji(context, flakes, theme.flakeEdge || theme.flake, settings, alpha);
+  else drawDots(context, flakes, theme, settings, alpha);
   context.restore();
 }

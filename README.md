@@ -182,11 +182,12 @@ Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 | ---------------------- | --------------------------------------- |
 | Calm snow, one surface | about 1.2 ms per frame                  |
 | 60 balls in a blizzard | about 3.5 ms per frame (budget: 4 ms)   |
-| Download, gzipped      | 29 kB script tag, 31 kB in a Vite build |
+| Download, gzipped      | 31 kB script tag, 32 kB in a Vite build |
 | Run-time dependencies  | none                                    |
 
-It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. A slower device will
-take longer per frame; the `quiet` preset is the lightest.
+It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a canvas drawn
+by the graphics chip. Without one, or on a much slower processor, a storm can take 9 to 15 ms per frame. The `quiet`
+preset is the lightest.
 
 ## More
 
@@ -195,7 +196,7 @@ take longer per frame; the `quiet` preset is the lightest.
 - [Compared with claude.ai](docs/claude-comparison.md): what matches and what does not.
 - [Settings](docs/settings.md), [architecture](docs/architecture.md) and [contributing](CONTRIBUTING.md).
 - A playground with every setting is in `apps/playground`: `npm install`, then
-  `npm run dev --workspace powder-snow-playground`.
+  `npm run dev --workspace powder-snow-playground`. Its "Copy code" button gives you the call for what you see.
 
 ## Licence
 

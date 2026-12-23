@@ -4,7 +4,8 @@ import { byId, create } from './dom';
 import { drawPreview } from './preview';
 import type { Store } from './store';
 
-export function setUpPresets(store: Store): void {
+/** Adds the cards, and returns what connects them to the snow once there is one. */
+export function buildPresetCards(): (store: Store) => void {
   const list = byId('presets');
   const cards = PRESET_NAMES.map((name, index) => {
     const card = create('button', { type: 'button', className: 'preset' });
@@ -14,11 +15,15 @@ export function setUpPresets(store: Store): void {
       create('span', { className: 'preset-short' }, PRESET_HELP[name].short),
     );
     if (index === 0) card.append(create('span', { className: 'badge' }, 'Recommended'));
-    card.addEventListener('click', () => store.usePreset(name));
     list.append(create('li', {}, card));
     return { name, card };
   });
-  store.subscribe(() => {
-    for (const { name, card } of cards) card.setAttribute('aria-pressed', String(store.snow.preset === name));
-  });
+  return (store) => {
+    for (const { name, card } of cards) card.addEventListener('click', () => store.usePreset(name));
+    store.subscribe(() => {
+      for (const { name, card } of cards) card.setAttribute('aria-pressed', String(store.snow.preset === name));
+      // Phones have no room for the text on the cards, so the chosen one is explained under the row.
+      byId('preset-about').textContent = PRESET_HELP[store.snow.preset].short;
+    });
+  };
 }

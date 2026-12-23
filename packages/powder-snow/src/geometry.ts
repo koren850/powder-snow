@@ -18,7 +18,8 @@ export function areaForRadius(radius: number): number {
 export function roundedTop(width: number, radius: number, localX: number): number {
   const corner = clamp(radius, 0, width / 2);
   const x = clamp(localX, 0, width);
-  const intoCorner = Math.max(0, corner - x, x - (width - corner));
+  // Rounding can put `x - (width - corner)` a hair past the corner, and the square root below would give NaN.
+  const intoCorner = Math.min(corner, Math.max(0, corner - x, x - (width - corner)));
   return corner - Math.sqrt(corner * corner - intoCorner * intoCorner);
 }
 
