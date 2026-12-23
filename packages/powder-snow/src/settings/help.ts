@@ -15,7 +15,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   amount: {
     label: 'Amount',
     short: 'How many flakes are in the air.',
-    more: 'At 0 there are none. 1× is a calm, sparse snowfall. A storm adds more on top.',
+    more: '1× is a calm, sparse snowfall and 0 is none. Flakes are only for show: the pile grows by itself.',
     demo: 'air',
     low: 0.3,
     high: 6,
@@ -23,7 +23,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   flakeSize: {
     label: 'Size',
     short: 'How big each flake is drawn.',
-    more: 'Changes the look, not how flakes move. Raise it when you use an emoji, or it is too small to see.',
+    more: 'Changes the look, not how flakes move. Raise it to about 3× or more when you use an emoji.',
     demo: 'air',
     low: 0.6,
     high: 4,
@@ -31,7 +31,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   fallSpeed: {
     label: 'Fall speed',
     short: 'How fast flakes come down.',
-    more: 'Big flakes always fall faster than small ones, which gives depth. At 0 only the wind moves them.',
+    more: 'Big flakes always fall faster than small ones, which gives depth. At 0 they hang in the air and only drift.',
     demo: 'air',
     low: 0.4,
     high: 6,
@@ -39,7 +39,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   flutter: {
     label: 'Flutter',
     short: 'How much flakes sway from side to side.',
-    more: 'At 0 they fall in straight lines. High values look like big, light flakes on a calm day.',
+    more: 'At 0 they fall without swaying. High values look like big, light flakes on a still day.',
     demo: 'air',
     low: 0,
     high: 10,
@@ -55,15 +55,15 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   flakeColor: {
     label: 'Color',
     short: 'Color of the falling flakes.',
-    more: 'Leave empty to follow the theme. Does not change emoji flakes or lying snow.',
+    more: 'Leave empty to follow the theme. Does not change lying snow, or emoji that have colors of their own.',
     demo: 'air',
     low: '#7ec8ff',
     high: '#ff6fa8',
   },
   emoji: {
     label: 'Emoji',
-    short: 'Draw an emoji or a letter instead of flakes.',
-    more: 'Type or paste one. Leave empty for snow. Try a flake size of about 5×.',
+    short: 'Draw an emoji instead of flakes.',
+    more: 'Type or paste one; empty means snow. Letters and plain symbols take the flake color.',
     demo: 'emoji',
     low: '🍕',
     high: '❤️',
@@ -72,15 +72,15 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   growth: {
     label: 'Speed',
     short: 'How fast snow piles up.',
-    more: 'At 1× a thin layer takes about a minute and the big piles many minutes. At 0 dug snow never comes back.',
+    more: 'At 1× the first snow settles after some 15 seconds and big piles take many minutes. At 0 nothing more is added.',
     demo: 'clear',
     low: 5,
-    high: 150,
+    high: 100,
   },
   surfaceDepth: {
     label: 'Depth on elements',
     short: 'How tall the snow on your elements can get.',
-    more: 'The pile grows toward this height and then stops. At 0 nothing gathers on elements.',
+    more: '1× is up to about 85 px, less near the ends. At 0 nothing more gathers. Lowering it removes no snow.',
     demo: 'deep',
     low: 0.4,
     high: 1.6,
@@ -88,15 +88,15 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   groundDepth: {
     label: 'Depth on the ground',
     short: 'How tall the hills at the bottom can get.',
-    more: 'The hills start after a few minutes, grow toward this height and then stop. At 0 the ground stays bare.',
+    more: 'Hills start after about 7 minutes and never fill more than about a third of the page. At 0 none grow.',
     demo: 'deep',
     low: 0.5,
     high: 1.7,
   },
   startDepth: {
     label: 'Starting depth',
-    short: 'Snow already lying there when the page opens.',
-    more: 'At 0 the page starts bare. It never exceeds the tallest the pile can get.',
+    short: 'Snow that is already there at the start.',
+    more: 'At 0 the page starts bare. Raising it later adds snow, lowering it removes none. Never more than a pile can hold.',
     demo: 'layer',
     low: 0,
     high: 30,
@@ -104,14 +104,14 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   steepness: {
     label: 'Steepness',
     short: 'How steep a heap can be before it slides.',
-    more: 'Low is like dry powder: heaps spread out flat. High is like wet snow: walls and heaps stay standing.',
+    more: 'Low is like dry powder: heaps spread flat and the wind lifts them. High is like wet snow: walls stay standing.',
     demo: 'heap',
-    low: 0.15,
+    low: 0.2,
     high: 4,
   },
   snowColor: {
     label: 'Color',
-    short: 'Color of lying snow and snowballs.',
+    short: 'Color of lying snow, snowballs and crumbs.',
     more: 'Leave empty to follow the theme. Shading is added on top, so light colors look best.',
     demo: 'scene',
     low: '#bfe3ff',
@@ -120,7 +120,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   shading: {
     label: 'Shading',
     short: 'How strong the shadows and grain on the snow are.',
-    more: 'At 0 the snow is flat. High values show every slope and make balls rounder.',
+    more: 'At 0 the snow is one flat color. High values show every slope and make balls look rounder.',
     demo: 'scene',
     low: 0,
     high: 3.5,
@@ -129,7 +129,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   pickup: {
     label: 'Snow pick-up',
     short: 'How much of the snow it rolls over a ball keeps.',
-    more: 'The rest is pushed ahead into a heap. At 0 balls keep their size.',
+    more: 'The rest is pushed into a heap. At 0 rolling adds nothing, but pressing and holding still packs snow on.',
     demo: 'push',
     low: 0,
     high: 1,
@@ -145,7 +145,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   friction: {
     label: 'Friction',
     short: 'How well balls grip what they touch.',
-    more: 'At 0 balls slide like ice without turning. At 1× they roll.',
+    more: 'At 0 balls slide like ice without turning. At 1× they grip and roll.',
     demo: 'slide',
     low: 0,
     high: 2,
@@ -167,9 +167,9 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
     high: 4,
   },
   maxRadius: {
-    label: 'Collapse size',
-    short: 'A ball bigger than this falls apart.',
-    more: 'Measured as the radius. A ball that rolls past it collapses into a heap.',
+    label: 'Largest ball',
+    short: 'The size at which a ball stops growing.',
+    more: 'Measured as the radius. Lower it under the size of a ball and that ball falls apart, unless it is held.',
     demo: 'push',
     low: 16,
     high: 60,
@@ -177,7 +177,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   maxBalls: {
     label: 'Most balls',
     short: 'How many balls can exist at once.',
-    more: 'Over the limit, the oldest ball breaks.',
+    more: 'Snowmen count too. Over the limit, the oldest ball that is not held falls apart.',
     demo: 'many',
     low: 3,
     high: 40,
@@ -186,7 +186,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   stickiness: {
     label: 'Stickiness',
     short: 'How strongly stacked balls freeze together.',
-    more: 'Joints get stronger in the first second and break when pulled or bent too hard. At 0 nothing sticks.',
+    more: 'A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and stacks only balance.',
     demo: 'knock',
     low: 0.1,
     high: 5,
@@ -194,14 +194,14 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   maxStack: {
     label: 'Tallest stack',
     short: 'How many balls can be stacked.',
-    more: 'One more than this and the whole stack collapses.',
+    more: 'A ball that ends up higher than this falls apart. At 1 nothing can be stacked, so there are no snowmen.',
     demo: 'stack',
     low: 2,
     high: 8,
   },
   snowmanFace: {
     label: 'Face',
-    short: 'Stacked balls get eyes, a nose and a scarf.',
+    short: 'Stacked balls get eyes, a nose, arms and a scarf.',
     more: 'Turn it off to keep stacks as plain balls.',
     demo: 'snowman',
     low: false,
@@ -232,7 +232,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   ploughSize: {
     label: 'Plough size',
     short: 'How wide and deep the pointer digs.',
-    more: 'At 0 the pointer passes through snow without moving it. Balls can still be picked up.',
+    more: 'At 0 the pointer no longer digs. You can still pick up snow and balls.',
     demo: 'dig',
     low: 0.4,
     high: 2.5,
@@ -248,10 +248,10 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   spray: {
     label: 'Spray',
     short: 'How much snow flies up when you dig.',
-    more: 'At 0 all dug snow stays on the ground. Flying crumbs drift with the wind and land again.',
+    more: 'At 0 all dug snow stays where it is pushed. At 6× nearly all of it flies, and lands again further on.',
     demo: 'dig',
     low: 0,
-    high: 7,
+    high: 6,
   },
   mouseWind: {
     label: 'Pointer wind',
@@ -273,7 +273,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   wind: {
     label: 'Wind',
     short: 'Wind from one side. It moves flakes, balls and lying snow.',
-    more: 'Negative blows left, positive blows right. A breeze moves nothing heavy; a gale rolls small balls.',
+    more: 'Negative blows left, positive right. A breeze only tilts flakes. From about 100 balls roll, and a gale strips snow.',
     demo: 'wind',
     low: -250,
     high: 250,
@@ -281,7 +281,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   gustiness: {
     label: 'Gusts',
     short: 'How uneven the wind is.',
-    more: 'At 0 the wind is perfectly steady. Gusts can be seen crossing the page.',
+    more: 'At 0 the wind is steady. Gusts can be seen crossing the page. It does nothing without wind or a storm.',
     demo: 'wind',
     low: 0,
     high: 2,
@@ -289,7 +289,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   storm: {
     label: 'Storm',
     short: 'More flakes, faster piling and strong wind, all at once.',
-    more: 'At 0 it is a normal day. The storm wind blows the same way as the wind setting.',
+    more: 'At 1 there are five times the flakes and the pile grows three times as fast, while wind scours it off.',
     demo: 'air',
     low: 0.1,
     high: 1,
@@ -297,7 +297,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   drift: {
     label: 'Drifting',
     short: 'How much the wind moves lying snow.',
-    more: 'Mounds wander downwind and drifts form behind things. At 0 lying snow ignores the wind.',
+    more: 'Heaps wander downwind and can blow off the edges. Needs a fair wind. At 0 lying snow ignores it.',
     demo: 'wind',
     low: 0,
     high: 3,
@@ -305,7 +305,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   airDrag: {
     label: 'Air drag',
     short: 'How strongly air slows balls and wind pushes balls and crumbs.',
-    more: 'Small balls feel it more than big ones. At 0 balls and crumbs fly as in a vacuum and ignore the wind.',
+    more: 'Small balls feel it more than big ones. At 0 balls and crumbs fly as in empty space and ignore the wind.',
     demo: 'toss',
     low: 0,
     high: 20,
@@ -313,7 +313,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   timeScale: {
     label: 'Time',
     short: 'Speed of the whole scene.',
-    more: 'Below 1× is slow motion, good for watching a ball break. At 0 everything stands still.',
+    more: 'Below 1× is slow motion, good for watching a ball break. At 0 nothing moves, not even what you drag.',
     demo: 'roll',
     low: 0.2,
     high: 2.5,
@@ -321,7 +321,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   theme: {
     label: 'Theme',
     short: 'Snow colors for a dark or a light page.',
-    more: '"auto" looks at the background behind the snow. "dark" gives off-white snow for dark pages.',
+    more: '"auto" looks at the background behind the snow. "dark" gives off-white snow, "light" a bluish one.',
     demo: 'scene',
     low: 'dark',
     high: 'light',
@@ -329,17 +329,17 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   reducedMotion: {
     label: 'Reduced motion',
     short: 'What to do for visitors who ask for less motion.',
-    more: '"respect" hides falling flakes, gusts and spray for them. Lying snow still shows and can be touched.',
+    more: '"respect" hides falling flakes, gusts and spray for them. Lying snow still shows and responds to touch.',
   },
 };
 
 export const PRESET_HELP: Record<PresetName, { label: string; short: string }> = {
   'claude-style': { label: 'Claude-style', short: 'Calm snow, after the holiday snow on claude.ai.' },
-  realistic: { label: 'Realistic', short: 'A light gusty breeze and brittle snow.' },
-  blizzard: { label: 'Blizzard', short: 'A storm that builds drifts while you watch.' },
-  'dry-powder': { label: 'Dry powder', short: 'Light snow that sprays and hardly sticks.' },
-  'wet-snow': { label: 'Wet packing snow', short: 'Heavy snow, made for snowmen.' },
-  moon: { label: 'Moon', short: 'One sixth gravity and no air.' },
-  bouncy: { label: 'Bouncy', short: 'Snowballs like rubber balls.' },
-  quiet: { label: 'Quiet background', short: 'Background only, lowest CPU.' },
+  realistic: { label: 'Realistic', short: 'A breeze, big flakes and brittle snowballs.' },
+  blizzard: { label: 'Blizzard', short: 'A driving storm that builds drifts while you watch.' },
+  'dry-powder': { label: 'Dry powder', short: 'Fine, loose snow that sprays and hardly sticks.' },
+  'wet-snow': { label: 'Wet packing snow', short: 'Fat flakes and heavy snow, made for snowmen.' },
+  moon: { label: 'Moon', short: 'Grey dust, one sixth gravity and no air.' },
+  bouncy: { label: 'Bouncy', short: 'Pink snowballs like rubber, and nothing sticks.' },
+  quiet: { label: 'Quiet background', short: 'Just a background: not touchable, very light.' },
 };

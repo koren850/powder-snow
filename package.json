@@ -17,10 +17,12 @@
     "docs": "npm run docs --workspace powder-snow",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "size": "npm run build && node scripts/size.js"
+    "size": "npm run build && node scripts/size.js",
+    "e2e": "npm run e2e --workspace powder-snow"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",

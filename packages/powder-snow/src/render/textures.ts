@@ -2,10 +2,11 @@
 import { createRandom } from '../math';
 
 const DOT_SIZE = 64; // px; soft shapes have no detail, so a small picture scales up well
-const GRAIN_SIZE = 128; // px; large enough that the repeat is not noticed
-const GRAIN_SHARE = 0.22; // of pixels carry a speck
-const GRAIN_DARK = 0.2; // strongest dark speck
-const GRAIN_LIGHT = 0.5; // strongest light speck
+const GRAIN_SIZE = 256; // specks; large enough that the repeat is not noticed
+const GRAIN_SCALE = 0.5; // CSS px per speck, so the grain stays fine on a sharp screen
+const GRAIN_SHARE = 0.4; // of specks are not blank
+const GRAIN_DARK = 0.16; // strongest dark speck
+const GRAIN_LIGHT = 0.4; // strongest light speck
 
 export function createCanvas(width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -33,7 +34,7 @@ export function createSoftDot(color: string): HTMLCanvasElement {
 }
 
 /** A tile of fine dark and light specks. */
-export function createGrain(shade: string): HTMLCanvasElement {
+function createGrain(shade: string): HTMLCanvasElement {
   const canvas = createCanvas(GRAIN_SIZE, GRAIN_SIZE);
   const context = canvas.getContext('2d')!;
   const random = createRandom(7);
@@ -47,4 +48,10 @@ export function createGrain(shade: string): HTMLCanvasElement {
     }
   }
   return canvas;
+}
+
+export function createGrainPattern(context: CanvasRenderingContext2D, shade: string): CanvasPattern {
+  const pattern = context.createPattern(createGrain(shade), 'repeat')!;
+  pattern.setTransform(new DOMMatrix([GRAIN_SCALE, 0, 0, GRAIN_SCALE, 0, 0]));
+  return pattern;
 }

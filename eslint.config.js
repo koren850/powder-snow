@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import moduleBoundaries from './eslint/module-boundaries.js';
 
 export default tseslint.config(
-  { ignores: ['**/dist/', '**/coverage/'] },
+  { ignores: ['**/dist/', '**/coverage/', '**/playwright-report/', '**/test-results/'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {
@@ -20,7 +20,7 @@ export default tseslint.config(
     rules: { 'local/module-boundaries': 'error' },
   },
   {
-    files: ['scripts/**/*.js'],
+    files: ['scripts/**/*.js', 'packages/powder-snow/e2e/**/*.js'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
   },
 );

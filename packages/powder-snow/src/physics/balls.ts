@@ -4,7 +4,7 @@ import type { Air, Ball, Bond, BreakReason, Grip, Ledger, Pusher, Scene, Setting
 import { bondLoad, prepareBond, solveBond } from './bonds';
 import { checkImpact, crumble } from './breaking';
 import { findContacts } from './collide';
-import { stampBalls } from './footprint';
+import { rollUp, stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
 import { applyGrip, applyPusher } from './hand-forces';
 import { Joints, pairKey } from './joints';
@@ -30,6 +30,9 @@ export class BallSet {
   private readonly contacts: Contact[] = [];
   private contactCount = 0;
   private readonly lowestFirst: SettledBall[] = [];
+  private readonly broken = new Map<Ball, number>(); // with the sideways speed each had before the hit
+  private readonly markBroken = (ball: Ball): void => void this.broken.set(ball, ball.vx);
+  private readonly awakeBonds: Bond[] = [];
   private readonly snowmen = new SnowmanWatch();
   private nextId = 1;
 
@@ -162,6 +165,7 @@ export class BallSet {
     for (let substep = 0; substep < SUBSTEPS; substep++) {
       this.substep(dt / SUBSTEPS, scene, air, settings, spill, events);
     }
+    rollUp(this.list, scene, settings);
     this.removeFallen(scene, ledger);
 
     const links = this.rest(dt);
@@ -187,7 +191,7 @@ export class BallSet {
     }
 
     this.findContacts(scene, settings);
-    const broken = this.findBroken(h, scene, settings);
+    this.findBroken(h, scene, settings);
     this.solve(h, settings);
 
     for (const ball of this.list) {
@@ -200,7 +204,7 @@ export class BallSet {
     const gravity = GRAVITY * settings.gravity;
     for (let i = 0; i < this.contactCount; i++) correctOverlap(this.contacts[i]!, h, gravity);
 
-    for (const [ball, vx] of broken) this.crumbleAway(ball, vx, 'impact', spill, events);
+    for (const [ball, vx] of this.broken) this.crumbleAway(ball, vx, 'impact', spill, events);
     // Every substep, so that a rolling ball ploughs into loose snow before it can run up it like a ramp.
     stampBalls(this.list, scene, settings, spill);
   }
@@ -211,10 +215,15 @@ export class BallSet {
     }
   }
 
-  private findContacts(scene: Scene, settings: Settings): void {
-    this.lowestFirst.length = 0;
-    this.lowestFirst.push(...this.settled());
+  private sortLowestFirst(): void {
+    const balls = this.settled();
+    this.lowestFirst.length = balls.length;
+    for (let i = 0; i < balls.length; i++) this.lowestFirst[i] = balls[i]!;
     this.lowestFirst.sort((first, second) => second.y - first.y);
+  }
+
+  private findContacts(scene: Scene, settings: Settings): void {
+    this.sortLowestFirst();
     let count = findContacts(this.lowestFirst, scene, settings, this.contacts);
     this.wakeTouched(count);
     if (this.bonds.length > 0) count = this.dropJoined(count);
@@ -246,17 +255,18 @@ export class BallSet {
     return kept;
   }
 
-  /** The balls this substep's hits break, with the sideways speed each had before the hit. */
-  private findBroken(h: number, scene: Scene, settings: Settings): Map<Ball, number> {
-    const broken = new Map<Ball, number>();
+  /** Notes the balls this substep's hits will break, before the hits are solved. */
+  private findBroken(h: number, scene: Scene, settings: Settings): void {
+    this.broken.clear();
     for (let i = 0; i < this.contactCount; i++) {
-      checkImpact(this.contacts[i]!, h, scene, settings, (ball) => broken.set(ball, ball.vx));
+      checkImpact(this.contacts[i]!, h, scene, settings, this.markBroken);
     }
-    return broken;
   }
 
   private solve(h: number, settings: Settings): void {
-    const bonds = this.bonds.filter((bond) => !bond.a.asleep || !bond.b.asleep);
+    const bonds = this.awakeBonds;
+    bonds.length = 0;
+    for (const bond of this.bonds) if (!bond.a.asleep || !bond.b.asleep) bonds.push(bond);
     for (const bond of bonds) prepareBond(bond, h);
     for (let iteration = 0; iteration < ITERATIONS; iteration++) {
       for (const bond of bonds) solveBond(bond);
@@ -269,9 +279,7 @@ export class BallSet {
 
   private rest(dt: number): Link[] {
     const balls = this.settled();
-    this.lowestFirst.length = 0;
-    this.lowestFirst.push(...balls);
-    this.lowestFirst.sort((first, second) => second.y - first.y);
+    this.sortLowestFirst();
     // Contacts may still name a ball that broke in the last substep.
     const links = findLinks(this.contacts, this.contactCount, this.bonds).filter(
       ({ upper, lower }) => this.list.includes(upper) && this.list.includes(lower),

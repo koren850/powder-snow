@@ -4,14 +4,17 @@
  */
 import { clamp } from '../math';
 import { CELL, type Ball, type Scene, type Settings, type Spill, type Surface } from '../model';
-import { addSnow, columnX, supportAt, takeAbove, topAt } from '../snow/field';
-import { setBallArea, sinkOf, soleOf } from './shape';
+import { addSnow, columnAt, columnTop, columnX, supportAt, takeAbove, topAt } from '../snow/field';
+import { growthOf, setBallArea, sinkOf, soleOf } from './shape';
 
 const STEEPEST = 1; // rise per px; a steeper reading is a wall beside the ball, not the ground under it
 const REACHED = 0.1; // px short of the support line that still counts as standing on it
 const NEGLIGIBLE = 0.01; // px² not worth moving
 const STANDING = 5; // px/s under which a ball pushes its heap to both sides
 const HEAP_SPREAD = 6; // px, the least half width of the heap pushed ahead
+const ROLL_LAYER = 4.7; // px of the track behind that sticks to a rolling ball that keeps all it touches
+const STEEP_TRACK = 0.15; // rise per px: on anything steeper a groove behind would upset how it rolls back
+const ROLLING = 45; // px/s under which nothing sticks, or a ball rocking in place would wear a hole
 
 export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Settings, spill: Spill): void {
   for (const surface of scene.surfaces) surface.field?.ceiling.fill(Infinity);
@@ -23,7 +26,7 @@ export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Setti
       const taken = ball.asleep ? 0 : takeLoose(ball, surface);
       if (taken > 0) {
         // A crumb too small to push stays with the ball: thrown away each time, it would add up.
-        const rest = taken * (1 - settings.pickup);
+        const rest = taken - growthOf(ball, taken * settings.pickup, settings);
         const worthPushing = rest > NEGLIGIBLE;
         setBallArea(ball, ball.area + (worthPushing ? taken - rest : taken));
         if (worthPushing) pushed.push({ ball, surface, area: rest });
@@ -33,6 +36,31 @@ export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Setti
   }
   // Only now that every ball has set its ceiling can the heaps go down without landing inside one.
   for (const heap of pushed) pushAhead(heap.ball, heap.surface, heap.area, spill);
+}
+
+/**
+ * A rolling ball also picks up a thin layer of the track it has just left. Taken from behind, so that the snow under
+ * it stays as it is and it cannot dig itself in.
+ */
+export function rollUp(balls: readonly Ball[], scene: Scene, settings: Settings): void {
+  for (const ball of balls) {
+    if (ball.asleep || ball.held || ball.level !== 1 || Math.abs(ball.vx) < ROLLING) continue;
+    const travelled = Math.abs(ball.x - ball.previousX);
+    if (Math.abs(ball.y - ball.previousY) > STEEP_TRACK * travelled) continue;
+    const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
+    if (!surface?.field) continue;
+    const behind = columnAt(surface, ball.x - Math.sign(ball.vx) * (ball.radius + CELL));
+    if (behind < 0) continue;
+    const layer = (ROLL_LAYER * settings.pickup * travelled) / CELL;
+    const depth = surface.field.depth[behind]!;
+    const gained = growthOf(ball, Math.min(depth, layer) * CELL, settings);
+    if (gained <= NEGLIGIBLE) continue;
+    const top = columnTop(surface, behind);
+    // Unlike snow run into, this is carried along by the ball's own skin, so it does not brake it.
+    const { vx, vy, spin } = ball;
+    setBallArea(ball, ball.area + takeAbove(surface, behind, top + gained / CELL));
+    Object.assign(ball, { vx, vy, spin });
+  }
 }
 
 /** Whether the ball is in the space above this surface where its snow lies. */
@@ -136,8 +164,10 @@ function pushAhead(ball: Ball, surface: Surface, area: number, spill: Spill): vo
   const sides = direction === 0 ? [-1, 1] : [direction];
   for (const side of sides) {
     const share = area / sides.length;
-    const x = ball.x + side * (ball.radius + Math.max(HEAP_SPREAD, Math.sqrt(2 * share)));
-    const refused = addSnow(surface, x, share, HEAP_SPREAD);
+    // As broad as the ball that pushes it, or a heap pushed slowly stands up as a nub.
+    const spread = Math.max(HEAP_SPREAD, ball.held ? ball.radius : 0, Math.sqrt(2 * share));
+    const x = ball.x + side * (ball.radius + spread);
+    const refused = addSnow(surface, x, share, spread);
     if (refused <= 0) continue;
     const top = topAt(surface, x);
     spill(x, top === Infinity ? ball.y : top - 1, refused, ball.vx);

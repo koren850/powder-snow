@@ -1,16 +1,21 @@
-/** Paints one stretch of lying snow: the fill, broad soft shadows and fine grain. No outlines. */
+/** Paints one stretch of lying snow: the fill, broad slanting folds of shade and fine grain. No outlines. */
 import { noise } from '../math';
 import type { SnowPoint } from './snow-shape';
 import type { Theme } from './theme';
 
-const LIP = 6; // px at most that the rounded end of a stretch bulges out
-// The shadow along the lower edge: a few wide, faint strokes add up to a soft gradient.
-const SHADOW_WIDTHS = [34, 29, 24, 20, 16, 12, 9, 6, 3]; // px; many close widths leave no visible bands
-const SHADOW_OPACITY = 0.032; // of each stroke
-const PATCH_SPACING = 44; // px between the broad shadow patches
-const PATCH_SIZE = 110; // px across
-const PATCH_OPACITY = 0.17;
-const PATCH_FULL_DEPTH = 18; // px of depth from which patches show fully
+const LIP = 8; // px at most that the rounded end of a stretch bulges out
+const ROUNDNESS = 0.55; // bulge per px of thickness at which an end looks softly rounded
+// The faint shadow along the lower edge: a few wide strokes add up to a soft gradient.
+const SHADOW_WIDTHS = [26, 20, 15, 11, 7, 4]; // px; many close widths leave no visible bands
+const SHADOW_OPACITY = 0.018; // of each stroke
+// Broad folds of shade lie slantwise across the snow, each with a lighter ridge beside it.
+const FOLD_SPACING = 76; // px between them
+const FOLD_LENGTH = 130; // px
+const FOLD_BREADTH = 46; // px
+const FOLD_SLANT = 0.5; // rad from level, falling to the right
+const FOLD_OPACITY = 0.15;
+const RIDGE_OPACITY = 0.2;
+const FOLD_FULL_DEPTH = 18; // px of depth from which folds show fully
 const RIM_WIDTH = 3; // px; half of it falls inside the snow
 
 /** A smooth line through the points, from where the path already is. */
@@ -24,47 +29,63 @@ function curveThrough(path: Path2D, points: readonly SnowPoint[], side: 'top' | 
   path.lineTo(last.x, last[side]);
 }
 
+/**
+ * The rounded end of a stretch, `reach` px out (negative: to the left). It leaves the top already turning down, so no
+ * bead stands up at the tip.
+ */
+function cap(path: Path2D, end: SnowPoint, reach: number): void {
+  const thickness = end.bottom - end.top;
+  const from = reach > 0 ? end.top : end.bottom;
+  const to = reach > 0 ? end.bottom : end.top;
+  const shoulder = (y: number) => (y === end.top ? y + 0.3 * thickness : y);
+  path.bezierCurveTo(end.x + reach, shoulder(from), end.x + reach, shoulder(to), end.x, to);
+}
+
 /** The closed outline of one stretch, with rounded ends. */
 function outline(run: readonly SnowPoint[]): Path2D {
   const path = new Path2D();
   const first = run[0]!;
   const last = run[run.length - 1]!;
-  const bulge = (point: SnowPoint) => Math.min(LIP, (point.bottom - point.top) * 0.35);
+  const bulge = (point: SnowPoint) => Math.min(LIP, (point.bottom - point.top) * ROUNDNESS);
   path.moveTo(first.x, first.top);
   curveThrough(path, run, 'top');
-  path.bezierCurveTo(last.x + bulge(last), last.top, last.x + bulge(last), last.bottom, last.x, last.bottom);
+  cap(path, last, bulge(last));
   curveThrough(path, [...run].reverse(), 'bottom');
-  path.bezierCurveTo(first.x - bulge(first), first.bottom, first.x - bulge(first), first.top, first.x, first.top);
+  cap(path, first, -bulge(first));
   path.closePath();
   return path;
 }
 
-/** Patches sit at fixed places along the surface, so they do not swim while the snow grows. */
-function drawPatches(
-  context: CanvasRenderingContext2D,
-  run: readonly SnowPoint[],
-  dot: CanvasImageSource,
-  seed: number,
-  strength: number,
-): void {
+/** Folds sit at fixed places along the surface, so they do not swim while the snow grows. */
+function drawFolds(context: CanvasRenderingContext2D, run: readonly SnowPoint[], brush: SnowBrush, seed: number): void {
   const first = run[0]!;
   const last = run[run.length - 1]!;
-  for (let slot = Math.floor(first.x / PATCH_SPACING); slot * PATCH_SPACING <= last.x; slot++) {
-    const x = (slot + 0.5 * noise(seed + 1, slot)) * PATCH_SPACING;
-    const index = run.findIndex((point) => point.x >= x);
-    const point = run[index < 0 ? run.length - 1 : index]!;
+  let index = 0;
+  for (let slot = Math.floor(first.x / FOLD_SPACING) - 1; (slot - 1) * FOLD_SPACING <= last.x; slot++) {
+    const x = (slot + 0.8 * noise(seed + 1, slot)) * FOLD_SPACING;
+    while (index < run.length - 1 && run[index]!.x < x) index++;
+    const point = run[index]!;
     const depth = point.bottom - point.top;
-    const size = PATCH_SIZE * (0.8 + 0.4 * noise(seed + 2, slot));
-    const height = Math.min(size, depth * 1.2);
-    const centre = point.top + depth * (0.75 + 0.2 * noise(seed + 3, slot));
-    context.globalAlpha = Math.min(1, strength * PATCH_OPACITY * Math.min(1, depth / PATCH_FULL_DEPTH));
-    context.drawImage(dot, x - size / 2, centre - height / 2, size, height);
+    const size = 1 + 0.35 * noise(seed + 2, slot);
+    const length = FOLD_LENGTH * size;
+    const breadth = Math.min(FOLD_BREADTH * size, depth);
+    const y = point.top + depth * (0.65 + 0.2 * noise(seed + 3, slot));
+    const strength = brush.shading * Math.min(1, depth / FOLD_FULL_DEPTH);
+    context.save();
+    context.translate(x, y);
+    context.rotate(FOLD_SLANT * (1 + 0.4 * noise(seed + 4, slot)) * Math.min(1, depth / FOLD_BREADTH + 0.3));
+    context.globalAlpha = Math.min(1, strength * FOLD_OPACITY);
+    context.drawImage(brush.dot, -length / 2, -breadth / 2, length, breadth);
+    context.globalAlpha = Math.min(1, strength * RIDGE_OPACITY);
+    context.drawImage(brush.light, -length / 2, -breadth * 1.2, length, breadth);
+    context.restore();
   }
 }
 
 export interface SnowBrush {
   theme: Theme;
   dot: CanvasImageSource; // a soft spot of the shade colour
+  light: CanvasImageSource; // and a white one
   grain: CanvasPattern;
   shading: number; // the setting
 }
@@ -98,7 +119,7 @@ export function paintSnow(
       context.stroke(lowerEdge);
     }
   }
-  for (const run of runs) drawPatches(context, run, brush.dot, seed, shading);
+  for (const run of runs) drawFolds(context, run, brush, seed);
   context.globalAlpha = Math.min(1, shading);
   context.fillStyle = brush.grain;
   context.fillRect(area.x, area.y, area.width, area.height);

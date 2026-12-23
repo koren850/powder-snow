@@ -14,7 +14,7 @@ import {
   type WorldEvent,
 } from './model';
 import { createFlakes, stepFlakes } from './physics/air/flakes';
-import { createGrains, emitGrain, stepGrains } from './physics/air/grains';
+import { createGrains, sprayGrains, stepGrains } from './physics/air/grains';
 import { Wind } from './physics/air/wind';
 import { BallSet } from './physics/balls';
 import { placeBall, placeSnowman, type Placing } from './physics/placing';
@@ -34,12 +34,7 @@ const SLIDE_EVERY = 2; // steps
 const GROW_EVERY = 30; // steps; growth is far too slow to need more
 const PILE_STEP = 5; // s per step when snow is piled ahead of time
 const LONGEST_PILE = 120; // minutes
-const CRUMB_LIFT = 20; // px/s upwards for snow that falls over an edge
-// Without chance, snow leaving one spot every few steps draws a dotted line through the air.
-const CRUMB_SCATTER = 0.5; // share of the speed that varies from crumb to crumb
-const CRUMB_JITTER = 4; // px around the spot it left from
-const CRUMB_AREA = 8; // px² at most in one crumb of spray, as far as MOST_PIECES allows
-const MOST_PIECES = 6; // so a falling heap does not fill the crumb store
+const FALLING = { piece: 8, most: 6, lift: 20, slowest: 0.5, fastest: 1 }; // snow that slides or blows over an edge
 const DRIFTING_WIND = 40; // px/s; below this no lying snow moves
 
 export class World implements HandContext {
@@ -189,13 +184,7 @@ export class World implements HandContext {
 
   /** Loose snow leaving a field becomes a spray of small crumbs. */
   private readonly spill: Spill = (x, y, area, vx) => {
-    const pieces = clamp(Math.ceil(area / CRUMB_AREA), 1, MOST_PIECES);
-    for (let piece = 0; piece < pieces; piece++) {
-      const speed = vx * (1 - CRUMB_SCATTER * this.random());
-      const lift = CRUMB_LIFT * (0.5 + 2 * this.random());
-      const at = x + CRUMB_JITTER * (2 * this.random() - 1);
-      emitGrain(this.grains, at, y - CRUMB_JITTER * this.random(), speed, -lift, area / pieces);
-    }
+    sprayGrains(this.grains, this.random, x, y, area, vx, FALLING);
   };
 
   private isQuiet(): boolean {

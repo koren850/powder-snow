@@ -1,6 +1,5 @@
 /** What the pointer does to the snow (architecture, section 5). Knows nothing about browser events. */
-import { areaForRadius, radiusForArea, roundedTop } from '../geometry';
-import { createRandom } from '../math';
+import { clamp, createRandom } from '../math';
 import {
   CELL,
   type Ball,
@@ -11,29 +10,24 @@ import {
   type Scene,
   type Settings,
   type Spill,
-  type Surface,
   type WorldEvent,
 } from '../model';
-import { emitGrain } from '../physics/air/grains';
+import { sprayGrains } from '../physics/air/grains';
 import type { Wind } from '../physics/air/wind';
-import { setBallArea, type BallSet } from '../physics/balls';
-import { columnAt, takeNear, topAt } from '../snow/field';
+import type { BallSet } from '../physics/balls';
 import { plough } from '../snow/plough';
+import { gather, scoop, snowAt, SNOW_REACH } from './snow-grab';
 
 const PLOUGH_RADIUS = 9; // px at ploughSize 1: about the tip of a mouse arrow
-const SNOW_REACH = 6; // px: a press this close to snow takes it
 const BALL_REACH = 4; // px of forgiveness around a ball's outline
-const MIN_DEPTH = 0.5; // px: thinner snow looks like bare surface
-const SEED_RADIUS = 3; // px: the smallest ball, which a press starts with
-const GATHER_RATE = 900; // px² of snow a second into a ball that is held still
-const GATHER_REACH = 8; // px around the ball that it gathers from
 const STILL_DISTANCE = 3; // px: a resting hand trembles less than this
 const STILL_TIME = 0.1; // s without moving before the hand counts as still
 const PUSH_LINGER = 0.05; // s a push outlasts the last movement: a slow screen sends one sample for several steps
 const PAUSE = 0.25; // s, and
 const JUMP = 40; // px: a pointer that reappears this far away after a pause did not sweep the way there
 const SHORTEST_SAMPLE_TIME = 1 / 240; // s: keeps the speed finite when two samples share a time
-const CRUMB_LIFT = 120; // px/s: sprayed crumbs hop about 5 px before they fall
+const POWDER = { piece: 3, most: 8, lift: 70, slowest: 1.4, fastest: 2.4 };
+const FASTEST_SPRAY = 400; // px/s: a flick of the mouse must not shoot snow across the page // what the pointer throws up: fine, and some of it far
 const CRUMB_SEED = 1; // any number; a fixed one makes the spray repeat exactly
 
 export interface HandContext {
@@ -50,8 +44,9 @@ export class Hand {
   private readonly random = createRandom(CRUMB_SEED);
   private readonly pusher: Pusher = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
   private readonly spill: Spill = (x, y, area, vx) => {
-    const lift = CRUMB_LIFT * (0.5 + this.random());
-    emitGrain(this.context.grains, x, y, vx, -lift, area);
+    // Thrown at least as fast as the pointer goes, or the crumbs would land in the track it has just cleared.
+    const carried = Math.sign(vx) * clamp(Math.abs(this.velocityX), Math.abs(vx), FASTEST_SPRAY);
+    sprayGrains(this.context.grains, this.random, x, y, area, carried, POWDER);
   };
 
   private pointer: PointerSample | null = null;
@@ -79,7 +74,7 @@ export class Hand {
   /** What a press here would take hold of. Within 6 px of snow counts. */
   hit(x: number, y: number): 'ball' | 'snow' | null {
     if (this.context.balls.under(x, y, BALL_REACH)) return 'ball';
-    return this.snowAt(x, y) ? 'snow' : null;
+    return snowAt(this.context.scene, x, y, this.snowReach()) ? 'snow' : null;
   }
 
   /** False leaves the press to the page. */
@@ -89,7 +84,7 @@ export class Hand {
     this.sweep();
 
     const existing = balls.under(sample.x, sample.y, BALL_REACH);
-    const ball = existing ?? this.scoop(sample.x, sample.y);
+    const ball = existing ?? scoop(this.context, sample.x, sample.y, this.snowReach());
     if (!ball) return false;
     // A new ball is held by its centre, so that it comes to the pointer.
     if (existing) balls.grab(ball, sample.x, sample.y);
@@ -165,7 +160,7 @@ export class Hand {
       return this.sweep();
     }
     this.stillFor += dt;
-    if (this.stillFor >= STILL_TIME) this.gather(grip.ball, dt);
+    if (this.stillFor >= STILL_TIME) gather(this.context, grip.ball, dt);
   }
 
   private forget(): void {
@@ -188,46 +183,6 @@ export class Hand {
   private snowReach(): number {
     const hovering = this.pointer !== null && this.pointer.kind !== 'touch';
     return hovering ? SNOW_REACH + this.ploughRadius() : SNOW_REACH;
-  }
-
-  private snowAt(x: number, y: number): Surface | null {
-    const reach = this.snowReach();
-    for (const surface of this.context.scene.surfaces) {
-      const field = surface.field;
-      if (!surface.active || !field) continue;
-      for (let at = x - reach; at <= x + reach; at += CELL) {
-        const column = columnAt(surface, at);
-        if (column < 0 || field.depth[column]! < MIN_DEPTH) continue;
-        const bare = surface.y + field.base[column]!;
-        if (y >= topAt(surface, at) - reach && y <= bare + SNOW_REACH) return surface;
-      }
-    }
-    return null;
-  }
-
-  /** Starts a small ball from the snow at (x, y). */
-  private scoop(x: number, y: number): Ball | null {
-    const surface = this.snowAt(x, y);
-    if (!surface) return null;
-    const area = takeNear(surface, x, this.snowReach(), areaForRadius(SEED_RADIUS));
-    if (area <= 0) return null;
-    const bare = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
-    return this.context.balls.add(x, Math.min(y, bare - radiusForArea(area)), area);
-  }
-
-  private gather(ball: Ball, dt: number): void {
-    // Holding still must never make a ball so big that it collapses.
-    let wanted = Math.min(GATHER_RATE * dt, areaForRadius(this.context.settings.maxRadius) - ball.area);
-    const reach = ball.radius + GATHER_REACH;
-    let gathered = 0;
-    for (const surface of this.context.scene.surfaces) {
-      if (wanted <= 0) break;
-      if (!isNear(surface, ball)) continue;
-      const taken = takeNear(surface, ball.x, reach, wanted);
-      wanted -= taken;
-      gathered += taken;
-    }
-    if (gathered > 0) setBallArea(ball, ball.area + gathered);
   }
 
   /** Ploughs, pushes and stirs along the way the pointer has come since the last step. */
@@ -270,17 +225,4 @@ export class Hand {
       }
     }
   }
-}
-
-/** Whether a held ball is down among this surface's snow, or just above it. */
-function isNear(surface: Surface, ball: Ball): boolean {
-  if (!surface.active || !surface.field) return false;
-  const bare = surface.y + roundedTop(surface.width, surface.radius, ball.x - surface.x);
-  if (ball.y - ball.radius > bare + GATHER_REACH) return false;
-  // Any snow beside the ball counts: it may already have emptied the spot right under itself.
-  const reach = ball.radius + GATHER_REACH;
-  for (let x = ball.x - reach; x <= ball.x + reach; x += CELL) {
-    if (ball.y + ball.radius >= topAt(surface, x) - GATHER_REACH) return true;
-  }
-  return false;
 }

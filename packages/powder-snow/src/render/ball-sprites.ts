@@ -1,7 +1,7 @@
 /** A picture of each ball, redrawn only when the ball has turned or grown enough to see. */
 import type { Ball } from '../model';
 import { traceBall } from './ball-shape';
-import { createCanvas, createGrain, createSoftDot } from './textures';
+import { createCanvas, createGrainPattern, createSoftDot } from './textures';
 import type { Theme } from './theme';
 
 const MARGIN = 1.12; // room around the radius for the irregular outline
@@ -14,7 +14,7 @@ const LUMPS = [
   [4.4, 0.6, 0.6],
 ] as const;
 const LUMP_OPACITY = 0.16;
-const SHADE_OPACITY = 0.62;
+const SHADE_OPACITY = 0.4; // more and a ball looks grey beside the snow it came from
 const LIGHT_OPACITY = 0.5;
 
 export interface Sprite {
@@ -29,7 +29,7 @@ export function createBallSprites(theme: Theme): {
 } {
   const sprites = new Map<number, Sprite>();
   const dot = createSoftDot(theme.shade);
-  const grain = createGrain(theme.shade);
+  const grain = createGrainPattern(createCanvas(1, 1).getContext('2d')!, theme.shade);
   const highlight = createSoftDot('#ffffff');
   const layer = createCanvas(1, 1); // scratch space for the shade
 
@@ -44,7 +44,7 @@ export function createBallSprites(theme: Theme): {
       1.25 * radius,
     );
     gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(0.45, 'rgba(0,0,0,0.05)');
+    gradient.addColorStop(0.55, 'rgba(0,0,0,0.03)');
     gradient.addColorStop(1, 'rgba(0,0,0,1)');
     // The gradient is first made of the shade colour on its own canvas, so that any CSS colour works.
     const size = context.canvas.width;
@@ -85,7 +85,7 @@ export function createBallSprites(theme: Theme): {
       context.drawImage(dot, x - (width * radius) / 2, y - (width * radius) / 2, width * radius, width * radius);
     }
     context.globalAlpha = Math.min(1, shading);
-    context.fillStyle = context.createPattern(grain, 'repeat')!;
+    context.fillStyle = grain;
     context.fillRect(-radius * MARGIN, -radius * MARGIN, 2 * radius * MARGIN, 2 * radius * MARGIN);
     context.restore();
 

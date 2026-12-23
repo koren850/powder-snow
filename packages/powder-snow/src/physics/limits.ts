@@ -13,6 +13,7 @@ export function enforceLimits(balls: BallSet, settings: Settings, spill: Spill, 
   // Backwards, because breaking removes from the list.
   for (let i = balls.list.length - 1; i >= 0; i--) {
     const ball = balls.list[i]!;
+    if (ball.held) continue; // nothing breaks in the hand
     if (ball.area > largest) balls.breakApart(ball, 'size', spill, events);
     else if (ball.level > settings.maxStack && isStacked(ball, balls.bonds)) {
       balls.breakApart(ball, 'stack', spill, events);

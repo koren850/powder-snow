@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>powder-snow end-to-end fixture</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html {
+        background: #262624;
+        color: #ddd;
+        font: 16px/1.5 monospace;
+      }
+      body {
+        margin: 0;
+        height: 1600px;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        height: 40px;
+        margin: 0 500px 0 40px;
+        background: #444;
+      }
+      .box {
+        position: absolute;
+        background: #3a3a38;
+        border-radius: 16px;
+      }
+      #box {
+        left: 10%;
+        top: 300px;
+        width: 60%;
+        height: 100px;
+      }
+      #text {
+        position: absolute;
+        left: 40px;
+        top: 130px;
+        margin: 0;
+      }
+      #link-in-snow {
+        position: absolute;
+        left: 30%;
+        top: 278px;
+        width: 80px;
+        height: 22px;
+      }
+      #panel {
+        position: absolute;
+        left: 40px;
+        top: 800px;
+        width: 500px;
+        height: 300px;
+        overflow: auto;
+        background: #222;
+      }
+      #panel div {
+        height: 900px;
+        position: relative;
+      }
+      #inner {
+        left: 50px;
+        top: 150px;
+        width: 300px;
+        height: 40px;
+      }
+    </style>
+  </head>
+  <body>
+    <header></header>
+    <p id="text">Snow must never stop a visitor from selecting this sentence.</p>
+    <a id="link-in-snow" href="#snow-link">A link</a>
+    <div id="box" class="box"></div>
+    <div id="panel">
+      <div><span id="inner" class="box"></span></div>
+    </div>
+    <script type="module">
+      import { createSnow } from '/dist/index.js';
+      window.createSnow = createSnow;
+    </script>
+  </body>
+</html>

@@ -3,9 +3,9 @@ import { CELL, type Ball, type Scene, type Settings, type Spill } from '../model
 import { columnAt } from '../snow/field';
 import type { Contact } from './solver';
 
-const BREAK_SPEED = 600; // px/s; a 14 px ball breaks after a fall of about 130 px, a 20 px one survives 40 px
+const BREAK_SPEED = 550; // px/s; a 14 px ball breaks after a fall of about 110 px, a 20 px one survives 40 px
 const REFERENCE_RADIUS = 14; // px, the size BREAK_SPEED is given for; bigger balls are a little weaker
-const CUSHION = 16000; // px²/s² of hit speed squared absorbed by each px of loose snow
+const CUSHION = 10000; // px²/s² of hit speed squared absorbed by each px of loose snow
 const CRUMB_AREA = 40; // px² per crumb
 const FEWEST_CRUMBS = 4;
 const MOST_CRUMBS = 30;

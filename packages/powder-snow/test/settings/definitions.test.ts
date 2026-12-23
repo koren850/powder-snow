@@ -68,3 +68,17 @@ describe('help', () => {
     warn.mockRestore();
   });
 });
+
+describe('numbers', () => {
+  const offStep = (key: keyof typeof SETTINGS, value: unknown): boolean => {
+    const spec: SettingSpec = SETTINGS[key];
+    if (spec.type !== 'number') return false;
+    const steps = ((value as number) - spec.min) / spec.step;
+    return Math.abs(steps - Math.round(steps)) > 1e-6;
+  };
+
+  it.each(PRESET_NAMES)('%s uses only values a slider can show', (name) => {
+    const entries = Object.entries(PRESETS[name]) as [keyof typeof SETTINGS, unknown][];
+    expect(entries.filter(([key, value]) => offStep(key, value))).toEqual([]);
+  });
+});

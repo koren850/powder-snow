@@ -1,4 +1,4 @@
-/** The data shapes that modules share. See docs/architecture.md, sections 3 and 6.3. */
+/** The data shapes that modules share. See docs/architecture.md, sections 3 and 6.2. */
 import type { Settings } from './settings/definitions';
 
 export const CELL = 3; // px per snow column: fine enough for a footprint, cheap enough for a wide page

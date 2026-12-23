@@ -1,0 +1,38 @@
+# Publishes to npm when a version tag such as v0.1.0 is pushed.
+#
+# No token is stored: npm trusts this workflow through OpenID Connect ("trusted publishing"). That is set up once on
+# npmjs.com, in the package's settings (repository koren850/powder-snow, workflow release.yml, environment npm).
+# npm only offers the setting for a package that already exists, so the very first version is published by hand.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # proves to npm which workflow is publishing, and signs the provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # No cache: nothing from an earlier run may end up in a published package.
+          package-manager-cache: false
+      - run: node scripts/check-release-tag.js "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm publish --workspace powder-snow --provenance --access public

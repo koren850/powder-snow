@@ -1,10 +1,15 @@
 /** Draws balls and snowmen. */
-import type { Ball, Settings } from '../model';
+import { CELL, type Ball, type Settings, type Surface } from '../model';
 import { flatLine } from './ball-shape';
 import { createBallSprites } from './ball-sprites';
 import { findSnowmen, type Snowman } from './snowman-layout';
 import { drawArms, drawFace, drawScarf, isWaving, waveAngle } from './snowman-features';
 import type { Theme } from './theme';
+
+const FOOTING_WIDTH = 0.85; // half the width of the snow over a resting ball's foot, in radii
+const FOOTING_HEIGHT = 0.15; // how far up the ball it reaches, in radii
+const FOOTING_DEPTH = 2; // px of snow under which there is nothing to sit in
+const SETTLED_FLAT = 0.08; // the flatness of a ball that has fully settled
 
 /** Where the ball is between its last two steps. */
 function between(ball: Ball, alpha: number): { x: number; y: number; angle: number } {
@@ -15,6 +20,44 @@ function between(ball: Ball, alpha: number): { x: number; y: number; angle: numb
   };
 }
 
+/**
+ * Snow drawn over the foot of a ball at rest, so that it sits in the snow and does not look cut off on top of it.
+ * The mound comes in as the ball settles.
+ */
+function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Surface, theme: Theme): void {
+  const settled = Math.min(1, ball.flat / SETTLED_FLAT);
+  const field = surface.field;
+  if (!field || settled <= 0 || ball.level !== 1) return;
+  const half = FOOTING_WIDTH * ball.radius;
+  const sole = ball.y + ball.radius * (1 - ball.flat);
+  const topAt = (x: number) => {
+    const column = Math.floor((x - surface.x - field.start) / CELL);
+    const depth = field.depth[column] ?? 0;
+    return depth < FOOTING_DEPTH ? null : surface.y + field.base[column]! - depth;
+  };
+  const left = topAt(ball.x - half);
+  const right = topAt(ball.x + half);
+  if (left === null || right === null || topAt(ball.x) === null) return;
+  const height = FOOTING_HEIGHT * ball.radius * settled;
+  // The top of the mound, from the snow on the left to the snow on the right.
+  const top = new Path2D();
+  top.moveTo(ball.x - half, left + 1);
+  top.quadraticCurveTo(ball.x - 0.6 * half, sole - height * 2, ball.x, sole - height * 0.5);
+  top.quadraticCurveTo(ball.x + 0.6 * half, sole - height * 1.6, ball.x + half, right + 1);
+  const mound = new Path2D(top);
+  mound.quadraticCurveTo(ball.x, sole + height * 2, ball.x - half, left + 1);
+  context.fillStyle = theme.snow;
+  context.fill(mound);
+  if (theme.rim <= 0) return;
+  // On a light page the mound needs the same soft edge as the snow around it, or it reads as a sticker.
+  context.save();
+  context.globalAlpha = theme.rim;
+  context.strokeStyle = theme.shade;
+  context.lineWidth = 1;
+  context.stroke(top);
+  context.restore();
+}
+
 export function createBallPainter(): {
   /** `time` is the world's age in seconds; without it no arm waves. */
   draw(
@@ -23,6 +66,7 @@ export function createBallPainter(): {
     theme: Theme,
     settings: Settings,
     alpha: number,
+    surfaces: readonly Surface[],
     time?: number,
   ): void;
   readonly waving: boolean;
@@ -80,7 +124,7 @@ export function createBallPainter(): {
   }
 
   return {
-    draw(context, balls, theme, settings, alpha, time) {
+    draw(context, balls, theme, settings, alpha, surfaces, time) {
       if (!sprites || spriteTheme !== theme) {
         sprites = createBallSprites(theme);
         spriteTheme = theme;
@@ -90,6 +134,8 @@ export function createBallPainter(): {
       // Lower balls first, so that a head lies over its body.
       for (const ball of [...balls].sort((a, b) => a.level - b.level)) {
         drawBall(context, ball, settings, alpha);
+        const surface = surfaces.find((candidate) => candidate.id === ball.support);
+        if (surface) drawFooting(context, ball, surface, theme);
       }
       if (settings.snowmanFace) {
         for (const snowman of snowmen) drawSnowman(context, snowman, theme, alpha, time);

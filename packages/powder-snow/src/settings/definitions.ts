@@ -16,18 +16,18 @@ export type SettingSpec = {
 // For every number with the unit '×', 1 is the behaviour described in docs/claude-style-behaviour.md.
 export const SETTINGS = {
   amount: { group: 'Falling snow', basic: true, type: 'number', min: 0, max: 10, step: 0.1, default: 1, unit: '×' },
-  flakeSize: { group: 'Falling snow', type: 'number', min: 0.3, max: 12, step: 0.1, default: 1, unit: '×' },
+  flakeSize: { group: 'Falling snow', type: 'number', min: 0.5, max: 12, step: 0.1, default: 1, unit: '×' },
   fallSpeed: { group: 'Falling snow', type: 'number', min: 0, max: 10, step: 0.1, default: 1, unit: '×' },
   flutter: { group: 'Falling snow', type: 'number', min: 0, max: 12, step: 0.5, default: 1, unit: '×' },
-  flakeOpacity: { group: 'Falling snow', type: 'number', min: 0.1, max: 1.5, step: 0.05, default: 1, unit: '×' },
+  flakeOpacity: { group: 'Falling snow', type: 'number', min: 0.2, max: 1.5, step: 0.05, default: 1, unit: '×' },
   flakeColor: { group: 'Falling snow', type: 'color', default: '' },
   emoji: { group: 'Falling snow', type: 'text', maxLength: 8, default: '' },
 
-  growth: { group: 'Lying snow', basic: true, type: 'number', min: 0, max: 200, step: 1, default: 1, unit: '×' },
+  growth: { group: 'Lying snow', basic: true, type: 'number', min: 0, max: 100, step: 0.5, default: 1, unit: '×' },
   surfaceDepth: { group: 'Lying snow', type: 'number', min: 0, max: 3, step: 0.1, default: 1, unit: '×' },
   groundDepth: { group: 'Lying snow', type: 'number', min: 0, max: 2.5, step: 0.1, default: 1, unit: '×' },
   startDepth: { group: 'Lying snow', type: 'number', min: 0, max: 60, step: 1, default: 0, unit: 'px' },
-  steepness: { group: 'Lying snow', type: 'number', min: 0.1, max: 4, step: 0.1, default: 1, unit: '×' },
+  steepness: { group: 'Lying snow', type: 'number', min: 0.2, max: 4, step: 0.1, default: 1, unit: '×' },
   snowColor: { group: 'Lying snow', type: 'color', default: '' },
   shading: { group: 'Lying snow', type: 'number', min: 0, max: 4, step: 0.1, default: 1, unit: '×' },
 
@@ -48,10 +48,10 @@ export const SETTINGS = {
   interactive: { group: 'Pointer', type: 'boolean', default: true },
   ploughSize: { group: 'Pointer', type: 'number', min: 0, max: 4, step: 0.1, default: 1, unit: '×' },
   gripStrength: { group: 'Pointer', type: 'number', min: 0.1, max: 4, step: 0.1, default: 1, unit: '×' },
-  spray: { group: 'Pointer', type: 'number', min: 0, max: 8, step: 0.1, default: 1, unit: '×' },
+  spray: { group: 'Pointer', type: 'number', min: 0, max: 6, step: 0.1, default: 1, unit: '×' },
   mouseWind: { group: 'Pointer', type: 'number', min: 0, max: 4, step: 0.1, default: 1, unit: '×' },
 
-  gravity: { group: 'World', basic: true, type: 'number', min: 0.05, max: 3, step: 0.05, default: 1, unit: '×' },
+  gravity: { group: 'World', basic: true, type: 'number', min: 0.05, max: 3, step: 0.01, default: 1, unit: '×' },
   wind: { group: 'World', basic: true, type: 'number', min: -300, max: 300, step: 10, default: 0, unit: 'px/s' },
   gustiness: { group: 'World', type: 'number', min: 0, max: 2, step: 0.1, default: 1, unit: '×' },
   storm: { group: 'World', basic: true, type: 'number', min: 0, max: 1, step: 0.05, default: 0 },

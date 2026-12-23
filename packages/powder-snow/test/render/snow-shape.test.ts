@@ -78,3 +78,24 @@ describe('the outline of lying snow', () => {
     expect(bounds.top).toBeCloseTo(-50, 0);
   });
 });
+
+describe('the ends of lying snow', () => {
+  it('drop the thin drips that trail down a corner', () => {
+    const [run] = snowRuns(
+      field(() => 4),
+      1,
+      'surface',
+    );
+    expect(Math.max(...run!.map((point) => point.bottom))).toBeLessThan(6);
+  });
+
+  it('are filled out into a cushion where the pile thins towards them', () => {
+    const [run] = snowRuns(
+      field((x) => Math.max(0.5, Math.min(30, x / 3))),
+      1,
+      'surface',
+    );
+    const at = run![3]!;
+    expect(at.bottom - at.top).toBeGreaterThan(5);
+  });
+});

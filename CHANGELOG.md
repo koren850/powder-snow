@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0 (not yet published)
+
+First version.
+
+- Falling snow, lying snow on any element and on the ground, wind and drifting.
+- Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
+- Eight presets, with `claude-style` as the default. It recreates the holiday snow on claude.ai, designed by
+  Anthropic. Unofficial, not affiliated with or endorsed by Anthropic.
+- ESM package with types, a `powder-snow/settings` entry for settings panels, and a script-tag build.
+- Respects the system's reduced-motion setting and is safe to import on a server.

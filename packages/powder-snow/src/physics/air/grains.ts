@@ -1,4 +1,5 @@
 /** Crumbs: snow in flight. They ride the wind, fall, and land again with all of their area. */
+import { clamp } from '../../math';
 import { GRAVITY } from '../../model';
 import { roundedTop } from '../../geometry';
 import type { Air, Grains, Ledger, Scene, Settings, Surface } from '../../model';
@@ -36,6 +37,36 @@ export function emitGrain(grains: Grains, x: number, y: number, vx: number, vy: 
   grains.vx[i] = vx;
   grains.vy[i] = vy;
   grains.area[i] = area;
+}
+
+/** How snow that leaves the ground breaks up: into crumbs of about `piece` px², at most `most` of them. */
+export interface Spray {
+  piece: number;
+  most: number;
+  lift: number; // px/s upwards, halved or tripled by chance
+  slowest: number; // shares of the given sideways speed
+  fastest: number;
+}
+
+const JITTER = 4; // px around the spot it left from
+
+/** Without chance, snow leaving one spot every few steps would draw a dotted line through the air. */
+export function sprayGrains(
+  grains: Grains,
+  random: () => number,
+  x: number,
+  y: number,
+  area: number,
+  vx: number,
+  { piece, most, lift, slowest, fastest }: Spray,
+): void {
+  const pieces = clamp(Math.ceil(area / piece), 1, most);
+  for (let i = 0; i < pieces; i++) {
+    const speed = vx * (slowest + (fastest - slowest) * random());
+    const up = lift * (0.5 + 2.5 * random() * random());
+    const at = x + JITTER * (2 * random() - 1);
+    emitGrain(grains, at, y - JITTER * random(), speed, -up, area / pieces);
+  }
 }
 
 export function stepGrains(

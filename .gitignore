@@ -6,3 +6,6 @@ coverage/
 .DS_Store
 .env*
 .wrangler/
+packages/powder-snow/README.md
+playwright-report/
+test-results/

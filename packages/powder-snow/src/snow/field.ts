@@ -72,7 +72,11 @@ export function columnX(surface: Surface, column: number): number {
 /** World y of the snow top, or Infinity outside the field. */
 export function topAt(surface: Surface, x: number): number {
   const column = columnAt(surface, x);
-  if (column < 0) return Infinity;
+  return column < 0 ? Infinity : columnTop(surface, column);
+}
+
+/** World y of the snow top in a column that exists. */
+export function columnTop(surface: Surface, column: number): number {
   const field = surface.field!;
   return surface.y + field.base[column]! - field.depth[column]!;
 }

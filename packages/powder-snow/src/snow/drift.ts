@@ -7,7 +7,7 @@
  */
 import { clamp } from '../math';
 import { CELL, type Air, type Settings, type SnowField, type Spill, type Surface } from '../model';
-import { columnX, markChanged } from './field';
+import { columnTop, columnX, markChanged } from './field';
 
 const THRESHOLD = 45; // px/s of wind below which lying snow of steepness 1 stays put
 const CAPACITY = 240; // px²/s carried when the wind is REFERENCE above the threshold
@@ -37,8 +37,9 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     const wind = windAt(surface, column, air);
     const capacity = Math.min(MAX_CAPACITY, CAPACITY * (Math.max(0, wind - limit) / REFERENCE) ** 3) * settings.drift;
     let change = (capacity - flux) * catchUp; // px²/s: positive lifts snow, negative drops it
-    if (change > 0) change = liftable(field, column, change, dt);
-    else if (field.ceiling[column]! < Infinity) change = 0; // nothing settles under a ball
+    // A ball shelters what it stands on: nothing settles under it, and nothing is blown from under it.
+    if (field.ceiling[column]! < Infinity) change = 0;
+    else if (change > 0) change = liftable(field, column, change, dt);
 
     const depthChange = (change * dt) / CELL;
     field.depth[column] = Math.max(0, field.depth[column]! - depthChange);
@@ -61,7 +62,7 @@ function windAt(surface: Surface, column: number, air: Air): number {
   for (let near = first; near <= last; near++) sum += field.depth[near]!;
   const exposed = field.depth[column]! - sum / (last - first + 1);
   const crest = 1 + CREST_WIND * clamp(exposed / CREST_HEIGHT, -0.5, 1);
-  return Math.abs(air.speedAt(columnX(surface, column), topOf(surface, column))) * crest;
+  return Math.abs(air.speedAt(columnX(surface, column), columnTop(surface, column))) * crest;
 }
 
 /** How much of the wanted flux the column can supply: at most half its snow in one call. */
@@ -78,7 +79,7 @@ function windDirection(surface: Surface, air: Air): -1 | 1 {
   let sum = 0;
   for (let probe = 0; probe < PROBES; probe++) {
     const column = Math.floor(((probe + 0.5) * columns) / PROBES);
-    sum += air.speedAt(columnX(surface, column), topOf(surface, column));
+    sum += air.speedAt(columnX(surface, column), columnTop(surface, column));
   }
   return sum < 0 ? -1 : 1;
 }
@@ -87,12 +88,7 @@ function blowOff(surface: Surface, downwind: -1 | 1, air: Air, spill: Spill): vo
   const field = surface.field!;
   const column = downwind === 1 ? field.columns - 1 : 0;
   const x = columnX(surface, column) + downwind * CELL;
-  const y = topOf(surface, column);
+  const y = columnTop(surface, column);
   spill(x, y, field.flux, air.speedAt(x, y));
   field.flux = 0;
-}
-
-function topOf(surface: Surface, column: number): number {
-  const field = surface.field!;
-  return surface.y + field.base[column]! - field.depth[column]!;
 }

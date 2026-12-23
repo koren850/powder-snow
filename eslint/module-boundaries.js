@@ -14,13 +14,21 @@ const ALLOWED = [
   { from: ['snow/'], values: [...SHARED, 'snow/'] },
   { from: ['physics/air/'], values: [...SHARED, 'snow/', 'physics/air/'] },
   { from: ['physics/'], values: SIMULATION },
-  { from: ['interaction/hand'], values: SIMULATION },
+  {
+    from: ['interaction/hand', 'interaction/snow-grab'],
+    values: [...SIMULATION, 'interaction/snow-grab'],
+    typesOnly: ['interaction/hand'],
+  },
   // listen() is handed a Hand, so it needs that one type.
-  { from: ['interaction/listen'], values: ['model', 'math', 'errors'], typesOnly: ['interaction/hand'] },
+  {
+    from: ['interaction/listen', 'interaction/mouse', 'interaction/touch', 'interaction/session'],
+    values: ['model', 'math', 'errors', 'interaction/mouse', 'interaction/touch', 'interaction/session'],
+    typesOnly: ['interaction/hand'],
+  },
   { from: ['world'], values: [...SIMULATION, 'settings/', 'errors', 'interaction/hand'] },
   { from: ['render/'], values: ['render/', 'model', 'math', 'geometry', 'settings/'], typesOnly: ['world'] },
   { from: ['page/'], values: ['page/', 'model', 'math', 'errors'] },
-  { from: ['index', 'script-tag'], values: [''] },
+  { from: ['index', 'script-tag', 'api/'], values: [''] },
 ];
 
 function matches(file, entry) {

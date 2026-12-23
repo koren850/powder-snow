@@ -1,6 +1,7 @@
 /** The size of a ball and of the dent it makes: facts that several parts of the physics must agree on. */
-import { radiusForArea } from '../geometry';
-import type { Ball } from '../model';
+import { areaForRadius, radiusForArea } from '../geometry';
+import { clamp } from '../math';
+import type { Ball, Settings } from '../model';
 
 export const SUPPORTING_NORMAL = -0.5; // a contact normal pointing at least this far up carries weight
 export const NESTLE = 0.18; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
@@ -8,6 +9,16 @@ export const TOUCHING = 0.6; // px of gap still counted as touching: the 0.25 px
 
 const SINK_BASE = 1; // px that even the smallest ball presses into loose snow
 const SINK_PER_RADIUS = 0.04; // bigger balls are heavier, so they press a little deeper
+
+// Growth is at full rate up to 60 % of the largest ball's snow, then eases off to nothing at its full size.
+const EASING = 2.5;
+
+/** How much of `area` px² of snow the ball takes on. What it does not take is pushed aside. */
+export function growthOf(ball: Ball, area: number, settings: Settings): number {
+  const room = areaForRadius(settings.maxRadius) - ball.area;
+  if (room <= 0) return 0;
+  return Math.min(room, area * clamp((EASING * room) / areaForRadius(settings.maxRadius), 0, 1));
+}
 
 /** A ball with what the physics remembers about it between steps. */
 export interface SettledBall extends Ball {

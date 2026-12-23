@@ -12,7 +12,7 @@ and not affiliated with or endorsed by Anthropic. What it must look like is in
 ```
 page/          where the canvas lives, which elements take part, the frame loop   (browser)
 render/        reads the world and draws it, never changes it                     (browser)
-interaction/   listen.ts: browser events    hand.ts: what they do to the snow
+interaction/   listen, mouse, touch: browser events    hand, snow-grab: what they do
 world.ts       owns all state and runs one fixed step
 physics/       balls, contacts, bonds          physics/air/: wind, flakes, crumbs
 snow/          the lying snow
@@ -27,12 +27,12 @@ Five rules:
 1. Nothing under `physics/`, `snow/`, `settings/`, `world.ts` or `interaction/hand.ts` touches the DOM.
 2. A contact never adds energy.
 3. No loose snow is ever inside a ball.
-4. Snow is only created or destroyed in the places listed in section 6.7.
+4. Snow is only created or destroyed in the places listed in section 6.6.
 5. The same seed and the same number of steps give the same result on every screen.
 
 ## 2. Public API
 
-### 2.1 Types (`index.ts`)
+### 2.1 Types (`api/types.ts`, exported by `index.ts`)
 
 ```ts
 export function createSnow(options?: SnowOptions): Snow;
@@ -225,7 +225,7 @@ Contacts are solved with accumulated impulses.
 | `GRAVITY` | 1500 px/s² at 1× | measured 1490 |
 | `AIR` (see 4.8) | 0.003 | a 14 px ball falls at 1200 px/s after 500 px, as measured |
 | `MAX_SPEED` | 3000 px/s | no tunnelling at 480 Hz |
-| `BREAK_SPEED` | 600 px/s | a 14 px ball breaks after a fall of about 130 px; a 20 px ball survives 40 px |
+| `BREAK_SPEED` | 550 px/s | a 14 px ball breaks after a fall of about 110 px; a 20 px ball survives 40 px |
 | `MAX_LIFT` | 120 px/s | overlap is eased out without popping |
 
 Two balls under 40 px/s of each other cling while `stickiness > 0` (rolling arm `0.65 r`), so that one set on
@@ -234,7 +234,7 @@ its whole radius, so a snowman stands in a gusty wind.
 
 A ball breaks when the speed change it takes in one hit exceeds
 `BREAK_SPEED · toughness · (14 / radius)^0.25`. For two balls the speed change is shared by mass, so a light ball
-cannot break a heavy one. Loose snow cushions a landing: use `sqrt(max(0, v² - 16000 · min(loose, radius / 2)))`.
+cannot break a heavy one. Loose snow cushions a landing: use `sqrt(max(0, v² - 10000 · min(loose, radius / 2)))`.
 A broken ball becomes crumbs that carry exactly its area.
 
 ### 4.4 Balls on soft snow
@@ -253,7 +253,10 @@ already been pressed. The rest is `loose`.
   scrapes everything inside it.
 - **Ceiling:** a supported ball limits each column's depth to its outline. Growth, sliding and drifting never exceed
   it.
-- The ball keeps the share `pickup`; the rest is pushed ahead of it as a loose, round heap, or over the edge.
+- The ball keeps the share `pickup`; the rest is pushed ahead of it as a loose, round heap, or over the edge. From
+  60 % of the largest ball's snow it keeps ever less, and at `maxRadius` nothing: a ball never grows until it bursts.
+- A rolling ball also picks up a thin layer (`4.7 · pickup` px) from the track it has just left, on ground flatter than
+  0.15 and above 45 px/s. Taken from behind, it cannot make the ball dig in, and it does not slow the ball.
 - When a ball grows, speed and spin drop so momentum is conserved (the new snow was at rest).
 
 A ball on a slope therefore gets the textbook `5/7 · g · sin θ`, and a ball nudged uphill rises at most `0.7 v² / g`
@@ -263,6 +266,10 @@ and rolls back.
 
 A held ball ignores snow contacts and takes whatever snow is inside it, so nothing soft fights the hand. Within 6 px
 of the surface below, it scrapes down to it (the bare track seen in the reference behaviour).
+
+In deep snow it rides on top, where it can be seen: it goes no lower than `max(0.6 r, min(d, 64 - d))` px into the
+snow beside it, `d` px deep. So it can always be pulled right through 32 px of snow, and in deeper snow it climbs
+hills and follows them down. Nothing breaks a ball in the hand, not even its size.
 
 The goal is the pointer minus the grab offset, **first moved out of elements and walls**, so the hand never pulls
 into something solid. The ball follows as a critically damped spring with
@@ -293,8 +300,8 @@ neighbouring columns 6 px apart may remain a second after landing.
 
 A joint that lets go emits no event; the `'bond'` break reason is reserved.
 
-A stack higher than `maxStack` collapses. Above `maxBalls` the oldest ball breaks. Above `maxRadius` a ball
-collapses.
+A stack higher than `maxStack` collapses. Above `maxBalls` the oldest ball breaks. A ball stops growing at
+`maxRadius`; one left above it, because the setting was lowered, collapses, unless it is held.
 
 ### 4.7 Sleeping
 
@@ -324,7 +331,8 @@ than 60 px/s cast shelter, the strongest lee wins, and an element's lee starts b
 - **Crumbs:** the same with 0.6 s (divided by `airDrag`), plus gravity. Snow leaving a field is split into up to six
   crumbs of scattered speed, so it sprays instead of drawing a dotted line.
 - **Balls:** `acceleration = AIR · airDrag · |w| w / radius`, where `w = 3.5 · air - velocity`. One formula is both
-  wind and air resistance. The 3.5 is a screen gain: the scene's wind speeds are small compared with real ones.
+  wind and air resistance. The 3.5 is a screen gain: the scene's wind speeds are small compared with real ones. The
+  sideways `3.5 · air` is at most 1100 px/s, so that a storm does not blow a snowman apart.
 
 Wind push on a ball, px/s². A ball resting on snow needs more than 240 to start.
 
@@ -347,8 +355,8 @@ u        = |air at this column| · (1 + 0.6 · clamp(exposed / 20, -0.5, 1))   c
 limit    = 45 · sqrt(steepness)                                              below this, snow stays
 capacity = min(900, 240 · (max(0, u - limit) / 200)³) · drift
 change   = (capacity - q) · (1 - exp(-3 / 36))
+if the column is under a ball: change = 0                                     the ball shelters it
 if change > 0: change = min(change, loose · 3 / (2 dt))                      take only what is there
-if change < 0 and the column is under a ball: change = 0
 depth -= change · dt / 3 ;  q += change
 ```
 
@@ -416,8 +424,10 @@ A **page control** is anything inside `a[href], button, input, textarea, select,
 | touch on snow, still for 200 ms | gather; later moves are ours |
 | second finger, `pointercancel`, Escape, window blur | put the ball down with no speed |
 
-- **Plough:** a disc of radius `9 · ploughSize` px swept along the path cuts everything above its lower edge. 85 % is
-  put down just ahead; `15 % · spray` (at most all of it) flies as crumbs.
+- **Plough:** a disc of radius `9 · ploughSize` px swept along the path cuts everything above its lower edge, but no
+  more than 48 px below the snow ahead, so deep snow gets a furrow and not a canyon. 85 % is put down ahead as a round
+  heap that widens fast once it is 30 px tall; what would lie past the end of an element falls. `15 % · spray` (at most
+  all of it) flies as fine crumbs, thrown faster than the pointer so that the track stays bare.
 - A hovering mouse or pen reaches snow `6 + 9 · ploughSize` px below it, since its own plough has just cut there.
 - Gathering stops at `maxRadius`. A just-released ball is not pushed until the pointer leaves it. A push outlasts the
   last movement by 0.05 s. A pointer that reappears over 40 px away after 0.25 s ploughs no line to get there.
@@ -441,29 +451,15 @@ A **page control** is anything inside `a[href], button, input, textarea, select,
 | `snow/` | `snow/`, model, math, geometry |
 | `physics/air/` | the above, `snow/`, `physics/air/` |
 | `physics/` | the above, `physics/` |
-| `interaction/hand.ts` | the above |
+| `interaction/hand.ts`, `interaction/snow-grab.ts` | the above |
 | `world.ts` | all of the above |
 | `render/` | model, math, geometry, settings, and types from `world.ts` |
-| `page/`, `interaction/listen.ts` | model, math, errors |
-| `index.ts` | everything |
+| `page/`, `interaction/{listen,mouse,touch,session}.ts` | model, math, errors |
+| `index.ts`, `api/` | everything |
 
 ESLint enforces this. A second type check with no `DOM` library covers the DOM-free files.
 
-### 6.2 Ownership
-
-| Folder or file | Builder |
-|---|---|
-| `model.ts`, `math.ts`, `geometry.ts`, `errors.ts`, `settings/` | settings and types |
-| `physics/` (not `physics/air/`), `world.ts` | physics |
-| `snow/` | snow |
-| `physics/air/` | wind and flakes |
-| `interaction/` | interaction |
-| `render/`, `page/`, `index.ts`, build and package files | render and page |
-
-Each builder owns the matching tests. **First step, before anyone else starts:** the settings-and-types builder
-commits the shared files and an empty, exported stub for every signature below, so the project type checks.
-
-### 6.3 Shared files
+### 6.2 Shared files
 
 ```ts
 // model.ts
@@ -551,7 +547,7 @@ export function changesFrom(preset: PresetName, settings: Settings): Partial<Set
 // settings/index.ts         the 'powder-snow/settings' entry: all of the above
 ```
 
-### 6.4 `snow/`
+### 6.3 `snow/`
 
 ```ts
 // field.ts
@@ -582,7 +578,7 @@ export function plough(surface: Surface, x: number, y: number, radius: number, d
   spray: number, spill: Spill): number;                                               // area moved
 ```
 
-### 6.5 `physics/` and `physics/air/`
+### 6.4 `physics/` and `physics/air/`
 
 ```ts
 // solver.ts
@@ -649,7 +645,7 @@ Further files in `physics/`: `snow-contacts`, `joints`, `forces`, `rest`, `break
 
 When the crumb store is full, new area is added to an existing crumb, so none is lost.
 
-### 6.6 `interaction/`, `world.ts`
+### 6.5 `interaction/`, `world.ts`
 
 ```ts
 // interaction/hand.ts
@@ -701,7 +697,7 @@ export class World implements HandContext {
 }
 ```
 
-### 6.7 Snow is conserved
+### 6.6 Snow is conserved
 
 `total snow = fields + balls + crumbs = ledger.created - ledger.lost`.
 
@@ -709,7 +705,7 @@ Created only by growth, `startDepth`, `pile`, `addBall` and `addSnowman`. Lost o
 and dropping a field that cannot be turned into crumbs. Every other change takes from one place exactly what it gives
 to another.
 
-### 6.8 `render/`, `page/`
+### 6.7 `render/`, `page/`
 
 ```ts
 // render/theme.ts
@@ -764,7 +760,11 @@ export function watchReducedMotion(onChange: (reduced: boolean) => void): () => 
 Further files: `render/{textures,snow-shape,snow-paint,ball-shape,ball-sprites,snowman-layout,snowman-features}.ts`
 and `page/{background,driver,events,find,follow,options,specs,view}.ts`.
 
-`ElementList` is declared in `page/elements.ts` and re-exported by `index.ts`. `index.ts` only connects these pieces.
+`ElementList` is declared in `page/elements.ts` and re-exported by `index.ts`. `api/live.ts` connects these pieces,
+`api/inert.ts` is what a server gets, `api/types.ts` holds the public types and `index.ts` is the entry point.
+
+Drawing also fills out the snow at an element's ends into a soft cushion, leaves out the thin drips that would trail
+down a corner, and draws a little snow over the foot of a resting ball. None of this changes the physics.
 
 ## 7. Speed and size
 
@@ -787,8 +787,8 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** 20 kB gzipped or less, checked in CI. Guide: physics 6.5, snow 2.5, page 2.5, render 3, settings 2,
-  interaction 2, world and index 1.5. Help texts live only in `powder-snow/settings`.
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 29 kB today, so that check fails. Help texts
+  live only in `powder-snow/settings`.
 
 ## 8. Settings
 
@@ -811,68 +811,26 @@ export type Settings = { [K in keyof typeof SETTINGS]: /* value type widened fro
 Types, validation, playground controls, help popups and `docs/settings.md` (generated, checked in CI) all come from
 these. A missing help entry is a type error.
 
-`×` means a multiplier where 1 is the measured behaviour. **B** marks the playground's basic view.
-
-| Group | Setting | Range (step) | Default | Meaning |
-|---|---|---|---|---|
-| Falling snow | `amount` B | 0..10 (0.1) × | 1 | flakes in the air |
-| | `flakeSize` | 0.3..12 (0.1) × | 1 | drawn size |
-| | `fallSpeed` | 0..10 (0.1) × | 1 | how fast they fall |
-| | `flutter` | 0..12 (0.5) × | 1 | side-to-side sway |
-| | `flakeOpacity` | 0.1..1.5 (0.05) × | 1 | how solid they look |
-| | `flakeColor` | colour | '' | |
-| | `emoji` | up to 8 chars | '' | draw this instead of flakes |
-| Lying snow | `growth` B | 0..200 (1) × | 1 | how fast snow piles up |
-| | `surfaceDepth` | 0..3 (0.1) × | 1 | pile height on elements |
-| | `groundDepth` | 0..2.5 (0.1) × | 1 | hill height on the ground |
-| | `startDepth` | 0..60 (1) px | 0 | snow already there |
-| | `steepness` | 0.1..4 (0.1) × | 1 | how steep a heap can stand |
-| | `snowColor` | colour | '' | |
-| | `shading` | 0..4 (0.1) × | 1 | shadows and grain |
-| Snowballs | `pickup` | 0..1 (0.05) | 0.75 | share of snow a ball keeps |
-| | `rollingDrag` | 0..6 (0.1) × | 1 | how soon balls stop |
-| | `friction` | 0..3 (0.1) × | 1 | grip |
-| | `bounce` | 0..0.9 (0.05) | 0 | |
-| | `toughness` | 0.2..5 (0.1) × | 1 | how hard a hit they take |
-| | `maxRadius` | 10..60 (1) px | 32 | bigger balls collapse |
-| | `maxBalls` | 1..100 (1) | 12 | |
-| Snowmen | `stickiness` B | 0..6 (0.1) × | 1 | strength of bonds |
-| | `maxStack` | 1..12 (1) | 3 | |
-| | `snowmanFace` | on/off | on | eyes, nose and scarf |
-| | `scarfColor` | colour | '#c8493b' | |
-| | `noseColor` | colour | '#dd7a50' | |
-| Pointer | `interactive` | on/off | on | |
-| | `ploughSize` | 0..4 (0.1) × | 1 | |
-| | `gripStrength` | 0.1..4 (0.1) × | 1 | |
-| | `spray` | 0..8 (0.1) × | 1 | crumbs thrown |
-| | `mouseWind` | 0..4 (0.1) × | 1 | gusts from the pointer |
-| World | `gravity` B | 0.05..3 (0.05) × | 1 | |
-| | `wind` B | -300..300 (10) px/s | 0 | |
-| | `gustiness` | 0..2 (0.1) × | 1 | |
-| | `storm` B | 0..1 (0.05) | 0 | |
-| | `drift` | 0..4 (0.1) × | 1 | how much wind moves lying snow |
-| | `airDrag` | 0..20 (0.5) × | 1 | wind and air on balls |
-| | `timeScale` | 0..4 (0.1) × | 1 | |
-| | `theme` | auto, dark, light | auto | dark snow is about `#e8e8e6` |
-| | `reducedMotion` | respect, ignore | respect | |
+Every setting with its range, step and default is listed in [settings.md](settings.md), which is generated from the
+definitions. `×` means a multiplier where 1 is the measured behaviour. `basic` marks what a panel shows first.
 
 With `reducedMotion: 'respect'`, a visitor who asks for less motion gets no falling flakes, gusts or spray. Lying
 snow still shows and can be touched.
 
 ## 9. Presets
 
-Only the differences from the defaults.
+A preset lists only what differs from the defaults; the values are in `settings/presets.ts`.
 
-| Preset | One line | Settings |
-|---|---|---|
-| `claude-style` (recommended) | Calm snow, after the holiday snow on claude.ai | none |
-| `realistic` | A light gusty breeze and brittle snow | amount 1.6, wind 60, gustiness 1.3, growth 2, startDepth 6, toughness 0.8, bounce 0.05, stickiness 1.3, maxStack 5, maxBalls 30 |
-| `blizzard` | A storm that builds drifts while you watch | amount 6, fallSpeed 1.6, flutter 1.5, wind 120, storm 0.8, gustiness 1.5, growth 4, drift 1.5, startDepth 14 |
-| `dry-powder` | Light snow that sprays and hardly sticks | steepness 0.4, pickup 0.5, stickiness 0.2, toughness 0.5, drift 2.5, wind 50, spray 3, ploughSize 1.3, flakeSize 0.8, fallSpeed 0.7, startDepth 12 |
-| `wet-snow` | Heavy snow, made for snowmen | steepness 2.2, stickiness 3, toughness 1.8, rollingDrag 1.5, drift 0.2, spray 0.4, fallSpeed 1.5, flakeSize 1.4, maxStack 5, startDepth 18 |
-| `moon` | One sixth gravity and no air | gravity 0.17, airDrag 0, gustiness 0, drift 0, flutter 0, fallSpeed 0.35, mouseWind 0, spray 2, startDepth 14 |
-| `bouncy` | Snowballs like rubber balls | bounce 0.8, toughness 5, friction 1.4, rollingDrag 0.3, stickiness 0, maxBalls 30, startDepth 10 |
-| `quiet` | Background only, lowest CPU | interactive off, amount 0.6, growth 0.5, gustiness 0.4, drift 0, mouseWind 0, groundDepth 0 |
+| Preset | What it is for |
+|---|---|
+| `claude-style` (default) | the measured behaviour, no changes |
+| `realistic` | a gusty breeze, bigger flakes and brittle snow |
+| `blizzard` | a storm that builds drifts while you watch |
+| `dry-powder` | fine snow that sprays and hardly sticks |
+| `wet-snow` | heavy snow, made for snowmen |
+| `moon` | one sixth gravity and no air |
+| `bouncy` | snowballs like rubber balls |
+| `quiet` | background only, lowest CPU |
 
 ## 10. Tests
 

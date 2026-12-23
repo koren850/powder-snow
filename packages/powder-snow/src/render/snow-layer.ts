@@ -2,7 +2,7 @@
 import type { Settings, Surface } from '../model';
 import { paintSnow, type SnowBrush } from './snow-paint';
 import { boundsOf, snowRuns } from './snow-shape';
-import { createCanvas, createGrain, createSoftDot } from './textures';
+import { createCanvas, createGrainPattern, createSoftDot } from './textures';
 import type { Theme } from './theme';
 
 const MOVING_INTERVAL = 1000 / 30; // ms between repaints while snow slides
@@ -30,9 +30,9 @@ export function createSnowPainter(): {
 
   function brushFor(context: CanvasRenderingContext2D, theme: Theme, shading: number): SnowBrush {
     if (brush && brush.theme === theme && brush.shading === shading) return brush;
-    const grain = context.createPattern(createGrain(theme.shade), 'repeat')!;
+    const grain = createGrainPattern(context, theme.shade);
     pictures.clear();
-    brush = { theme, shading, dot: createSoftDot(theme.shade), grain };
+    brush = { theme, shading, dot: createSoftDot(theme.shade), light: createSoftDot('#ffffff'), grain };
     return brush;
   }
 

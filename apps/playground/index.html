@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="Snow for any web page: it falls, piles up, and rolls into snowballs and snowmen."
+    />
+    <title>powder-snow playground</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="masthead">
+      <p class="wordmark">powder<span>snow</span></p>
+      <p class="tagline">Snow for any web page</p>
+      <button type="button" id="theme" class="quiet-button">Light</button>
+    </header>
+
+    <nav class="presets" aria-label="Presets">
+      <ul id="presets"></ul>
+    </nav>
+
+    <main class="workspace">
+      <section id="scene" class="scene" aria-label="Snow scene. The buttons below add balls and snowmen.">
+        <div class="invitation">
+          <h1>Push the snow. Hold to make a ball.</h1>
+          <p>Drag the boxes around. Choose what each one does to the snow.</p>
+        </div>
+      </section>
+
+      <div class="actions" role="group" aria-label="Snow actions">
+        <p id="motion-note" class="motion-note" hidden>
+          Your device asks for less motion, so no flakes fall. Lying snow still works.
+          <button type="button" id="motion-allow" data-snow-ignore>Let it fall</button>
+        </p>
+        <button type="button" id="add-ball">Add ball</button>
+        <button type="button" id="add-snowman">Add snowman</button>
+        <button type="button" id="clear">Clear</button>
+        <button type="button" id="pause">Pause</button>
+        <button type="button" id="reset">Back to Claude-style</button>
+        <span class="export">
+          <button type="button" id="copy-code" class="primary">Copy code</button>
+          <button type="button" id="share">Share</button>
+        </span>
+      </div>
+
+      <aside class="panel" aria-labelledby="panel-title">
+        <div class="panel-head">
+          <h2 id="panel-title">Settings</h2>
+          <button type="button" id="panel-toggle" class="quiet-button" aria-controls="panel-body" aria-expanded="true">
+            Hide
+          </button>
+        </div>
+        <div id="panel-body" class="panel-body">
+          <div id="settings" class="settings"></div>
+          <button type="button" id="all-settings" class="all-settings" aria-expanded="false">All settings</button>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="credit">
+      <p>
+        Recreates the holiday snow on claude.ai, designed by Anthropic. Unofficial, not affiliated with or endorsed by
+        Anthropic.
+      </p>
+      <a href="https://github.com/koren850/powder-snow">GitHub</a>
+    </footer>
+
+    <dialog id="output" aria-labelledby="output-title">
+      <h2 id="output-title"></h2>
+      <p id="output-note"></p>
+      <pre tabindex="0"><code id="output-text"></code></pre>
+      <form method="dialog">
+        <button type="button" id="output-copy" class="primary">Copy</button>
+        <button type="submit">Close</button>
+      </form>
+    </dialog>
+
+    <p id="status" class="status" role="status"></p>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

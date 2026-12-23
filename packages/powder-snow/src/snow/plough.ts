@@ -6,9 +6,11 @@ import { addSnow, columnAt, columnX, takeAbove, topAt } from './field';
 const SPRAY_SHARE = 0.15; // of the cut snow that flies when the spray setting is 1
 const MIN_CRUMB = 1; // px²; less than this is not worth throwing
 const SPRAY_SPEED = 60; // px/s forwards, so crumbs come down on the heap ahead
-const HEAP_BREADTH = 2; // px of reach per px of snow ahead; turns 24 px of snow into the measured 39 px heap
-const WIDEST_HEAP = 160; // px; deep ground snow must not be thrown half way across the page
-const HEAP_AHEAD = 0.75; // the heap's middle sits this share of its reach in front of the disc
+const DEEPEST_BITE = 48; // px below the snow ahead: in deep snow the pointer ploughs a furrow, not a canyon
+const HEAP_BREADTH = 2; // px of reach per px of snow ahead: turns 24 px of snow into the measured 39 px heap
+const TALL_HEAP = 30; // px of snow ahead from which a heap spreads much faster than it rises
+const TALL_BREADTH = 10; // px of further reach per px above that
+const WIDEST_HEAP = 250; // px; deep ground snow must not be thrown half way across the page
 
 /**
  * Cuts a disc's lower edge through the snow, at one position along the pointer's path. `direction` is the way the
@@ -23,7 +25,8 @@ export function plough(
   spray: number,
   spill: Spill,
 ): number {
-  const moved = cutDisc(surface, x, y, radius);
+  const ahead = topAt(surface, x + direction * (radius + CELL));
+  const moved = cutDisc(surface, x, y, radius, ahead === Infinity ? Infinity : ahead + DEEPEST_BITE);
   if (moved <= 0) return 0;
 
   let sprayed = moved * clamp(SPRAY_SHARE * spray, 0, 1);
@@ -35,17 +38,32 @@ export function plough(
   }
 
   // A heap that has grown is laid down wider, so it stays a mound and never a spike.
-  const ahead = columnAt(surface, front + direction * radius);
-  const aheadDepth = ahead < 0 ? 0 : surface.field!.depth[ahead]!;
-  const spread = Math.max(radius, Math.min(WIDEST_HEAP, HEAP_BREADTH * aheadDepth));
-  const heapX = front + direction * spread * HEAP_AHEAD;
-  const overTheEdge = addSnow(surface, heapX, moved - sprayed, spread);
-  if (overTheEdge > 0) spill(heapX, y, overTheEdge, direction * SPRAY_SPEED);
+  const beyond = columnAt(surface, front + direction * radius);
+  const aheadDepth = beyond < 0 ? 0 : surface.field!.depth[beyond]!;
+  const breadth = HEAP_BREADTH * aheadDepth + TALL_BREADTH * Math.max(0, aheadDepth - TALL_HEAP);
+  // At least as wide as addSnow will lay this much anyway.
+  const spread = Math.max(clamp(breadth, radius, WIDEST_HEAP), Math.sqrt(2 * moved));
+  // All of the heap lies ahead of the disc, so the track behind stays bare.
+  const reach = spread + CELL;
+  const heapX = front + direction * reach;
+  const rest = moved - sprayed;
+  const falls = surface.kind === 'ground' ? 0 : rest * shareBeyond(surface, heapX, reach, direction);
+  const refused = addSnow(surface, clamp(heapX, surface.x, surface.x + surface.width), rest - falls, spread);
+  const over = falls + refused;
+  const end = direction > 0 ? surface.x + surface.width : surface.x;
+  if (over > 0) spill(clamp(heapX, Math.min(front, end), Math.max(front, end)), y, over, direction * SPRAY_SPEED);
   return moved;
 }
 
-/** Removes the snow above the lower half of the disc. Returns the area removed. */
-function cutDisc(surface: Surface, x: number, y: number, radius: number): number {
+/** The share of a round heap, `reach` each side of `x`, that would lie past the end of the element. */
+function shareBeyond(surface: Surface, x: number, reach: number, direction: -1 | 1): number {
+  const end = direction > 0 ? surface.x + surface.width : surface.x;
+  const room = clamp(((end - x) * direction) / reach, -1, 1);
+  return (1 - room) / 2 - Math.sin(Math.PI * room) / (2 * Math.PI);
+}
+
+/** Removes the snow above the lower half of the disc, down to `floor` at most. Returns the area removed. */
+function cutDisc(surface: Surface, x: number, y: number, radius: number, floor: number): number {
   const field = surface.field;
   if (!field) return 0;
   const first = Math.max(0, Math.floor((x - radius - surface.x - field.start) / CELL));
@@ -57,7 +75,7 @@ function cutDisc(surface: Surface, x: number, y: number, radius: number): number
     const half = Math.sqrt(radius * radius - across * across);
     // A pointer wholly inside the element is not touching the snow on top of it.
     if (y - half >= surface.y + field.base[column]!) continue;
-    removed += takeAbove(surface, column, y + half);
+    removed += takeAbove(surface, column, Math.min(y + half, floor));
   }
   return removed;
 }

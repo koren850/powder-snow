@@ -43,7 +43,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       context.clearRect(0, 0, canvas.width, canvas.height);
       context.setTransform(ratio, 0, 0, ratio, -view.x * ratio, -view.y * ratio);
       snow.draw(context, world.scene.surfaces, theme, world.settings);
-      balls.draw(context, world.balls.list, theme, world.settings, alpha, world.reducedMotion ? undefined : world.age);
+      const time = world.reducedMotion ? undefined : world.age;
+      balls.draw(context, world.balls.list, theme, world.settings, alpha, world.scene.surfaces, time);
       drawParticles(context, world.flakes, world.grains, theme, world.settings, alpha);
     },
     destroy() {

@@ -1,6 +1,6 @@
 /** Steep snow slides, sharp crests crumble, and the top slowly smooths itself (architecture, section 4.10). */
 import { CELL, type Settings, type SnowField, type Spill, type Surface } from '../model';
-import { columnX, markChanged } from './field';
+import { columnTop, columnX, markChanged } from './field';
 
 const LOOSE_SLOPE = 0.9; // rise per px that loose snow can stand at
 const FIRM_SLOPE = 2.5; // pressed snow stands as walls, so ball tracks stay
@@ -108,7 +108,7 @@ function tipOff(surface: Surface, column: number, outwards: -1 | 1, steepness: n
   if (area < MIN_CRUMB) return false;
   field.depth[column]! -= area / CELL;
   field.firm[column] = Math.min(field.firm[column]!, field.depth[column]!);
-  const y = surface.y + field.base[column]! - field.depth[column]!;
+  const y = columnTop(surface, column);
   spill(columnX(surface, column) + outwards * CELL, y, area, outwards * SPILL_SPEED);
   markChanged(field);
   return true;

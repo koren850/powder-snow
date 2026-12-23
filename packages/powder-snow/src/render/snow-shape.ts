@@ -4,8 +4,14 @@ import { CELL, type SnowField, type SurfaceKind } from '../model';
 
 const THINNEST = 0.3; // px; less snow than this is not drawn
 const SEAT = 1; // px the snow overlaps its surface, so that no gap shows between them
-const WAVE = 1.4; // px the lower edge waves up and down
-const WAVE_LENGTH = 13; // px between the waves of the lower edge
+const WAVE = 0.8; // px the lower edge waves up and down
+const WAVE_LENGTH = 22; // px between the waves of the lower edge
+const OVER_A_CORNER = 3; // px below the top edge from which a column hangs over a rounded corner,
+const THIN_LIP = 5; // px, and there less snow than this, or than
+const DRIP_SHARE = 0.59; // this share of the drop, would trail down the corner as a drip
+const CUSHION = 14; // points (42 px) over which the pile at an element's end is rounded off
+const TIP_FULLNESS = 0.65; // height of that rounding at the tip as a share of the depth where it begins
+const END_REACH = 10; // columns from a field's end within which a stretch ends at the element's end
 const FULL_WAVE_DEPTH = 6; // px of depth from which the lower edge waves fully
 
 /** One column: where the snow starts and ends. */
@@ -39,17 +45,48 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
 /** One list of points for every unbroken stretch of snow, left to right. */
 export function snowRuns(field: SnowField, seed: number, kind: SurfaceKind): SnowPoint[][] {
   const runs: SnowPoint[][] = [];
-  let run: SnowPoint[] = [];
-  for (let index = 0; index < field.columns; index++) {
-    if (field.depth[index]! > THINNEST) {
-      run.push(pointAt(field, index, seed, kind));
-    } else if (run.length > 0) {
-      runs.push(run);
-      run = [];
+  let start = -1;
+  for (let index = 0; index <= field.columns; index++) {
+    const covered = index < field.columns && field.depth[index]! > THINNEST;
+    if (covered && start < 0) start = index;
+    if (covered || start < 0) continue;
+    let first = start;
+    let last = index - 1;
+    while (first <= last && isDrip(field, first, kind)) first++;
+    while (last >= first && isDrip(field, last, kind)) last--;
+    const run: SnowPoint[] = [];
+    for (let column = first; column <= last; column++) run.push(pointAt(field, column, seed, kind));
+    if (kind !== 'ground' && run.length > CUSHION) {
+      if (first < END_REACH) plump(run, 0, 1);
+      if (last >= field.columns - END_REACH) plump(run, run.length - 1, -1);
     }
+    if (run.length > 0) runs.push(run);
+    start = -1;
   }
-  if (run.length > 0) runs.push(run);
   return runs;
+}
+
+/**
+ * Fills out an end of a stretch into a soft, full cushion. The snow itself thins to nothing towards an element's end,
+ * which drawn as it is would look like a blade.
+ */
+function plump(run: SnowPoint[], end: number, inwards: -1 | 1): void {
+  const inner = run[end + inwards * CUSHION]!;
+  const height = inner.bottom - inner.top;
+  for (let i = 0; i < CUSHION; i++) {
+    const point = run[end + inwards * i]!;
+    // Fuller than the arc of a circle, so that even the tip is plump.
+    const round = Math.cbrt(1 - (1 - (i + 1) / (CUSHION + 1)) ** 3);
+    // Rising gently all the way, or the cushion would show as a shelf beside the pile.
+    const share = TIP_FULLNESS + ((1 - TIP_FULLNESS) * i) / CUSHION;
+    point.top = Math.min(point.top, point.bottom - height * share * round);
+  }
+}
+
+/** Thin snow trailing down a corner. Left out, the stretch ends in a full round lip. */
+function isDrip(field: SnowField, column: number, kind: SurfaceKind): boolean {
+  const drop = field.base[column]!;
+  return kind !== 'ground' && drop > OVER_A_CORNER && field.depth[column]! < Math.max(THIN_LIP, DRIP_SHARE * drop);
 }
 
 /** The smallest box around the runs, or null when there is no snow. */

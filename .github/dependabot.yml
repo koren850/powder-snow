@@ -1,0 +1,14 @@
+# Keeps the pinned actions and the development tools current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      development-tools:
+        dependency-type: development
