@@ -74,6 +74,16 @@ describe('copied code, on an empty page', () => {
   });
 });
 
+describe('copied code, where a snowman cannot stand', () => {
+  for (const settings of [{ maxStack: 1 }, { maxBalls: 2 }]) {
+    it(`promises none with ${JSON.stringify(settings)}`, () => {
+      const code = writeCode({ preset: 'claude-style', settings, hasSurfaces: true, hasSolids: false });
+      expect(code).toContain('snow.pile(');
+      expect(code).not.toMatch(/snowman/i);
+    });
+  }
+});
+
 describe('a value', () => {
   it('is written the same in the panel and in the help popup', () => {
     const amount = SETTINGS.amount as NumberSpec;

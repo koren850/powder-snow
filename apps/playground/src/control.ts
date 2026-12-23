@@ -4,6 +4,7 @@ import { create } from './dom';
 import { openHelp } from './help';
 import { formatValue, nearestStop, sliderStops, type NumberSpec } from './scale';
 import type { Store } from './store';
+import { fitText } from './text';
 
 interface Field {
   elements: HTMLElement[];
@@ -58,9 +59,14 @@ function color(id: string, label: string, change: Change): Field {
   };
 }
 
+/** No `maxlength`: it counts UTF-16 units and would cut an emoji in half, while the library counts code points. */
 function textInput(id: string, maxLength: number, change: Change): Field {
-  const input = create('input', { id, type: 'text', maxLength, placeholder: 'none', autocomplete: 'off' });
-  input.addEventListener('input', () => change(input.value));
+  const input = create('input', { id, type: 'text', placeholder: 'none', autocomplete: 'off' });
+  input.addEventListener('input', () => {
+    const text = fitText(input.value, maxLength);
+    if (text !== input.value) input.value = text;
+    change(text);
+  });
   return {
     elements: [input],
     show(value) {
@@ -99,7 +105,7 @@ export function createControl(name: keyof Settings, store: Store): HTMLElement {
 
   const help = create('button', { type: 'button', className: 'help', textContent: '?' });
   help.setAttribute('aria-label', `About ${fullName}`);
-  help.addEventListener('click', () => openHelp(name, help, { snow: store.snow, settings: store.snow.settings }));
+  help.addEventListener('click', () => openHelp(name, help, store));
 
   const caption = create(
     'label',

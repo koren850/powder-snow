@@ -1,20 +1,18 @@
 /** The small popup by a "?", and the larger one behind "More info". */
-import type { Snow } from 'powder-snow';
 import { SETTING_HELP, type Settings } from 'powder-snow/settings';
 import { create } from '../dom';
+import type { Store } from '../store';
 import { button, isPageDark } from './dom';
 import { formatValue } from './format';
 import { demoFor, demoSettings, type Demo } from './scenes';
 import { showOnPage } from './show-on-page';
 import { createStage, type Stage } from './stage';
-import { addStyles } from './styles';
+import { addStyles, WIDTH } from './styles';
 
-export interface HelpContext {
-  snow: Snow;
-  settings: Readonly<Settings>;
-}
+export type HelpContext = Pick<Store, 'snow' | 'subscribe'>;
 
-const SHEET_BELOW = 600; // px of window width: narrower ones get the popup as a sheet at the bottom
+const SHEET_BELOW = 600; // px of window width, or of height without room beside the setting: the popup is a sheet below
+const REPLAY_AFTER = 300; // ms after the last change of a setting, so that a moving slider does not restart the demos
 const EDGE = 12; // px kept free around the popup
 const SCENE_HEIGHT = 180; // px
 
@@ -25,6 +23,8 @@ let open: { anchor: HTMLElement; close: Close } | null = null;
 /** Two scenes side by side with their values under them. Nothing runs until `play`. */
 function createComparison(name: keyof Settings, demo: Demo, context: HelpContext) {
   const stages: Stage[] = [];
+  let playing = ''; // the settings the repeating demos run with, as text
+  let timer: number | undefined;
   const figures = (['low', 'high'] as const).map((side) => {
     const value = demo[side];
     const caption = create('figcaption', {}, formatValue(name, value));
@@ -41,22 +41,33 @@ function createComparison(name: keyof Settings, demo: Demo, context: HelpContext
   row.setAttribute('role', 'img');
   row.setAttribute('aria-label', description);
 
+  // The theme demo compares a dark page with a light one.
+  const isDark = (value: Demo['low']) => (name === 'theme' ? value === 'dark' : isPageDark());
+  const settingsFor = (value: Demo['low']) =>
+    demoSettings(name, value, demo.scene, context.snow.settings, isDark(value));
+  const settingsAsText = () => JSON.stringify(figures.map(({ value }) => settingsFor(value)));
+
   function destroy(): void {
+    clearTimeout(timer);
     for (const stage of stages.splice(0)) stage.destroy();
   }
 
   function play(once: boolean, ended: () => void): void {
     destroy();
+    playing = once ? '' : settingsAsText();
     for (const { value, holder } of figures) {
-      const width = holder.clientWidth;
-      // The theme demo compares a dark page with a light one.
-      const dark = name === 'theme' ? value === 'dark' : isPageDark();
-      const settings = demoSettings(name, value, demo.scene, context.settings, dark);
-      const size = { width, height: SCENE_HEIGHT, dark };
-      stages.push(createStage(holder, demo.scene, size, settings, { once, ended }));
+      const size = { width: holder.clientWidth, height: SCENE_HEIGHT, dark: isDark(value) };
+      stages.push(createStage(holder, demo.scene, size, settingsFor(value), { once, ended }));
     }
   }
-  return { row, play, destroy };
+
+  /** Starts repeating demos again if the page's settings have changed how they look. */
+  function follow(): void {
+    clearTimeout(timer);
+    if (!playing || playing === settingsAsText()) return;
+    timer = window.setTimeout(() => play(false, () => {}), REPLAY_AFTER);
+  }
+  return { row, play, follow, destroy };
 }
 
 /** With reduced motion nothing moves until it is asked for, and then only once. */
@@ -79,17 +90,23 @@ function startDemos(comparison: ReturnType<typeof createComparison>): HTMLElemen
 /** The row of the setting that is being explained: its name, its "?" and its control. */
 const rowOf = (anchor: HTMLElement) => anchor.closest<HTMLElement>('.control') ?? anchor;
 
+/** A sheet at the bottom, low enough to leave the setting in view above it. */
+function placeSheet(box: HTMLElement, row: DOMRect): void {
+  box.classList.add('snow-help-sheet');
+  box.style.left = box.style.top = '';
+  box.style.maxHeight = `${innerHeight - row.height - 2 * EDGE}px`;
+  // The page gets longer by the sheet's height, or a setting near its end could not be scrolled clear of the sheet.
+  document.body.style.marginBottom = `${box.offsetHeight}px`;
+}
+
 /** Beside the setting where there is room, so that the control it explains can still be used. */
 function place(box: HTMLElement, anchor: HTMLElement): void {
-  const sheet = innerWidth < SHEET_BELOW;
-  box.classList.toggle('snow-help-sheet', sheet);
-  if (sheet) {
-    box.style.left = box.style.top = '';
-    return;
-  }
   const row = rowOf(anchor).getBoundingClientRect();
+  const beside = row.left - WIDTH[box.classList.contains('snow-help-wide') ? 'wide' : 'small'] - EDGE;
+  if (innerWidth < SHEET_BELOW || (beside < EDGE && innerHeight < SHEET_BELOW)) return placeSheet(box, row);
+  box.classList.remove('snow-help-sheet');
+  box.style.maxHeight = document.body.style.marginBottom = '';
   const lowest = innerHeight - box.offsetHeight - EDGE;
-  const beside = row.left - box.offsetWidth - EDGE;
   const below = row.bottom + 8;
   const above = row.top - 8 - box.offsetHeight;
   const left = beside >= EDGE ? beside : Math.min(row.left, innerWidth - box.offsetWidth - EDGE);
@@ -111,10 +128,17 @@ function shieldFromSnow(box: HTMLElement): void {
 }
 
 /** Adds the longer text and the two demos under the short sentence. */
-function expand(box: HTMLElement, name: keyof Settings, anchor: HTMLElement, context: HelpContext, close: Close) {
+function expand(
+  box: HTMLElement,
+  name: keyof Settings,
+  anchor: HTMLElement,
+  context: HelpContext,
+  close: Close,
+  signal: AbortSignal,
+) {
   const demo = demoFor(name);
   const comparison = createComparison(name, demo, context);
-  const current = `Now on this page: ${formatValue(name, context.settings[name])}`;
+  const current = create('p', { className: 'snow-help-note' });
   const show = button('Show on page', 'snow-help-button', () => {
     close(false);
     showOnPage(name, demo, context, anchor);
@@ -125,8 +149,14 @@ function expand(box: HTMLElement, name: keyof Settings, anchor: HTMLElement, con
   place(box, anchor);
   const play = startDemos(comparison);
   const actions = create('div', { className: 'snow-help-actions' }, ...(play ? [play] : []), show);
-  box.append(actions, create('p', { className: 'snow-help-note' }, current));
+  box.append(actions, current);
+  const stopFollowing = context.subscribe(() => {
+    current.textContent = `Now on this page: ${formatValue(name, context.snow.settings[name])}`;
+    comparison.follow();
+  });
+  signal.addEventListener('abort', stopFollowing);
   place(box, anchor);
+  uncover(box, anchor);
   (play ?? show).focus({ preventScroll: true });
   return comparison;
 }
@@ -151,7 +181,14 @@ function listenWhileOpen(box: HTMLElement, anchor: HTMLElement, close: Close, si
     },
     { signal, capture: true },
   );
-  addEventListener('resize', () => place(box, anchor), { signal });
+  let width = innerWidth;
+  const placeAgain = () => {
+    place(box, anchor);
+    // Only when a phone is turned: its height also changes while scrolling, and that must not scroll the page back.
+    if (innerWidth !== width) uncover(box, anchor);
+    width = innerWidth;
+  };
+  addEventListener('resize', placeAgain, { signal });
   addEventListener('scroll', () => place(box, anchor), { signal, capture: true, passive: true });
   // The popup sits at the end of the page, so tabbing out of it has to lead back to its "?".
   box.addEventListener('keydown', (event) => {
@@ -168,7 +205,8 @@ function listenWhileOpen(box: HTMLElement, anchor: HTMLElement, close: Close, si
 function uncover(box: HTMLElement, anchor: HTMLElement): void {
   if (!box.classList.contains('snow-help-sheet')) return;
   const row = rowOf(anchor);
-  if (row.getBoundingClientRect().bottom > box.getBoundingClientRect().top) row.scrollIntoView({ block: 'start' });
+  const { top, bottom } = row.getBoundingClientRect();
+  if (top < 0 || bottom > box.getBoundingClientRect().top) row.scrollIntoView({ block: 'start' });
 }
 
 export function openHelp(name: keyof Settings, anchor: HTMLElement, context: HelpContext): void {
@@ -187,6 +225,7 @@ export function openHelp(name: keyof Settings, anchor: HTMLElement, context: Hel
     comparison?.destroy();
     listeners.abort();
     box.remove();
+    document.body.style.marginBottom = '';
     anchor.setAttribute('aria-expanded', 'false');
     open = null;
     if (restoreFocus) anchor.focus();
@@ -197,7 +236,7 @@ export function openHelp(name: keyof Settings, anchor: HTMLElement, context: Hel
   const title = create('div', { className: 'snow-help-title' }, create('strong', {}, help.label), closeButton);
   const moreButton = button('More info', 'snow-help-button', () => {
     moreButton.remove();
-    comparison = expand(box, name, anchor, context, close);
+    comparison = expand(box, name, anchor, context, close, listeners.signal);
   });
   box.append(title, create('p', {}, help.short), moreButton);
 

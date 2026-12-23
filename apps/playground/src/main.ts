@@ -2,7 +2,8 @@
 import './style.css';
 import { createSnow } from 'powder-snow';
 import { setUpActions } from './actions';
-import { NARROW_SCENE, setUpBoxes } from './boxes';
+import { NARROW_SCENE } from './box-layout';
+import { setUpBoxes } from './boxes';
 import { ARRIVAL_MINUTES, SOLID_CLASS, SURFACE_CLASS } from './code';
 import { byId } from './dom';
 import { readLink } from './link';

@@ -64,7 +64,7 @@ export function showOnPage(name: keyof Settings, demo: Demo, context: HelpContex
     heading.textContent = `${SETTING_HELP[name].label}: ${formatValue(name, value)} (${step})`;
     stage?.destroy();
     holder.replaceChildren();
-    const settings = demoSettings(name, value, demo.scene, context.settings, stageDark);
+    const settings = demoSettings(name, value, demo.scene, context.snow.settings, stageDark);
     // At full size the motion itself shows; only the pictures of where balls have been still help.
     stage = createStage(holder, demo.scene, size, settings, { trails: demo.scene.trail === 'strobe' });
     const { shortest, longest } = SECONDS_PER_VALUE;

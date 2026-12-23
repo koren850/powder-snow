@@ -1,5 +1,6 @@
 /** The buttons under the scene that act on the snow. */
 import { byId } from './dom';
+import { snowmanProblem } from './snowman';
 import { announce } from './status';
 import type { Store } from './store';
 
@@ -18,6 +19,8 @@ export function setUpActions(store: Store, scene: HTMLElement): void {
     announce(snow.addBall({ x: somewhere() }) ? 'Ball added.' : 'No room for a ball there.');
   });
   on('add-snowman', () => {
+    const problem = snowmanProblem(snow.settings);
+    if (problem) return announce(problem);
     startPlaying();
     announce(snow.addSnowman({ x: somewhere() }) ? 'Snowman added.' : 'No room for a snowman there.');
   });

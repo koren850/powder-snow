@@ -172,3 +172,179 @@ test('the help popup does not cover the slider it explains, and writes values as
   expect(await clear()).toBe(true);
   await expect(popup).toContainText('Now on this page: 1.0×');
 });
+
+/** How many pixels of lying snow are drawn over the headline. Open the page without flakes, or they count too. */
+const snowOnWords = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-powder-snow]')!;
+    const frame = canvas.getBoundingClientRect();
+    const scale = canvas.width / frame.width;
+    let count = 0;
+    for (const line of document.querySelectorAll<HTMLElement>('.invitation h1, .invitation p')) {
+      if (!line.offsetHeight) continue;
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const text = range.getBoundingClientRect();
+      const { data } = canvas
+        .getContext('2d')!
+        .getImageData(
+          (text.left - frame.left) * scale,
+          (text.top - frame.top) * scale,
+          text.width * scale,
+          text.height * scale,
+        );
+      for (let index = 3; index < data.length; index += 4) if (data[index]! > 40) count++;
+    }
+    return count;
+  });
+
+const overlappingBoxes = (page: Page) =>
+  page.evaluate(() => {
+    const rects = [...document.querySelectorAll('.box:not([hidden])')].map((box) => box.getBoundingClientRect());
+    return rects.filter((a, index) =>
+      rects.some(
+        (b, other) => other > index && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+      ),
+    ).length;
+  });
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 720],
+  [1366, 657],
+  [1024, 768],
+  [1000, 700],
+  [844, 390],
+  [768, 1024],
+  [390, 844],
+  [320, 568],
+] as const) {
+  test(`at ${width} x ${height} the snow leaves the headline free, whatever the panel does`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, '#amount=0');
+    for (let press = 0; press < 3; press++) {
+      if (press > 0) await page.click('#panel-toggle');
+      await page.waitForTimeout(400); // the boxes and then the snow follow the new size
+      expect(await snowOnWords(page)).toBe(0);
+      expect(await overlappingBoxes(page)).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+test('a box the visitor has moved stays there when the panel closes', async ({ page }) => {
+  await open(page);
+  await page.locator('#box-card .move-handle').press('ArrowLeft');
+  const before = (await boxes(page))[0];
+  await page.click('#panel-toggle');
+  await page.waitForTimeout(200);
+  expect((await boxes(page))[0]).toBe(before);
+});
+
+test('a message goes away although another one is shown in the dialog', async ({ page }) => {
+  await open(page);
+  await page.click('#add-ball');
+  await page.click('#share');
+  await page.click('#output button[type=submit]');
+  await expect(page.locator('#status')).not.toHaveText('');
+  await expect(page.locator('#status')).toHaveText('');
+});
+
+test('"Let it fall" is not passed on in code or links, but the same choice in the settings is', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await page.click('#motion-allow');
+  await expect(page.locator('#motion-note')).toBeHidden();
+  await page.getByRole('button', { name: /Moon/ }).click();
+  await expect(page.locator('#motion-note')).toBeHidden();
+  await page.click('#share');
+  expect(new URL(page.url()).hash).toBe('#preset=moon');
+  await page.click('#output button[type=submit]');
+  await page.click('#copy-code');
+  await expect(page.locator('#output-text')).not.toContainText('reducedMotion');
+  await page.click('#output button[type=submit]');
+
+  await page.click('#all-settings');
+  await page.selectOption('#setting-reducedMotion', 'respect');
+  await page.selectOption('#setting-reducedMotion', 'ignore');
+  await page.click('#copy-code');
+  await expect(page.locator('#output-text')).toContainText("reducedMotion: 'ignore'");
+});
+
+test('the page works where the browser blocks storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    });
+  });
+  await open(page);
+  await expect(page.locator('#setting-amount')).toBeVisible();
+  const before = await page.locator('html').getAttribute('data-theme');
+  await page.click('#theme');
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', before!);
+});
+
+test('an open help popup follows the settings', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const popup = page.getByRole('dialog', { name: 'Amount' });
+  await page.getByRole('button', { name: /About .*Amount/ }).click();
+  await page.locator('#setting-amount').fill('0');
+  await page.getByRole('button', { name: 'More info' }).click();
+  await expect(popup).toContainText('Now on this page: 0.0×');
+  await page.locator('#setting-amount').press('End');
+  const shown = await page.locator('.control:has(#setting-amount) output').textContent();
+  await expect(popup).toContainText(`Now on this page: ${shown}`);
+
+  // The demos start over when the look of the page's snow changes.
+  const demo = await popup.locator('iframe').first().elementHandle();
+  await page.evaluate(() => (location.hash = '#snowColor=%23ff0000'));
+  await expect.poll(() => demo!.evaluate((frame) => frame.isConnected)).toBe(false);
+  await expect(popup.locator('iframe')).toHaveCount(2);
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [320, 568],
+  [667, 375],
+] as const) {
+  test(`help leaves its setting in view on a ${width} x ${height} phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await page.click('#panel-toggle');
+    await page.click('#all-settings');
+    for (const name of ['Falling snow: Amount', 'World: Gravity']) {
+      const help = page.getByRole('button', { name: `About ${name}` });
+      const row = page.locator('.control').filter({ has: help });
+      await help.click();
+      for (const expanded of [false, true]) {
+        if (expanded) await page.getByRole('button', { name: 'More info' }).click();
+        const setting = (await row.boundingBox())!;
+        const popup = (await page.locator('.snow-help').boundingBox())!;
+        expect(setting.y).toBeGreaterThanOrEqual(0);
+        expect(setting.y + setting.height).toBeLessThanOrEqual(popup.y);
+        expect(popup.y + popup.height).toBeLessThanOrEqual(height + 1);
+      }
+      await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+    }
+  });
+}
+
+test('the emoji field takes a whole family and never half an emoji', async ({ page }) => {
+  await open(page);
+  await page.click('#all-settings');
+  const field = page.locator('#setting-emoji');
+  await field.focus();
+  await page.keyboard.insertText('👨‍👩‍👧‍👦');
+  await expect(field).toHaveValue('👨‍👩‍👧‍👦');
+  await page.keyboard.insertText('👨‍👩‍👧‍👦');
+  await expect(field).toHaveValue('👨‍👩‍👧‍👦');
+});
+
+test('Add snowman says which setting is in the way', async ({ page }) => {
+  await open(page, '#maxStack=1');
+  await page.click('#add-snowman');
+  await expect(page.locator('#status')).toHaveText('For a snowman, set "Tallest stack" to 2 or more.');
+});

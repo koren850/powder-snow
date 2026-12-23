@@ -38,7 +38,7 @@ function forgetStaleLink(store: Store): void {
 }
 
 export function setUpOutput(store: Store, scene: HTMLElement): void {
-  const has = (className: string) => scene.querySelector(`.${className}`) !== null;
+  const has = (className: string) => scene.querySelector(`.${className}:not([hidden])`) !== null;
   byId('copy-code').addEventListener('click', () => {
     const code = writeCode({
       preset: store.snow.preset,

@@ -1,24 +1,14 @@
 /** Boxes that can be moved, resized and told what to do with the snow. */
-import { BOX_PLANS, type BoxPlan, type Role } from './box-layout';
+import { BOX_PLANS, layOut, SMALLEST, type Bounds, type BoxPlan, type Role } from './box-layout';
 import { SOLID_CLASS, SURFACE_CLASS } from './code';
-import { create } from './dom';
+import { byId, create } from './dom';
 
 const ROLES: readonly { role: Role; label: string }[] = [
   { role: 'surface', label: 'Snow lands here' },
   { role: 'solid', label: 'Balls hit it' },
   { role: 'ignored', label: 'Ignored' },
 ];
-export const NARROW_SCENE = 760; // px; below this the boxes are stacked instead of spread
-const MARGIN = 14; // px kept between a starting box and the edge of the scene
-const SMALLEST = { width: 250, height: 96 }; // px, room for the three choices above the resize handle
 const KEY_STEP = 12; // px moved by one press of an arrow key
-
-interface Bounds {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
 
 const between = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
 
@@ -38,6 +28,12 @@ function boundsOf(box: HTMLElement): Bounds {
 function changed(start: Bounds, resize: boolean, dx: number, dy: number): Bounds {
   if (resize) return { ...start, width: start.width + dx, height: start.height + dy };
   return { ...start, left: start.left + dx, top: start.top + dy };
+}
+
+/** From now on the box stays where the visitor put it. */
+function moveByHand(box: HTMLElement, scene: HTMLElement, bounds: Bounds): void {
+  box.dataset.moved = '';
+  place(box, scene, bounds);
 }
 
 function applyRole(box: HTMLElement, role: Role): void {
@@ -75,7 +71,7 @@ function handle(box: HTMLElement, scene: HTMLElement, resize: boolean, label: st
     const step = steps[event.key];
     if (!step) return;
     event.preventDefault();
-    place(box, scene, changed(boundsOf(box), resize, ...step));
+    moveByHand(box, scene, changed(boundsOf(box), resize, ...step));
   });
   return button;
 }
@@ -114,31 +110,33 @@ function enableDragging(scene: HTMLElement): void {
   window.addEventListener('pointermove', (event) => {
     if (drag?.id !== event.pointerId) return;
     const bounds = changed(drag.start, drag.resize, event.clientX - drag.x, event.clientY - drag.y);
-    place(drag.box, scene, bounds);
+    moveByHand(drag.box, scene, bounds);
   });
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
 }
 
+/** Puts the boxes where they fit the scene as it is now, except those the visitor has moved. */
+function arrange(scene: HTMLElement): void {
+  const words = scene.querySelector<HTMLElement>('.invitation')!;
+  const places = layOut({
+    width: scene.clientWidth,
+    height: scene.clientHeight,
+    wordsRight: words.offsetLeft + words.offsetWidth,
+    wordsBottom: words.offsetTop + words.offsetHeight,
+  });
+  for (const { id } of BOX_PLANS) {
+    const box = byId(id);
+    const bounds = places[id];
+    box.hidden = bounds === null;
+    if (bounds) place(box, scene, 'moved' in box.dataset ? boundsOf(box) : bounds);
+  }
+}
+
 /** Adds the boxes to the scene. `onChange` runs when a box is told to do something else. */
 export function setUpBoxes(scene: HTMLElement, onChange: () => void): void {
-  const narrow = scene.clientWidth < NARROW_SCENE;
-  for (const plan of BOX_PLANS) {
-    const share = narrow ? plan.narrow : plan.wide;
-    if (!share) continue;
-    const box = createBox(plan, scene, onChange);
-    scene.append(box);
-    const width = Math.min(plan.width, scene.clientWidth - 2 * MARGIN);
-    const height = narrow ? SMALLEST.height : plan.height;
-    place(box, scene, {
-      width,
-      height,
-      left: MARGIN + share.x * (scene.clientWidth - width - 2 * MARGIN),
-      top: share.y * (scene.clientHeight - height - MARGIN),
-    });
-  }
-  new ResizeObserver(() => {
-    for (const box of scene.querySelectorAll<HTMLElement>('.box')) place(box, scene, boundsOf(box));
-  }).observe(scene);
+  scene.append(...BOX_PLANS.map((plan) => createBox(plan, scene, onChange)));
+  arrange(scene);
+  new ResizeObserver(() => arrange(scene)).observe(scene);
   enableDragging(scene);
 }

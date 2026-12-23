@@ -3,10 +3,27 @@ import { byId } from './dom';
 
 const CHOSEN = 'powder-snow-theme';
 
+// Kept for this tab, so that "Start over" does not undo the visitor's choice. A browser that blocks storage throws, and
+// then the choice lasts until the page is loaded again.
+function readChoice(): string | null {
+  try {
+    return sessionStorage.getItem(CHOSEN);
+  } catch {
+    return null;
+  }
+}
+
+function keepChoice(theme: string): void {
+  try {
+    sessionStorage.setItem(CHOSEN, theme);
+  } catch {
+    // Not kept.
+  }
+}
+
 export function setUpTheme(onChange: () => void): void {
   const button = byId('theme');
-  // Kept for this tab, so that "Start over" does not undo the visitor's choice.
-  const chosen = sessionStorage.getItem(CHOSEN);
+  const chosen = readChoice();
   let dark = chosen ? chosen === 'dark' : !matchMedia('(prefers-color-scheme: light)').matches;
   const apply = () => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -16,7 +33,7 @@ export function setUpTheme(onChange: () => void): void {
   };
   button.addEventListener('click', () => {
     dark = !dark;
-    sessionStorage.setItem(CHOSEN, dark ? 'dark' : 'light');
+    keepChoice(dark ? 'dark' : 'light');
     apply();
   });
   apply();

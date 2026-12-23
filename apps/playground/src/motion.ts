@@ -10,7 +10,7 @@ export function setUpMotionNote(store: Store): void {
   asked.addEventListener('change', update);
   byId('motion-allow').addEventListener('click', () => {
     byId('add-ball').focus(); // the note and its button are about to disappear
-    store.set({ reducedMotion: 'ignore' });
+    store.setForThisVisit({ reducedMotion: 'ignore' });
   });
   store.subscribe(update);
 }

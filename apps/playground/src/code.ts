@@ -1,5 +1,6 @@
 /** Writes the createSnow call that gives what is on screen. */
 import { resolveSettings, type PresetName, type Settings } from 'powder-snow/settings';
+import { snowmanProblem } from './snowman';
 
 export const SURFACE_CLASS = 'snow-surface';
 export const SOLID_CLASS = 'snow-solid';
@@ -18,10 +19,11 @@ function literal(value: unknown): string {
 }
 
 /** Snow starts empty and builds up slowly, so the code begins as the playground does. */
-function arrival({ interactive, stickiness }: Settings): string[] {
+function arrival(settings: Settings): string[] {
   const pile = `snow.pile(${ARRIVAL_MINUTES});`;
-  // A background that cannot be touched, or snow that does not stick, has no use for a snowman.
-  if (!interactive || stickiness === 0) return ['// Start with snow already lying.', pile];
+  // A background that cannot be touched has no use for a snowman, and in snow that does not stick it falls apart.
+  const pointless = !settings.interactive || settings.stickiness === 0;
+  if (pointless || snowmanProblem(settings)) return ['// Start with snow already lying.', pile];
   return ['// Start with snow already lying, and a snowman.', pile, 'snow.addSnowman({ size: 0.8 });'];
 }
 

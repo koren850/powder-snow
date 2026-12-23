@@ -271,6 +271,9 @@ button.primary {
   .invitation p {
     display: none;
   }
+}
+/* A new ball or snowman can stand where the words are. */
+@container (width < 760px) {
   .invitation {
     transition: opacity 0.6s;
   }
@@ -354,6 +357,7 @@ button.primary {
   display: none;
   grid-template-columns: auto auto 1fr auto;
   align-items: center;
+  scroll-margin-top: 10px; /* scrolled to the top of a phone's screen when its help opens below it */
   column-gap: 6px;
   min-height: 36px;
 }
@@ -690,12 +694,14 @@ dialog form {
   }
   .actions {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    /* As wide as their words, and narrower rather than off the screen: on the smallest phones the words wrap. */
+    grid-template-columns: repeat(3, minmax(0, auto));
     gap: 6px;
   }
   .actions button {
     min-height: 40px;
-    padding: 0 8px;
+    padding: 0 6px;
+    white-space: normal;
   }
   #reset {
     grid-column: span 2;
@@ -754,6 +760,31 @@ dialog form {
   }
   .credit {
     padding-block: 6px;
+  }
+}
+/* Beside the panel there is only room for one box above the other, which takes more height. */
+@media (min-width: 761px) and (max-width: 920px) and (max-height: 820px) {
+  .workspace {
+    grid-template-rows: minmax(440px, 1fr) auto;
+  }
+}
+/* A phone on its side: the cards keep only their names, or the snow would start below the screen. */
+@media (min-width: 761px) and (max-height: 500px) {
+  .preview,
+  .preset-short {
+    display: none;
+  }
+  .preset {
+    padding-block: 8px;
+  }
+  .badge {
+    position: static;
+  }
+  .preset-about {
+    display: block;
+    padding: 0 18px 6px;
+    color: var(--ink-soft);
+    font-size: 12px;
   }
 }
 

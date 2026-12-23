@@ -1,6 +1,8 @@
 /** The popup's looks, added to the page the first time it is needed. */
 import { create } from '../dom';
 
+export const WIDTH = { small: 300, wide: 500 }; // px
+
 const STYLES = `
 .snow-help, .snow-help-overlay {
   --help-background: var(--surface-raised); --help-text: var(--ink); --help-soft: var(--ink-soft);
@@ -9,13 +11,13 @@ const STYLES = `
 }
 .snow-help *, .snow-help-overlay * { box-sizing: border-box; }
 .snow-help {
-  position: fixed; z-index: 2147483000; width: min(300px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+  position: fixed; z-index: 2147483000; width: min(${WIDTH.small}px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
   overflow: auto; overscroll-behavior: contain; padding: 14px 16px; background: var(--help-background);
   border: 1px solid var(--help-line); border-radius: 14px; box-shadow: 0 12px 36px #0005;
 }
-.snow-help.snow-help-wide { width: min(500px, calc(100vw - 24px)); }
+.snow-help.snow-help-wide { width: min(${WIDTH.wide}px, calc(100vw - 24px)); }
 .snow-help.snow-help-sheet {
-  left: 0; right: 0; bottom: 0; top: auto; width: 100%; max-height: 88vh; max-height: 88dvh;
+  left: 0; right: 0; bottom: 0; top: auto; width: 100%;
   border-radius: 16px 16px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 .snow-help p { margin: 4px 0 10px; }
