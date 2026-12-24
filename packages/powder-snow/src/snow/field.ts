@@ -4,7 +4,7 @@
  */
 import { roundedTop } from '../geometry';
 import { clamp } from '../math';
-import { CELL, type SnowField, type Surface } from '../model';
+import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
 
 export const LIP = 6; // px of snow that can hang past each end of an element
 const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
@@ -23,6 +23,7 @@ export function createField(width: number, radius: number): SnowField {
     firm: new Float64Array(columns),
     cap: new Float64Array(columns).fill(Infinity), // until setCapacity works it out
     ceiling: new Float64Array(columns).fill(Infinity),
+    flow: new Float64Array(columns),
     flux: 0,
     awake: false,
     version: 0,
@@ -50,8 +51,8 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
     }
   }
 
-  const { columns, base, depth, firm, cap, ceiling } = fresh;
-  Object.assign(field, { columns, base, depth, firm, cap, ceiling });
+  const { columns, base, depth, firm, cap, ceiling, flow } = fresh;
+  Object.assign(field, { columns, base, depth, firm, cap, ceiling, flow });
   markChanged(field);
 }
 
@@ -118,7 +119,10 @@ export function addSnow(surface: Surface, x: number, area: number, spread: numbe
       left -= added * CELL;
     }
   }
-  if (left < area) markChanged(field);
+  if (left < area) {
+    shake(field, first, last);
+    markChanged(field);
+  }
   // Rounding leaves dust of 1e-13 px²; handed back, each speck would fly off as a crumb.
   return left > 1e-9 ? left : 0;
 }
@@ -132,6 +136,7 @@ export function takeAbove(surface: Surface, column: number, y: number): number {
   if (taken <= 0) return 0;
   field.depth[column] = kept;
   field.firm[column] = kept;
+  shake(field, column, column);
   markChanged(field);
   return taken * CELL;
 }
@@ -158,13 +163,27 @@ export function takeNear(surface: Surface, x: number, halfWidth: number, area: n
     field.firm[column] = Math.min(field.firm[column]!, field.depth[column]!);
     taken += removed * CELL;
   }
-  if (taken > 0) markChanged(field);
+  if (taken > 0) {
+    shake(field, first, last);
+    markChanged(field);
+  }
   return taken;
 }
 
 /** All snow belonging to a field, including what the wind has lifted and not yet put down. */
 export function totalArea(field: SnowField): number {
   return columnSum(field.depth) * CELL + field.flux;
+}
+
+/**
+ * Sets off what hangs between the angles at which snow starts and stops: call where something touches the snow.
+ * Takes the columns touched; their neighbours feel it too.
+ */
+function shake(field: SnowField, first: number, last: number): void {
+  const { flow } = field;
+  for (let edge = Math.max(0, first - 2); edge <= Math.min(field.columns - 2, last + 1); edge++) {
+    if (flow[edge] === 0) flow[edge] = SHAKEN;
+  }
 }
 
 /** Call after changing the shape: it must be painted again and may now be too steep. */

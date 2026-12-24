@@ -23,7 +23,8 @@ import { applyStartDepth } from './snow/capacity';
 import { drift, DRIFTING_WIND } from './snow/drift';
 import { markChanged, totalArea } from './snow/field';
 import { grow } from './snow/grow';
-import { creep, slide } from './snow/settle';
+import { throwGrains } from './snow/flow';
+import { creep, relax, slide } from './snow/settle';
 
 const FLAKE_CAPACITY = 3000;
 const GRAIN_CAPACITY = 600;
@@ -163,7 +164,7 @@ export class World implements HandContext {
         if (!surface.active) continue;
         this.ledger.created += grow(surface, dt, this.age, this.settings);
         creep(surface, dt);
-        slide(surface, this.settings, this.spill);
+        relax(surface, this.settings, this.spill);
       }
     }
     this.balls.wakeAll();
@@ -218,6 +219,7 @@ export class World implements HandContext {
       if (!surface.active) continue;
       slide(surface, settings, this.spill, 1 / SLIDE_EVERY, this.steps % SLIDE_EVERY === 0);
       if (this.steps % SLIDE_EVERY === 0) {
+        throwGrains(surface, settings, this.spill);
         drift(surface, SLIDE_EVERY * STEP, wind, settings, this.spill);
       }
       if (this.steps % GROW_EVERY === 0) {

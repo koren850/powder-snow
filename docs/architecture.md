@@ -266,6 +266,7 @@ This is what stops balls sinking into the snow or being pushed uphill. Each colu
 already been pressed. The rest is `loose`.
 
 - A free ball rests on the line through `base - depth + min(loose, sink)`, where `sink = 1 + 0.04 · radius` px.
+- The floor under the ball (a push within 25° of straight up) counts even when a wall on the same side is nearer.
 - Contacts are against that line: the nearest point left of the centre and the nearest right of it (at most two, so
   dips are stable). A centre below the line gets a normal straight up. Snow normals never point down.
 - The end of a segment counts only where the line bends over there, so flat snow touches a ball once, under its centre.
@@ -414,12 +415,20 @@ depth -= change · dt / 3 ;  q += change
 
 ### 4.10 Sliding and creep
 
-- **Slide:** if neighbouring columns differ by more than `3 · s`, move a quarter of the excess downhill. `s` is
-  `0.9 · steepness` for loose snow and `2.5 · steepness` when the higher column is firm (walls and tracks stay).
-  Two passes in opposite directions on every step, each moving half that much: the full amount on every second step
-  made a ploughed face jump between steep and flat at 30 Hz, and one full pass a step made the top of the heap flicker.
-  Snow past an element's end falls as crumbs, checked on every second step.
-- **Crests:** a loose top bent more sharply than a soft mound crumbles outwards, or heaps came out as pyramids.
+- **Slide** (`snow/flow.ts`): every edge between two columns has a speed. A face of loose snow gives way when it rises
+  more than `0.97 · steepness` px per px (44°), or `0.79 · steepness` (38°) when something has just touched it
+  (`addSnow`, `takeAbove`, `takeNear`) or a slide next to it has reached it. It then speeds up with
+  `g · (slope − 0.79 · steepness) / sqrt(1 + slope²)`, which brakes on a gentler slope, so a fast slide runs on a
+  little (at most 14 % of the stopping slope) and stops: a collapsed column ends at about 36°. Pressed snow starts at
+  2.5 and stops at 2.2. Gravity only sets the clock: on the moon a slide takes the same course 2.4 times as slowly.
+  Four substeps a step, swept each way in turn.
+- **Grains:** on each side, the fastest edge above 60 px/s throws 6 px² of grains every second step (`spray`), at 0.3
+  of the slide's speed so that they hop down the face, and never into the bare track beside a heap.
+- **Ends:** snow standing steeper than 0.9 (firm: 2.5) over an element's end falls off as crumbs, with the speed of
+  the slide behind it, checked on every second step.
+- **Piling ahead** (`pile()`): no time to watch a slide, so a quarter of the excess over 0.9 moves downhill per pass.
+- **Crests:** a loose top bent more sharply than a soft mound crumbles towards its lower sides, at most 60 px/s, or
+  heaps came out as pyramids.
 - **Creep:** slow diffusion, 2 px²/s, keeps the top smooth: small bumps go in seconds, broad hills stay.
 
 ### 4.11 Growth
@@ -520,6 +529,7 @@ import type { Settings } from './settings/definitions';
 export const CELL = 3;                                    // px per snow column
 export const STEP = 1 / 60;                               // s
 export const GRAVITY = 1500;                              // px/s² at gravity 1
+export const SHAKEN = -1;                                 // in SnowField.flow: a resting edge just touched
 export interface Rect { x: number; y: number; width: number; height: number }
 export type SurfaceKind = 'surface' | 'solid' | 'ground';
 export interface SurfaceSpec extends Rect { id: number; radius: number; kind: 'surface' | 'solid'; active: boolean }
@@ -536,6 +546,7 @@ export interface SnowField {
   firm: Float64Array;         // the pressed part of depth, never more than depth
   cap: Float64Array;          // natural maximum depth
   ceiling: Float64Array;      // maximum allowed by balls above; Infinity when free
+  flow: Float64Array;         // px/s of a slide across the edge after each column, or SHAKEN
   flux: number;               // snow lifted by the wind and not yet put down, px²
   awake: boolean;             // may still slide
   version: number;            // increases when the shape changes
@@ -628,8 +639,13 @@ export function setCapacity(
 export function applyStartDepth(surface: Surface, settings: Settings): number; // area created
 // grow.ts
 export function grow(surface: Surface, dt: number, age: number, settings: Settings): number; // area created
+// flow.ts
+export function flow(field: SnowField, settings: Settings, dt: number): boolean; // true if snow moved
+export function speedAt(field: SnowField, settings: Settings, column: number): number;
+export function throwGrains(surface: Surface, settings: Settings, spill: Spill): void;
 // settle.ts
 export function slide(surface: Surface, settings: Settings, spill: Spill, portion?: number, checkEnds?: boolean): void;
+export function relax(surface: Surface, settings: Settings, spill: Spill): void; // the same, at once
 export function creep(surface: Surface, dt: number): void;
 // drift.ts
 export function drift(surface: Surface, dt: number, air: Air, settings: Settings, spill: Spill): void;

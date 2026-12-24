@@ -9,6 +9,8 @@ import { sinkOf, soleOf } from './shape';
 
 const BARE = 0.05; // px of depth under which a column is bare: the element itself holds the ball there
 
+const FLOOR_NORMAL = -0.9; // a point whose push is within 25 degrees of straight up
+
 export interface SnowPoint {
   normalX: number; // from the snow to the ball's centre, never pointing down
   normalY: number;
@@ -33,6 +35,8 @@ export function findSnowPoints(ball: Ball, surface: Surface, margin: number, fou
   const sink = sinkOf(ball.radius);
   let left: SnowPoint | null = null;
   let right: SnowPoint | null = null;
+  // The floor under the ball, kept apart: a wall nearer on the same side would take its place and the ball would sink.
+  let floor: SnowPoint | null = null;
   // The segments from the column before, this one and the next: the height each starts at, and how far along it the
   // ball's centre lies, 0 at its start and 1 at its end. NaN where there is no segment.
   let startY = supportAt(surface, first, sink);
@@ -65,12 +69,14 @@ export function findSnowPoints(ball: Ball, surface: Surface, margin: number, fou
     const pointX = startX + nearest * CELL;
     const point = toPoint(ball.x - pointX, ball.y - (fromY + nearest * rise), sole);
     if (point.gap >= margin) continue;
+    if (point.normalY < FLOOR_NORMAL && (!floor || point.gap < floor.gap)) floor = point;
     if (pointX < ball.x) {
       if (!left || point.gap < left.gap) left = point;
     } else if (!right || point.gap < right.gap) right = point;
   }
   if (left) found(left);
   if (right) found(right);
+  if (floor && floor !== left && floor !== right) found(floor);
 }
 
 /** How far along the segment that starts in this column the ball's centre lies. */

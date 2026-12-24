@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { CELL, STEP, type Settings, type Surface } from '../../src/model';
+import { addSnow, markChanged } from '../../src/snow/field';
+import { throwGrains } from '../../src/snow/flow';
+import { slide } from '../../src/snow/settle';
+import { area, collector, ground, settings } from './surfaces';
+
+/** Steps as the world does, until the snow sleeps. Returns the seconds that took. */
+function untilAsleep(surface: Surface, changes?: Partial<Settings>, each?: (seconds: number) => void): number {
+  const { spill } = collector();
+  for (let step = 1; step <= 1200; step++) {
+    slide(surface, settings(changes), spill, 0.5, step % 2 === 0);
+    each?.(step * STEP);
+    if (!surface.field!.awake) return step * STEP;
+  }
+  return Infinity;
+}
+
+/** A column of loose snow `width` px wide in the middle of bare ground. */
+function column(width: number, height: number): Surface {
+  const surface = ground();
+  surface.field!.depth.fill(height, 200, 200 + width / CELL);
+  markChanged(surface.field!);
+  return surface;
+}
+
+/** A heap with a round top and flanks at `degrees`, its middle in column 216. */
+function heap(height: number, degrees: number): Surface {
+  const surface = ground();
+  const fall = Math.tan((degrees * Math.PI) / 180) * CELL; // px per column
+  const round = fall / 0.1; // columns over which the top turns from level into the flank
+  surface.field!.depth.forEach((_, index, depth) => {
+    const out = Math.abs(index - 216);
+    depth[index] = Math.max(0, height - (out < round ? 0.05 * out * out : fall * (out - round / 2)));
+  });
+  markChanged(surface.field!);
+  return surface;
+}
+
+const peak = (surface: Surface) => Math.max(...surface.field!.depth);
+
+/** How much snow has moved between two shapes, px². */
+function moved(before: Float64Array, surface: Surface): number {
+  return surface.field!.depth.reduce((sum, depth, index) => sum + Math.abs(depth - before[index]!), 0) * (CELL / 2);
+}
+
+describe('a slide', () => {
+  it.each([
+    { width: 60, height: 60, within: 1.5 },
+    { width: 30, height: 150, within: 3.5 },
+  ])('of a $width x $height px column is over within $within s', ({ width, height, within }) => {
+    const surface = column(width, height);
+    const before = area(surface);
+    expect(untilAsleep(surface)).toBeLessThan(within);
+    expect(area(surface)).toBeCloseTo(before, 6);
+  });
+
+  it('starts from rest: a top never drops much faster than a stone would', () => {
+    const surface = column(30, 150);
+    untilAsleep(surface, {}, (seconds) => {
+      if (seconds <= 0.15) expect(150 - peak(surface)).toBeLessThan((1490 / 2) * seconds * seconds + 4);
+    });
+  });
+
+  it('takes two to three times as long on the moon and ends in the same shape', () => {
+    const [earth, moon] = [column(30, 150), column(30, 150)];
+    const ratio = untilAsleep(moon, { gravity: 0.17 }) / untilAsleep(earth);
+    expect(ratio).toBeGreaterThan(1.8);
+    expect(ratio).toBeLessThan(3);
+    expect(Math.abs(peak(moon) - peak(earth))).toBeLessThan(2);
+  });
+
+  it('keeps a symmetric heap symmetric', () => {
+    const surface = column(30, 150);
+    untilAsleep(surface);
+    const depth = surface.field!.depth;
+    for (let out = 0; out < 40; out++) expect(Math.abs(depth[199 - out]! - depth[210 + out]!)).toBeLessThan(1);
+  });
+
+  it('never lifts the top of a cliff above where it was', () => {
+    const surface = ground();
+    surface.field!.depth.fill(100, 0, 200);
+    markChanged(surface.field!);
+    untilAsleep(surface, {}, () => expect(peak(surface)).toBeLessThanOrEqual(100.001));
+  });
+
+  it('leaves a face between the angles of starting and stopping hanging', () => {
+    const surface = heap(120, 42.5);
+    const before = Float64Array.from(surface.field!.depth);
+    untilAsleep(surface);
+    expect(moved(before, surface)).toBeLessThan(1);
+  });
+
+  it('is set off by a lump landing on such a face, and runs down all of it', () => {
+    const surface = heap(120, 42.5);
+    untilAsleep(surface);
+    const x = surface.field!.start + 248 * CELL;
+    addSnow(surface, x, 100, 6);
+    const loaded = Float64Array.from(surface.field!.depth);
+    untilAsleep(surface);
+    expect(moved(loaded, surface)).toBeGreaterThan(300);
+  });
+
+  it('throws grains off a fast face, keeping the books, but none into a bare track', () => {
+    const surface = heap(120, 55);
+    const before = area(surface);
+    const grains = collector();
+    for (let step = 0; step < 30; step++) {
+      slide(surface, settings(), grains.spill, 0.5, false);
+      throwGrains(surface, settings(), grains.spill);
+    }
+    expect(grains.drops.length).toBeGreaterThan(3);
+    expect(area(surface) + grains.total()).toBeCloseTo(before, 6);
+    expect(grains.drops.every((drop) => surface.field!.depth[Math.floor(drop.x / CELL)]! > 0)).toBe(true);
+  });
+
+  it('ends a collapse as a heap of snow, not spread out like a liquid', () => {
+    const surface = column(60, 120);
+    untilAsleep(surface);
+    const depth = surface.field!.depth;
+    const top = peak(surface);
+    const high = depth.findIndex((value) => value > 0.75 * top);
+    const low = depth.findIndex((value) => value > 0.25 * top);
+    const degrees = (Math.atan((depth[high]! - depth[low]!) / ((high - low) * CELL)) * 180) / Math.PI;
+    expect(degrees).toBeGreaterThan(33);
+    expect(degrees).toBeLessThan(42);
+  });
+
+  it('throws grains down both sides of a heap, each hopping slower than the slide under it', () => {
+    const surface = heap(120, 55);
+    const grains = collector();
+    for (let step = 0; step < 30; step++) {
+      slide(surface, settings(), grains.spill, 0.5, false);
+      throwGrains(surface, settings(), grains.spill);
+    }
+    const speeds = grains.drops.map((drop) => drop.vx);
+    expect(speeds.filter((vx) => vx < 0).length).toBeGreaterThan(3);
+    expect(speeds.filter((vx) => vx > 0).length).toBeGreaterThan(3);
+    // A slide reaches a few hundred px/s; thrown that fast, grains sailed over the heap instead of down it.
+    expect(Math.max(...speeds.map(Math.abs))).toBeLessThan(200);
+  });
+
+  it('throws nothing with spray at 0, as with reduced motion', () => {
+    const surface = heap(120, 55);
+    const grains = collector();
+    for (let step = 0; step < 30; step++) {
+      slide(surface, settings(), grains.spill, 0.5, false);
+      throwGrains(surface, settings({ spray: 0 }), grains.spill);
+    }
+    expect(grains.drops).toHaveLength(0);
+  });
+});
