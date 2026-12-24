@@ -10,6 +10,7 @@ First version.
 - Heaps and furrows are lit from the upper left, and balls shade the snow and each other.
 - Pushed snow stands in a bow wave against the pointer, faster swipes cast more of it, and a held ball cuts a bare
   track without climbing its own bank.
+- Snow at the side of the page slides down to a natural slope instead of standing as a spike.
 - Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
 - A broken ball comes apart into lumps and crumbs with a puff of powder; snow that clings leaves some on walls.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.

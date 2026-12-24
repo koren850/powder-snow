@@ -1,7 +1,7 @@
 /** Lumps are large enough to be seen landing: one rolls on, lies a moment and slumps into the snow. */
 import { areaForRadius, radiusForArea } from '../../geometry';
 import { GRAIN, GRAVITY, type Grains, type Surface } from '../../model';
-import { addSnow, topAt } from '../../snow/field';
+import { addSnow, restingX, topAt } from '../../snow/field';
 
 const SEATED = 0.6; // of its radius: how far above the snow the middle of a lying lump is
 const ROLL_SPEED = 35; // px/s along the snow under which a lump stops
@@ -24,7 +24,7 @@ export function spreadOf(grains: Grains, i: number): number {
 }
 
 /** Returns true if the lump stays a grain for now, false if it is to land like a crumb. */
-export function landLump(grains: Grains, i: number, surface: Surface, dt: number): boolean {
+export function landLump(grains: Grains, i: number, surface: Surface, dt: number, steepness: number): boolean {
   const x = grains.x[i]!;
   const age = grains.age[i]!;
   if (age > LONGEST) return false;
@@ -34,18 +34,18 @@ export function landLump(grains: Grains, i: number, surface: Surface, dt: number
   const stopped = Math.abs(speed) < ROLL_SPEED;
   grains.vx[i] = stopped ? 0 : speed - Math.sign(speed) * ROLL_FRICTION * dt;
   grains.vy[i] = 0;
-  if (stopped && age > LIES_FOR && !slump(grains, i, surface, dt)) return false;
+  if (stopped && age > LIES_FOR && !slump(grains, i, surface, dt, steepness)) return false;
   grains.y[i] = topAt(surface, x) - liftOf(grains, i);
   return true;
 }
 
 /** Gives some of a lying lump to the snow under it. False once too little is left to be seen. */
-function slump(grains: Grains, i: number, surface: Surface, dt: number): boolean {
+function slump(grains: Grains, i: number, surface: Surface, dt: number, steepness: number): boolean {
   const area = grains.area[i]!;
   const radius = radiusForArea(area) - SLUMPS * dt;
   if (radius <= SMALLEST) return false;
   const given = area - areaForRadius(radius);
-  const refused = addSnow(surface, grains.x[i]!, given, spreadOf(grains, i));
+  const refused = addSnow(surface, restingX(surface, grains.x[i]!, steepness), given, spreadOf(grains, i));
   grains.area[i] = area - given + refused;
   return true;
 }

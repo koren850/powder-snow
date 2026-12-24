@@ -117,6 +117,7 @@ describe('crumbs', () => {
     emitGrain(grains, 10, 100, -900, 0, 4);
     fall(grains, 0.2, [block]);
     expect(grains.x[0]!).toBeLessThanOrEqual(400);
-    expect(grains.x[1]!).toBe(0);
+    expect(grains.x[1]!).toBeGreaterThanOrEqual(0);
+    expect(grains.vx[1]!).toBeLessThan(900 / 4); // it comes off the wall at a fraction of its speed
   });
 });

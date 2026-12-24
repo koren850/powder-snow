@@ -5,7 +5,7 @@
 import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, STEP, type Ball, type Grip, type Scene, type Settings, type Spill, type Surface } from '../model';
-import { addSnow, amountBelow, columnTop, columnX, supportAt, takeAbove, topAt } from '../snow/field';
+import { addSnow, amountBelow, columnTop, columnX, restingX, supportAt, takeAbove, topAt } from '../snow/field';
 import { pourBank } from '../snow/heap';
 import { bankHeight, spillOverEnd } from '../snow/plough';
 import { metDepths } from './hand-forces';
@@ -58,7 +58,7 @@ export function stampBalls(
     // On the ground the held ball climbs what it pushes, and the loose round heap ahead is what it can climb.
     const shoves = grip?.ball === ball && surface.kind !== 'ground' && Math.abs(ball.vx) > STANDING;
     if (shoves) shoveAhead(grip, surface, area, settings, spill);
-    else pushAhead(ball, surface, area, spill);
+    else pushAhead(ball, surface, area, settings.steepness, spill);
   }
 }
 
@@ -242,14 +242,14 @@ function shoveAhead(grip: Grip, surface: Surface, area: number, settings: Settin
  * What the ball did not keep lands as a loose heap, or falls over the edge: behind a rolling ball, out of its way,
  * and to both sides of one that stands or is held still.
  */
-function pushAhead(ball: Ball, surface: Surface, area: number, spill: Spill): void {
+function pushAhead(ball: Ball, surface: Surface, area: number, steepness: number, spill: Spill): void {
   const direction = Math.abs(ball.vx) > STANDING ? Math.sign(ball.vx) : 0;
   const sides = direction === 0 ? [-1, 1] : [ball.held ? direction : -direction];
   for (const side of sides) {
     const share = area / sides.length;
     // As broad as the ball that pushes it, or a heap pushed slowly stands up as a nub.
     const spread = Math.max(HEAP_SPREAD, ball.held ? ball.radius : 0, Math.sqrt(2 * share));
-    const x = ball.x + side * (ball.radius + spread);
+    const x = restingX(surface, ball.x + side * (ball.radius + spread), steepness);
     const refused = addSnow(surface, x, share, spread);
     if (refused <= 0) continue;
     const top = topAt(surface, x);

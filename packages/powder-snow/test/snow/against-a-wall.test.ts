@@ -1,0 +1,64 @@
+/** Snow piled at the side of the page, where it can only slide one way. */
+import { describe, expect, it } from 'vitest';
+import { CELL } from '../../src/model';
+import type { World } from '../../src/world';
+import { hand, makeWorld, run, totalSnow } from '../helpers';
+
+const REACH = 3; // columns over which a slope is read, so that a ball's edge does not count as a face
+
+function groundDepths(world: World): Float64Array {
+  return world.scene.surfaces.find((surface) => surface.kind === 'ground')!.field!.depth;
+}
+
+/** The steepest angle, in degrees, in the 240 px next to the left side of the page. */
+function steepestNearWall(world: World): number {
+  const near = groundDepths(world).slice(0, 80);
+  const rises = Array.from(near.slice(REACH), (depth, i) => Math.abs(depth - near[i]!) / (REACH * CELL));
+  return (Math.atan(Math.max(...rises)) * 180) / Math.PI;
+}
+
+describe('snow against the side of the page', () => {
+  it.each([20, 35, 60])('slides down when the pointer cuts a heap off %i px from the wall', (cutAt) => {
+    const world = makeWorld({ startDepth: 60, growth: 0 });
+    const pointer = hand(world);
+    for (let push = 0; push < 4; push++) {
+      pointer.move(700, 700, 0);
+      pointer.move(700, 885, 0.2);
+      pointer.move(30, 885, 0.7);
+      pointer.move(30, 500, 0.2);
+      run(world, 1);
+    }
+    pointer.move(cutAt, 500, 0);
+    pointer.move(cutAt, 890, 0.5);
+    pointer.move(500, 890, 0.5);
+    pointer.move(500, 500, 0.1);
+    run(world, 5);
+    // What was left used to count as pressed, and stood at 56 to 64 degrees for good.
+    expect(steepestNearWall(world)).toBeLessThan(45);
+  });
+
+  it('never shoots up as a needle when balls burst there', () => {
+    const world = makeWorld({ startDepth: 60, growth: 0 });
+    let most = 0;
+    const before = totalSnow(world);
+    let added = 0;
+    for (let ball = 0; ball < 8; ball++) {
+      const had = totalSnow(world);
+      world.addBall(260, null, 20, -1200, -300);
+      added += totalSnow(world) - had;
+      for (let step = 0; step < 60; step++) {
+        const was = groundDepths(world).slice(0, 4);
+        world.step();
+        most = Math.max(
+          most,
+          ...groundDepths(world)
+            .slice(0, 4)
+            .map((depth, i) => depth - was[i]!),
+        );
+      }
+    }
+    // A hundred crumbs landing on the same spot raised it by 160 px in one step.
+    expect(most).toBeLessThan(30);
+    expect(totalSnow(world)).toBeCloseTo(before + added, 3);
+  });
+});

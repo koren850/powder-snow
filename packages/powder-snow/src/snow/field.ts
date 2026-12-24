@@ -10,6 +10,8 @@ import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
 const height = heightOf;
 
 export const LIP = 6; // px of snow that can hang past each end of an element
+const REPOSE = 0.9; // rise per px that snow coming down can lie on: 42 degrees
+const LONGEST_RUN = 200; // columns that it runs down at most, 600 px
 const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
 
 export function createField(width: number, radius: number): SnowField {
@@ -141,6 +143,39 @@ export function supportAt(surface: Surface, column: number, sink: number): numbe
   // Snow that compacts yields by packing (physics/crush.ts), so nothing sinks into it without moving it.
   const into = field.give > 0 ? 0 : Math.min(loose, sink);
   return surface.y + field.base[column]! - height(field, column) + into;
+}
+
+/**
+ * World x where snow that comes down at `x` ends up. On a face too steep to lie on it runs down to where it can, and
+ * past a ball in its way, or snow caught between a ball and a wall could only grow upwards. A slide moves snow that
+ * is already lying too slowly for this: a ball that bursts at a wall lays a hundred crumbs in one step.
+ */
+export function restingX(surface: Surface, x: number, steepness: number): number {
+  const field = surface.field;
+  let column = columnAt(surface, x);
+  if (!field || column < 0) return x;
+  const start = column;
+  for (let hop = 0; hop < LONGEST_RUN; hop++) {
+    const left = stepDown(field, column, -1, steepness);
+    const right = stepDown(field, column, 1, steepness);
+    if (left < 0 && right < 0) break;
+    // The steeper way, and on a point to whichever side the snow came down.
+    const goLeft = right < 0 || (left >= 0 && slopeTo(field, column, left) > slopeTo(field, column, right));
+    column = goLeft ? left : right;
+  }
+  return column === start ? x : columnX(surface, column);
+}
+
+/** The next open column that way if the snow would run down to it, otherwise -1. */
+function stepDown(field: SnowField, column: number, side: -1 | 1, steepness: number): number {
+  let next = column + side;
+  while (next >= 0 && next < field.columns && height(field, next) >= field.ceiling[next]!) next += side;
+  if (next < 0 || next >= field.columns) return -1;
+  return slopeTo(field, column, next) > REPOSE * steepness ? next : -1;
+}
+
+function slopeTo(field: SnowField, from: number, to: number): number {
+  return (height(field, from) - height(field, to)) / (Math.abs(to - from) * CELL);
 }
 
 /** Lays `area` of loose snow as a round heap about `spread` px each way. Returns the area that did not fit. */

@@ -189,8 +189,11 @@ function cutDisc(
     if (y - half >= base) continue;
     const floor = surface.kind === 'ground' ? base - before[column]! + DEEPEST_BITE : Infinity;
     const lay = heightOf(field, column);
+    const firm = field.firm[column]!;
     const taken = takeAbove(surface, column, Math.min(y + half, floor));
     if (taken <= 0) continue;
+    // The pointer stirs snow, it does not press it: called firm, a heap it cut would stand as a cliff ever after.
+    field.firm[column] = Math.min(firm, field.depth[column]!);
     moved += taken;
     fresh += Math.max(0, Math.min(lay, uncut[column]!) - heightOf(field, column)) * CELL;
     deepest = Math.max(deepest, Math.min(lay, uncut[column]!));

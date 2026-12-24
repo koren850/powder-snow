@@ -4,7 +4,7 @@ import { GRAIN, GRAVITY, STEP } from '../../model';
 import { closestOnRounded, roundedTop } from '../../geometry';
 import type { Air, Ball, Grains, Ledger, Scene, Settings, Surface } from '../../model';
 import { driftRoom, DRIFTING_WIND } from '../../snow/drift';
-import { addSnow, columnAt, LIP, topAt } from '../../snow/field';
+import { addSnow, columnAt, LIP, restingX, topAt } from '../../snow/field';
 import { emitGrain, removeGrain } from './grain-store';
 import { landLump, liftOf, spreadOf } from './lumps';
 import { stepPatch } from './patches';
@@ -16,6 +16,7 @@ const FINE_AREA = 10; // px²; a grain of this size takes RESPONSE_TIME, a finer
 const ROUNDING_REST = 1e-6; // px²; what addSnow can leave over from rounding, not from lack of room
 const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and not a spike
 const INTO_A_FACE = 6; // px below the top of the snow it meets: it came from the side, not from above
+const WALL_REBOUND = 0.2; // of its speed that a crumb keeps off a side of the page: snow hardly bounces
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
@@ -102,7 +103,7 @@ export function stepGrains(
     meetBalls(grains, i, balls, x, y);
 
     for (const surface of scene.surfaces) {
-      if (touch(grains, i, surface, x, y, full)) break; // one thing per step
+      if (touch(grains, i, surface, x, y, settings, full)) break; // one thing per step
     }
     if (grains.area[i]! <= 0) {
       removeGrain(grains, i); // all of it has landed
@@ -123,6 +124,7 @@ function touch(
   surface: Surface,
   fromX: number,
   fromY: number,
+  settings: Settings,
   full: (surface: Surface, i: number) => boolean,
 ): boolean {
   const x = grains.x[i]!;
@@ -138,8 +140,15 @@ function touch(
       const intoFace = grains.kind[i] === GRAIN.spray && fromY > top + INTO_A_FACE && columnAt(surface, fromX) >= 0;
       if (intoFace) grains.x[i] = fromX;
       if (full(surface, i)) return true;
-      if (grains.kind[i] !== GRAIN.lump || !landLump(grains, i, surface, STEP)) {
-        land(grains, i, surface, intoFace ? topAt(surface, fromX) : top);
+      // Snow that landed just before it has risen over it. It rides up on top and lands next, or the first crumbs of a
+      // burst would make all the others land at once, and the snow under them shoot up.
+      if (grains.kind[i] === GRAIN.fine && fromY > topAt(surface, fromX) + 1) {
+        grains.y[i] = top - 1;
+        grains.vy[i] = -HOP_SPEED;
+        return true;
+      }
+      if (grains.kind[i] !== GRAIN.lump || !landLump(grains, i, surface, STEP, settings.steepness)) {
+        land(grains, i, surface, intoFace ? topAt(surface, fromX) : top, settings.steepness);
       }
       return true;
     }
@@ -223,12 +232,12 @@ function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: num
   }
 }
 
-function land(grains: Grains, i: number, surface: Surface, top: number): void {
-  let left = addSnow(surface, grains.x[i]!, grains.area[i]!, Math.max(LANDING_SPREAD, spreadOf(grains, i)));
+function land(grains: Grains, i: number, surface: Surface, top: number, steepness: number): void {
+  const x = restingX(surface, grains.x[i]!, steepness);
+  let left = addSnow(surface, x, grains.area[i]!, Math.max(LANDING_SPREAD, spreadOf(grains, i)));
   // Only a crumb that has hopped already comes down this slowly. Balls around it leave no room, and it could hop
   // among them for ever: it goes to their feet instead.
-  if (left >= ROUNDING_REST && grains.vy[i]! < HOP_SPEED * 1.5)
-    left = addSnow(surface, grains.x[i]!, left, ROUND_A_BALL);
+  if (left >= ROUNDING_REST && grains.vy[i]! < HOP_SPEED * 1.5) left = addSnow(surface, x, left, ROUND_A_BALL);
   grains.area[i] = left < ROUNDING_REST ? 0 : left;
   if (left < ROUNDING_REST) return;
   // Something is in the way of the rest: hop aside and try again elsewhere.
@@ -241,5 +250,6 @@ function keepBetweenWalls(grains: Grains, i: number, width: number): void {
   const x = grains.x[i]!;
   if (x >= 0 && x <= width) return;
   grains.x[i] = x < 0 ? 0 : width;
-  grains.vx[i] = 0;
+  // Stopped dead, all that hit the wall would come down it in one straight line.
+  grains.vx[i] = -WALL_REBOUND * grains.vx[i]!;
 }

@@ -302,6 +302,9 @@ already been pressed. The rest is `loose`.
   scrapes everything inside it.
 - **Ceiling:** a supported ball limits each column's depth to its outline. Growth, sliding and drifting never exceed
   it.
+- **Landing snow runs downhill** (`restingX`): on a face steeper than `0.9 · steepness` it goes on down to where it can
+  lie, at most 600 px, past columns that a ball has filled. Without this a ball that bursts at the side of the page, or
+  snow caught between a ball and the side, would build a spike there.
 - The ball keeps the share `pickup`. A free ball rolling above 45 px/s keeps the share `pickup / 0.75`, at most all,
   so that by default it leaves no bumps in its own way. The rest becomes a loose, round heap, or falls over the edge:
   ahead of a held ball, behind a free one. A ball held on an element and moving drives a bank like the pointer's
@@ -566,6 +569,7 @@ video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an
   ground it cuts no deeper than 48 px below the snow as the stroke found it, so deep snow gets a furrow and not a
   canyon. A stroke is one run in one direction: it ends when the pointer turns back, rests for 0.25 s, presses or
   leaves, and it remembers the depths it started with.
+  Cut snow stays as loose as it was: it is stirred, not pressed, so a leftover piece slumps instead of standing.
 - **The bank** (`snow/heap.ts`) is a bow wave poured from the face of the disc forwards, `height · (1 - (k/L)²)` above
   the remembered snow at `k` px ahead. `height` is `(4 + 0.24 · sqrt(A)) · sqrt(steepness)` for a bank holding `A` px²
   (0.45 on the ground), and `L` is whatever takes the snow that was cut, so nothing lands further ahead than it must.
@@ -720,6 +724,7 @@ export function topAt(surface: Surface, x: number): number; // world y of the sn
 export function supportAt(surface: Surface, column: number, sink: number): number; // world y, section 4.4
 export function addSnow(surface: Surface, x: number, area: number, spread: number): number; // area that did not fit
 export function takeAbove(surface: Surface, column: number, y: number): number; // cuts to y, rest firm; area
+export function restingX(surface: Surface, x: number, steepness: number): number; // where snow landing at x runs to
 export function takeNear(surface: Surface, x: number, halfWidth: number, area: number): number; // area taken
 export function totalArea(field: SnowField): number;
 export function columnX(surface: Surface, column: number): number; // world x of a column's middle
