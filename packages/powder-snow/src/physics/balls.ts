@@ -43,6 +43,7 @@ const SWIPE_STEPS = 6; // 0.1 s; a pointer that takes longer to cross a ball is 
 const ITERATIONS = 8; // passes of the solver per substep; enough for a stack of twelve to stand
 const STACK_PASSES = 2; // of joints and feet in each of those: a light ball under a heavy one takes more to agree
 const UNDISTURBING_SPEED = 5; // px/s; anything faster wakes a sleeping ball it touches
+const STOPPED = 20; // px/s down under which a landing is over; into its hollow a ball goes at 40 or more
 const SET_DOWN_SPEED = 120; // px/s; a stack let go slower than this is put down, faster it is thrown
 const CHIPPED = 0.03; // share of the smaller ball's snow that a crack or a break sheds
 const CHIPS = 8;
@@ -111,6 +112,7 @@ export class BallSet {
       tailX: 0,
       carries: false,
       tumbled: false,
+      landed: false,
       stillX: x,
       stillY: y,
       stillAngle: 0,
@@ -249,7 +251,8 @@ export class BallSet {
     this.around = { scene, settings };
     if (settings.stickiness <= 0) this.letGo();
     wakeDisturbed(this.settled(), scene, air, settings);
-    for (const ball of this.list) {
+    for (const ball of this.settled()) {
+      if (ball.vy < STOPPED) ball.landed = false;
       ball.previousX = ball.x;
       ball.previousY = ball.y;
       ball.previousAngle = ball.angle;
@@ -262,10 +265,9 @@ export class BallSet {
     this.removeFallen(scene, ledger);
 
     const links = this.rest(dt);
-    const joined = this.bonds.length;
-    this.joints.form(this.contacts, this.contactCount, this.bonds, settings, dt);
-    this.joints.drop(this.bonds, dt, settings.maxStack);
-    if (this.bonds.length !== joined) this.takeUp();
+    const formed = this.joints.form(this.contacts, this.contactCount, this.bonds, settings, dt);
+    const dropped = this.joints.drop(this.bonds, dt, settings.maxStack);
+    if (formed || dropped) this.takeUp();
     this.markCarriers();
     updateFeet(this.settled(), this.bonds, scene, settings);
     enforceLimits(this, settings, events);
@@ -308,7 +310,8 @@ export class BallSet {
     else if (this.grip) applyGrip(this.grip, scene, settings, h);
     if (this.steady) this.stopSwaying(h);
     if (this.pusher) {
-      const onStack = (ball: Ball, into: number) => (this.isJoined(ball) ? into * pushOnStack(ball, this.bonds) : null);
+      const onStack = (ball: Ball, into: number) =>
+        this.isJoined(ball) ? into * pushOnStack(ball, this.bonds, settings) : null;
       applyPusher(this.list, onStack, this.pusher, this.pusherTrail, along, h);
       this.wakePushed();
     }

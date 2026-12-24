@@ -142,7 +142,7 @@ export class World implements HandContext {
     this.hand.step(STEP);
     this.balls.step(STEP, scene, wind, settings, this.spill, this.events, this.ledger);
     stepGrains(this.grains, STEP, wind, scene, settings, this.ledger, this.balls.list);
-    stepDust(this.dust, STEP, wind);
+    stepDust(this.dust, STEP, wind, scene);
     if (this.isQuiet()) this.flakes.count = this.streaks.count = 0;
     else {
       stepFlakes(this.flakes, STEP, this.view, wind, scene, settings, this.random);

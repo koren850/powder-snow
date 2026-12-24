@@ -43,6 +43,8 @@ const TRAPPED = 0.5;
 // it dug a trench behind every drift.
 const WAKE_LENGTH = 150; // px
 const DRIFT_DEPTH = 1.4; // a drift stands this far above the natural depth, then the wind carries past it
+// A drift in the lee of a solid obstacle stops short of its top (Tabler 2003), where the wind reaches it.
+const LEE_HEIGHT = 0.7; // of the height of a ball or a snowman above the snow it stands in
 const FIRM_SLOWNESS = 5; // pressed snow is lifted this many times slower
 const MIN_CRUMB = 4; // px² collected before snow drops off an element
 const WINDY_CRUMB = 16; // px² in a steady wind: crumbs as small as that, one after another, drew a dotted line
@@ -83,6 +85,9 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
   let wide: Float64Array | null = null;
   let flux = blowing ? inflow : ground ? field.flux / dt : 0;
   let separation = -Infinity; // height of the line along which the air has left the surface
+  let lee = -Infinity; // height of the same line behind balls, and how high snow may drift under it
+  let leeLimit = Infinity;
+  let open = 0; // height of the last snow in the open
   let wake = 0; // share of its lifting that the air has yet to get back after that
   let largest = 0;
 
@@ -91,6 +96,11 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     const depth = height(field, column);
     const top = depth - field.base[column]!;
     separation = Math.max(separation - SEPARATION * CELL, top);
+    lee -= SEPARATION * CELL;
+    if (field.ceiling[column]! < Infinity) {
+      const crown = field.roof[column]! - field.base[column]!;
+      if (crown > lee) [lee, leeLimit] = [crown, Math.max(open, open + LEE_HEIGHT * (crown - open))];
+    } else if (lee <= open) [lee, leeLimit, open] = [-Infinity, Infinity, top];
     const speed = Math.abs(air.speedAt(columnX(surface, column), columnTop(surface, column)));
     field.passing[column] = flux;
     // Too calm to lift even off a crest, and nothing to put down: skip the look around.
@@ -110,7 +120,7 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     // A ball shelters what it stands on: nothing settles under it, and nothing is blown from under it.
     if (field.ceiling[column]! < Infinity) change = 0;
     else if (change > 0) change = liftable(field, column, change * (1 - wake), dt);
-    else change = Math.max(change, (-driftRoom(field, column) * CELL) / dt);
+    else change = Math.max(change, (-Math.min(driftRoom(field, column), Math.max(0, leeLimit - top)) * CELL) / dt);
 
     const depthChange = (change * dt) / CELL;
     field.depth[column] = Math.max(0, field.depth[column]! - depthChange);

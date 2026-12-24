@@ -7,6 +7,7 @@ import { heightOf } from '../geometry';
 import type { Settings, SnowField, Surface } from '../model';
 import { createSnowLight } from './snow-light';
 import { paintMovedSnow, paintSnow, shapeOf, strokeRim, type SnowBrush, type SnowShape } from './snow-paint';
+import { snowInFront } from './snow-front';
 import { boundsOf, snowRuns } from './snow-shape';
 import { createCanvas, createGrain, createSoftDot } from './textures';
 import type { Theme } from './theme';
@@ -18,6 +19,7 @@ const CALM_INTERVAL = 1000 / 10; // ms between repaints while it only grows
 // px a column must change before the snow is painted again. Falling snow adds less than that in several seconds, and only
 // the outline shows it, which is drawn as it is now.
 const REPAINT_FROM = 0.25;
+const UNSEEN = 0.5; // px by which the snow in front of a ball may stand higher without being drawn
 const PADDING = 8; // px around the snow, for the rounded ends and the rim
 // px a column may change between two repaints with the light in the picture still looking right: the light is broad and
 // faint. Snow that drifts or grows stays far under it; a plough or a hit passes it many times over.
@@ -42,6 +44,7 @@ interface Shown {
   field: SnowField;
   picture: Picture | undefined; // unless it is of an earlier size or sharpness
   moved: number; // px by which the snow differs from that picture, where it does so most
+  onItsWay: boolean; // between its last two steps
 }
 
 /** The snow between its last two steps, as everything that moves is drawn: `alpha` 0 is the earlier one. */
@@ -53,6 +56,17 @@ export function between(field: SnowField, alpha: number): SnowField {
   });
   // These heights have any ball under the snow in them already.
   return { ...field, depth, roof: field.ceiling };
+}
+
+/** The snow as seen from the front: filled up where it closes round balls and hides them. */
+function closed(shown: SnowField, { field, kind }: Surface): SnowField {
+  const front = snowInFront(field!, kind);
+  if (!front) return shown;
+  if (!front.some((height, column) => height > heightOf(shown, column) + UNSEEN)) return shown;
+  const depth = shown.packed.map(
+    (packed, column) => Math.max(front[column]!, heightOf(shown, column)) + packed * shown.give,
+  );
+  return { ...shown, depth, roof: shown.ceiling };
 }
 
 function greatestMove(field: SnowField, heights: Float64Array): number {
@@ -151,10 +165,17 @@ export function createSnowPainter(): {
   }
 
   function look(surface: Surface, alpha: number, ratio: number): Shown {
-    const field = between(surface.field!, alpha);
+    const now = between(surface.field!, alpha);
+    const field = closed(now, surface);
     const last = pictures.get(surface.id);
     const picture = last?.key === keyOf(surface, ratio) ? last : undefined;
-    return { surface, field, picture, moved: picture ? greatestMove(field, picture.heights) : 0 };
+    return {
+      surface,
+      field,
+      picture,
+      moved: picture ? greatestMove(field, picture.heights) : 0,
+      onItsWay: now !== surface.field,
+    };
   }
 
   function show(context: CanvasRenderingContext2D, { surface, field, moved }: Shown, using: SnowBrush): void {
@@ -189,7 +210,7 @@ export function createSnowPainter(): {
         }
         if (!shown.picture) continue;
         show(context, shown, using);
-        pending ||= isOutdated(shown) || field !== surface.field;
+        pending ||= isOutdated(shown) || shown.onItsWay;
       }
       for (const id of pictures.keys()) {
         if (!surfaces.some((surface) => surface.id === id)) pictures.delete(id);

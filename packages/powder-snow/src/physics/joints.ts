@@ -42,13 +42,14 @@ export class Joints {
     }
   }
 
-  /** Freezes together the pairs that have lain one on the other long enough. */
-  form(contacts: readonly Contact[], count: number, bonds: Bond[], settings: Settings, dt: number): void {
+  /** Freezes together the pairs that have lain one on the other long enough. Returns whether any did. */
+  form(contacts: readonly Contact[], count: number, bonds: Bond[], settings: Settings, dt: number): boolean {
     const { stickiness, maxStack } = settings;
     [this.touching, this.touchingBefore] = [this.touchingBefore, this.touching];
     this.touching.clear();
-    if (stickiness <= 0) return;
+    if (stickiness <= 0) return false;
     const wedged = findWedged(contacts, count);
+    const joined = bonds.length;
 
     for (let i = 0; i < count; i++) {
       const { a, b, gap } = contacts[i]!;
@@ -70,16 +71,19 @@ export class Joints {
       if (time < needed || bonds.some((bond) => pairKey(bond.a, bond.b) === key)) this.touching.set(key, time);
       else bonds.push(createBond(upper, lower));
     }
+    return bonds.length > joined;
   }
 
-  /** Drops the joints that lean too far, or hold a stack higher than allowed. */
-  drop(bonds: Bond[], dt: number, maxStack = Infinity): void {
+  /** Drops the joints that lean too far, or hold a stack higher than allowed. Returns whether there were any. */
+  drop(bonds: Bond[], dt: number, maxStack = Infinity): boolean {
+    const joined = bonds.length;
     for (let i = bonds.length - 1; i >= 0; i--) {
       const bond = bonds[i]!;
       if (bond.a.asleep && bond.b.asleep) continue;
       const tooHigh = !bond.a.held && bond.b.level >= maxStack;
       if (this.hasLeantTooLong(bond, dt) || tooHigh) bonds.splice(i, 1);
     }
+    return bonds.length < joined;
   }
 
   private hasLeantTooLong(bond: Bond, dt: number): boolean {

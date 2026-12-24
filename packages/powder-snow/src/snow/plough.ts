@@ -2,8 +2,9 @@
 import { heightOf } from '../geometry';
 import { clamp, noise } from '../math';
 import { CELL, GRAVITY, type Spill, type Surface } from '../model';
-import { columnAt, columnX, cutAbove, heightsOf, LIP, topAt } from './field';
+import { columnAt, columnTop, columnX, cutAbove, heightsOf, LIP, topAt } from './field';
 import { bankArea, pourBank, roomAhead, shearFace, type Pour } from './heap';
+import { REPOSE } from './repose';
 
 // The share of the cut snow that flies, at spray 1. What decides it is v² / (g d): the energy of the moving snow
 // against that of lifting it over its own depth d. Below 1 snow only rides up and falls back; far above, much of it
@@ -30,6 +31,15 @@ const UNEVEN = 0.03;
 const UNEVEN_OVER = 30;
 const UNEVEN_SEED = 1; // any number
 const AVALANCHE = 1.02; // times that reach at which the surplus goes over, down to the reach itself: in small slides
+const CREST_REACH = 6; // radii ahead of the tool within which its bank has its top
+// Against the side of the page the bank has nowhere to go, so it piles up into a heap that leans there, as steep as
+// loose snow lies nearly to its top.
+const HEAPED_CROWN = 1.4;
+// And the tool goes into that heap instead of through it: the less way the snow has left, the less of it gives way. This
+// power of the way left is taken per 3 px, so that most of the heap stays from about half a bank's length on.
+const GIVES_WAY = 3;
+const GATHERED = 0.5; // of its length that a tool has to go for the bank to count
+const OVER_FLYING = 0.6; // of the share that flies of fresh snow: what runs over the tool only tumbles
 const LEFT_BEHIND = 0.5; // of the tool's speed, that crumbs falling behind it have at most
 // How flat the bank is. It rolls over early, because snow sheds off the top: this gives the measured heap.
 const CROWN = 4.7;
@@ -90,19 +100,19 @@ export function plough(
   const { speed, steepness = 1 } = motion;
   if (!surface.field) return 0;
   const stroke = strokeAt(surface, x, y, radius, direction);
-  const { moved, fresh, deepest } = cutDisc(surface, x, y, radius, stroke);
+  const tool: Tool = { x, y, radius, speed, steepness };
+  const { moved, fresh, deepest } = cutDisc(surface, tool, stroke, direction);
   if (moved <= 0) return 0;
 
   // Only snow met for the first time flies: the bank is cut again with every step, and would be thrown over and over.
   const flying = clamp(thrownShare(speed, deepest) * spray, 0, 1);
   const sprayed = fresh * flying < MIN_CRUMB ? 0 : fresh * flying;
-  const tool: Tool = { x, y, radius, speed, steepness };
   const sides: readonly (-1 | 1)[] = direction === 0 ? [-1, 1] : [direction];
   for (const side of sides) {
     const over = push(surface, stroke, tool, side, (moved - sprayed) / sides.length, spill);
-    if (over > 0) runOver(surface, stroke, tool, side, over, Math.min(1, 2 * flying), spill);
+    if (over > 0) runOver(surface, stroke, tool, side, over, OVER_FLYING * flying, spill);
     if (sprayed > 0) {
-      const crest = crestAhead(surface, x + side * radius, side);
+      const crest = crestAhead(surface, x + side * radius, radius, side);
       const away = side * SPRAY_LEAD * clamp(speed ?? 0, SPRAY_SPEED, FASTEST_SPRAY);
       spill(crest, Math.min(y, topAt(surface, crest)) - CELL, sprayed / sides.length, away);
     }
@@ -111,9 +121,14 @@ export function plough(
 }
 
 /** World x of the top of the bank's face, where thrown snow leaves it: from any lower it would fly into the bank. */
-function crestAhead(surface: Surface, front: number, direction: -1 | 1): number {
+function crestAhead(surface: Surface, front: number, radius: number, direction: -1 | 1): number {
   let crest = front + direction * CELL;
-  while (topAt(surface, crest + direction * CELL) < topAt(surface, crest)) crest += direction * CELL;
+  // No further than its bank can have its top: where that runs into rising ground, the snow would leave from a hill that
+  // the tool has not reached.
+  for (let way = CELL; way < CREST_REACH * radius; way += CELL) {
+    if (topAt(surface, crest + direction * CELL) >= topAt(surface, crest)) break;
+    crest += direction * CELL;
+  }
   return crest;
 }
 
@@ -170,16 +185,11 @@ function thrownShare(speed: number | undefined, depth: number): number {
  * Lays what was cut in front of the disc, as far as the tool can carry it, and lets what lies past the end of an
  * element fall. Returns the snow that is too much for the tool.
  */
-function push(
-  surface: Surface,
-  stroke: Stroke,
-  { x, y, radius, speed, steepness }: Tool,
-  direction: -1 | 1,
-  area: number,
-  spill: Spill,
-): number {
+function push(surface: Surface, stroke: Stroke, tool: Tool, direction: -1 | 1, area: number, spill: Spill): number {
   if (area <= 0) return 0;
-  const { uncut, deepest } = stroke;
+  const { x, y, radius, speed, steepness } = tool;
+  const { uncut } = stroke;
+  const jam = jammed(surface, stroke, tool, direction);
   const pour: Pour = {
     from: x + direction * radius,
     direction,
@@ -188,15 +198,15 @@ function push(
     before: uncut,
     dense: true,
     height: Infinity,
-    crown: CROWN,
-    lean: AGAINST_BLADE,
+    crown: CROWN + (HEAPED_CROWN - CROWN) * jam,
+    lean: AGAINST_BLADE * (1 - jam) + REPOSE * jam,
     steepness,
     length: stroke.bank,
   };
-  pour.area += shearFace(surface, pour);
+  pour.area += shearFace(surface, pour, givesWay(jam));
   const wanted = pour.area;
   const wavering = 1 + UNEVEN * noise(UNEVEN_SEED, x / UNEVEN_OVER);
-  const reach = (wavering * (REACH_PER_RADIUS * radius + REACH_PER_DEPTH * deepest)) / Math.sqrt(steepness);
+  const reach = wavering * reachOf(stroke, tool);
   if (wanted > roomAhead(surface, pour, AVALANCHE * reach, wanted))
     pour.area = Math.min(wanted, roomAhead(surface, pour, reach));
   const left = pourBank(surface, pour);
@@ -207,9 +217,31 @@ function push(
   return wanted - pour.area;
 }
 
+/** How far ahead of the tool the bank reaches when it holds all that this can carry, px. */
+function reachOf({ deepest }: Stroke, { radius, steepness }: Tool): number {
+  return (REACH_PER_RADIUS * radius + REACH_PER_DEPTH * deepest) / Math.sqrt(steepness);
+}
+
+/**
+ * The share of a full bank that would lie past the side of the page, where no snow can go: 1 with the tool against it.
+ * A stroke that has just begun has no bank yet, and room for what it cuts.
+ */
+function jammed(surface: Surface, stroke: Stroke, tool: Tool, direction: -1 | 1): number {
+  if (surface.kind !== 'ground') return 0;
+  const side = direction > 0 ? surface.x + surface.width : surface.x;
+  const way = Math.max(0, (side - tool.x) * direction - tool.radius);
+  const bank = reachOf(stroke, tool);
+  return clamp(1 - way / bank, 0, 1) * Math.min(1, Math.abs(tool.x - stroke.startX) / (GATHERED * bank));
+}
+
+/** The share of the snow in the tool's way that gives way to it. */
+function givesWay(jam: number): number {
+  return (1 - jam) ** GIVES_WAY;
+}
+
 /**
  * What the tool cannot carry runs back over it and lies down behind it in the track, the faster it goes the more of it
- * as crumbs. Where the way ahead is blocked, this is how a pile closes again behind the tool that digs through it.
+ * as crumbs.
  */
 function runOver(
   surface: Surface,
@@ -235,9 +267,9 @@ function runOver(
     steepness,
   });
   if (crumbs + left <= 0) return;
-  // It stays behind the tool, so it goes slower than that.
-  const top = topAt(surface, x + direction * (radius + CELL));
-  spill(x + back * radius, Math.min(surface.y, top), crumbs + left, direction * speed * LEFT_BEHIND);
+  // Off the crest it came over, and slower than the tool, so that it comes down behind that.
+  const crest = crestAhead(surface, x + direction * radius, radius, direction);
+  spill(crest, Math.min(surface.y, topAt(surface, crest)) - CELL, crumbs + left, direction * speed * LEFT_BEHIND);
 }
 
 function floorUnder(surface: Surface, x: number): number {
@@ -255,7 +287,7 @@ export function spillOverEnd(
   speed = SPRAY_SPEED,
 ): void {
   const end = direction > 0 ? surface.x + surface.width + LIP : surface.x - LIP;
-  spill(end + direction * CELL, Math.min(y, surface.y), area, direction * Math.min(speed, FASTEST_SPRAY));
+  spill(end + direction * CELL, Math.min(y, surface.y), area, direction * Math.min(speed, FASTEST_SPRAY), true);
 }
 
 /**
@@ -280,12 +312,13 @@ export function bankHeight(
  */
 function cutDisc(
   surface: Surface,
-  x: number,
-  y: number,
-  radius: number,
+  tool: Tool,
   stroke: Stroke,
+  direction: -1 | 0 | 1,
 ): { moved: number; fresh: number; deepest: number } {
+  const { x, y, radius } = tool;
   const { before, uncut, travelled } = stroke;
+  const gives = direction === 0 ? 1 : givesWay(jammed(surface, stroke, tool, direction));
   const field = surface.field!;
   const first = Math.max(0, Math.floor((x - radius - surface.x - field.start) / CELL));
   const last = Math.min(field.columns - 1, Math.floor((x + radius - surface.x - field.start) / CELL));
@@ -301,7 +334,8 @@ function cutDisc(
     if (y - half >= base) continue;
     const above = before[column]! - Math.max(0, base - y - half); // px of snow that lay above the edge
     const floor = base - before[column]! + takenOf(above, radius, travelled);
-    moved += cutAbove(surface, column, Math.min(y + half, floor));
+    const top = columnTop(surface, column);
+    moved += cutAbove(surface, column, top + gives * (Math.min(y + half, floor) - top));
     // Read off what lay there and not off what stands there now: some of it has already come down off the face.
     const left = Math.min(uncut[column]!, heightOf(field, column));
     if (left < uncut[column]!) deepest = Math.max(deepest, uncut[column]!);

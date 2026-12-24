@@ -16,10 +16,12 @@ First version.
 - The ground rolls on in one line under elements. `cover(depth)` starts a page with snow that deep, whatever the preset.
 - Heaps and furrows are lit from the upper left, and balls shade the snow and each other.
 - The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it
-  into the track, also at the side of the page. Faster swipes cast more of it. Deep under the snow the pointer leaves a
+  into the track. At the side of the page it rides up over a heap that leans there. Faster swipes cast more of it. Deep under the snow the pointer leaves a
   furrow, and a trembling hand digs no hole.
 - A held ball cuts a bare track without climbing its own bank. Held in deep snow, it goes where the hand is, and let go
   on the move it ploughs on into the snow it has pushed up and stops there.
+- Snow pushed over the end of an element falls as clods and crumbs that spread where they land.
+- Balls and snowmen sink into deep snow from below, with their arms and scarves, and are gone once it covers them.
 - A harder push sends a ball off faster, and a big ball takes longer to get going.
 - A ball that lands on loose snow leaves a hollow with a rim.
 - Snow at the side of the page slides down to a natural slope instead of standing as a spike.
@@ -32,8 +34,9 @@ First version.
 - Any ball stands on any other it can balance on: a big head on a small body stays there, a ball set down askew stays
   askew, and a stack that cannot stand tips over in one piece.
 - A snowman picked up by any of its balls stays at the pointer, swings and hangs straight, stands again when put down,
-  and leans away from a pointer that brushes it.
+  and leans away from a pointer that brushes it, however slowly.
 - Balls are never lost when the page or a box gets narrower, and one ball too many never costs a snowman its base.
+- The snow round a ball stays as it is when its element changes width.
 - Snow that gives way (`compaction`): balls leave craters with rims and grooves, and deep powder saves a falling ball.
   Off in `claude-style`.
 - Snow that freezes together (`cling`): cut walls stand crisp, narrow things wear tall loaves, and heavy lips break

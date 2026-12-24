@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Grains, Ledger, Scene, Settings, Surface } from '../../../src/model';
 import { createRandom } from '../../../src/math';
+import { GRAIN } from '../../../src/model';
 import { createGrains, emitGrain, sprayGrains, stepGrains } from '../../../src/physics/air/grains';
 import { topAt, totalArea } from '../../../src/snow/field';
 import { box, ground, settings, solid, VIEW, windWith } from './scene';
@@ -127,5 +128,17 @@ describe('crumbs', () => {
     expect(grains.x[0]!).toBeLessThanOrEqual(400);
     expect(grains.x[1]!).toBeGreaterThanOrEqual(0);
     expect(grains.vx[1]!).toBe(0); // snow does not bounce
+  });
+});
+
+describe('snow in the air', () => {
+  it('makes no single piece larger than a clod when the store is full, and none that is a dot', () => {
+    const grains = crumbs(600, 100, 100);
+    for (let i = 0; i < 200; i++) emitGrain(grains, 300, 100, 0, 0, 90);
+    for (let i = 0; i < grains.count; i++) {
+      expect(grains.area[i]!).toBeLessThanOrEqual(260);
+      if (grains.area[i]! > 20) expect(grains.kind[i]).toBe(GRAIN.fine);
+    }
+    expect(inTheAir(grains)).toBeCloseTo(600 * 4 + 200 * 90, 6);
   });
 });

@@ -2,6 +2,11 @@
 import { chanceOf } from '../../math';
 import { GRAIN, STEP, type Grains } from '../../model';
 
+/** Px² of snow in the largest crumb of spray that is drawn as large as it is. */
+export const LARGEST_SPRAY = 20;
+const LARGEST_PIECE = 260; // px²: about 13 px across, as the largest lumps of a broken ball
+const FAR = 1e12; // px², beyond any page: only when every grain is full does its size decide
+
 export function createGrains(capacity: number): Grains {
   return {
     count: 0,
@@ -32,9 +37,11 @@ export function emitGrain(
 ): number {
   if (area <= 0) return -1;
   if (grains.count === grains.x.length) {
-    // No free place: the nearest crumb takes the snow along, so none is lost and it stays close by.
-    const i = nearest(grains, x, y);
+    // No free place: the nearest crumb takes the snow along, so none is lost and it stays close by. It is then as
+    // dense and as large to see as its snow, or a whole heap would vanish into a dot and land out of nowhere.
+    const i = nearest(grains, x, y, area);
     grains.area[i] = grains.area[i]! + area;
+    if (grains.kind[i] === GRAIN.spray && grains.area[i]! > LARGEST_SPRAY) grains.kind[i] = GRAIN.fine;
     return -1;
   }
   const i = grains.count++;
@@ -68,11 +75,13 @@ export function removeGrain(grains: Grains, i: number): void {
   grains.turn[i] = grains.turn[last]!;
 }
 
-function nearest(grains: Grains, x: number, y: number): number {
+/** The nearest grain that `area` more leaves small enough to be one piece, or else the smallest of all. */
+function nearest(grains: Grains, x: number, y: number, area: number): number {
   let best = 0;
   let bestDistance = Infinity;
   for (let i = 0; i < grains.count; i++) {
-    const distance = (grains.x[i]! - x) ** 2 + (grains.y[i]! - y) ** 2;
+    const size = grains.area[i]! + area;
+    const distance = size > LARGEST_PIECE ? FAR + size : (grains.x[i]! - x) ** 2 + (grains.y[i]! - y) ** 2;
     if (distance < bestDistance) {
       best = i;
       bestDistance = distance;

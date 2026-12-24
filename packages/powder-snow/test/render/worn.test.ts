@@ -42,3 +42,26 @@ describe('faces and arms', () => {
     expect(faces(wardrobe.dress(findSnowmen(flying, [] as Bond[]), flying, [], 0))).toHaveLength(0);
   });
 });
+
+describe('a snowman that comes apart', () => {
+  it('keeps the scarf on the head', () => {
+    const three = [ball(1, 100, 1), ball(2, 72, 2), ball(3, 48, 3)];
+    const [, middle, head] = three as [Ball, Ball, Ball];
+    const wardrobe = new Wardrobe();
+    const scarfOn = (time: number, balls: Ball[]) =>
+      wardrobe.dress(findSnowmen(balls), balls, [], time).find((one) => one.ball === head && one.part === 'face')!
+        .scarf;
+    const before = scarfOn(0, three);
+    expect(before).toBeTruthy();
+    Object.assign(middle, { level: 1 });
+    Object.assign(head, { level: 2 });
+    expect(scarfOn(0.1, [middle, head])).toBe(before);
+  });
+
+  it('puts no face or arms on a ball at rest because another rolls off it', () => {
+    const under = ball(6, 100, 1);
+    const rolling = { ...ball(7, 72, 2), vx: 100 };
+    const wardrobe = new Wardrobe();
+    expect(wardrobe.dress(findSnowmen([under, rolling]), [under, rolling], [], 0)).toHaveLength(0);
+  });
+});

@@ -37,13 +37,20 @@ export function holds(field: SnowField, high: number, low: number, friction: num
 export function faceHeight(field: SnowField, high: number, low: number, friction: number): number {
   const downhill = low - high;
   const step = friction * CELL;
-  let top = high;
+  const top = faceTop(field, high, low, friction);
   let foot = low;
-  while (isInside(field, top - downhill) && heightOf(field, top - downhill) - heightOf(field, top) > step)
-    top -= downhill;
   while (isInside(field, foot + downhill) && heightOf(field, foot) - heightOf(field, foot + downhill) > step)
     foot += downhill;
   return heightOf(field, top) - heightOf(field, foot);
+}
+
+/** The column at the top of that face. */
+export function faceTop(field: SnowField, high: number, low: number, friction: number): number {
+  const uphill = high - low;
+  let top = high;
+  while (isInside(field, top + uphill) && heightOf(field, top + uphill) - heightOf(field, top) > friction * CELL)
+    top += uphill;
+  return top;
 }
 
 /** Snow that has lain still a while freezes together. */

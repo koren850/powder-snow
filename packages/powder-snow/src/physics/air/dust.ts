@@ -1,10 +1,12 @@
 /** The powder a burst leaves hanging: it slows at once, sinks a little, drifts with the air and is gone. */
-import type { Air, Mote } from '../../model';
+import type { Air, Mote, Scene } from '../../model';
+import { columnAt, topAt } from '../../snow/field';
 
 const MOST_MOTES = 40; // four full bursts; drawing more would cost more than it shows
 const MOTES_PER_BURST = 10;
 const SLOWS_IN = 0.14; // s: powder has almost no weight for its face, so the air stops it within a few cm
 const SINKS_AT = 22; // px/s, about 15 cm/s as powder clouds settle
+const RESTS_AT = 0.3; // of its size above the snow that a mote stops sinking
 const SHORTEST_LIFE = 0.45; // s
 const LIFE_SPREAD = 0.5;
 
@@ -40,7 +42,7 @@ export function raiseDust(
   }
 }
 
-export function stepDust(dust: Mote[], dt: number, air: Air): void {
+export function stepDust(dust: Mote[], dt: number, air: Air, scene: Scene): void {
   const blend = 1 - Math.exp(-dt / SLOWS_IN);
   for (let i = dust.length - 1; i >= 0; i--) {
     const mote = dust[i]!;
@@ -48,7 +50,18 @@ export function stepDust(dust: Mote[], dt: number, air: Air): void {
     mote.vx += (air.speedAt(mote.x, mote.y) - mote.vx) * blend;
     mote.vy += (SINKS_AT - mote.vy) * blend;
     mote.x += mote.vx * dt;
-    mote.y += mote.vy * dt;
+    mote.y = Math.min(mote.y + mote.vy * dt, Math.max(mote.y, floorUnder(mote, scene)));
     if (mote.age >= 1) dust.splice(i, 1);
   }
+}
+
+/** World y at which powder comes to hang over the lying snow below it: air cannot carry it down into that. */
+function floorUnder({ x, y, size }: Mote, scene: Scene): number {
+  let floor = Infinity;
+  for (const surface of scene.surfaces) {
+    if (!surface.active || !surface.field || columnAt(surface, x) < 0) continue;
+    const top = topAt(surface, x);
+    if (y <= top) floor = Math.min(floor, top - RESTS_AT * size);
+  }
+  return floor;
 }

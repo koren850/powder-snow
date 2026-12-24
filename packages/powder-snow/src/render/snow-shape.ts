@@ -63,7 +63,9 @@ export function snowRuns(field: SnowField, seed: number, kind: SurfaceKind): Sno
     const covered = index < field.columns && spare(field, index, kind) > 0;
     if (covered && first < 0) first = index;
     if (covered || first < 0) continue;
-    runs.push(runBetween(field, first, index - 1, seed, kind));
+    const run = runBetween(field, first, index - 1, seed, kind);
+    // Of snow on the outermost column alone nothing is shown.
+    if (run.length > 0) runs.push(run);
     first = -1;
   }
   return runs;

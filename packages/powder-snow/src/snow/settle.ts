@@ -155,11 +155,15 @@ function roundCrest(field: SnowField, column: number, steepness: number, portion
 
 /** Moves depth from one column to a neighbour, as far as there is room for it. Returns the depth moved. */
 function move(field: SnowField, from: number, to: number, amount: number): number {
-  const there = isCovered(field, from) ? lyingOn(field, from) : field.depth[from]!;
-  const moved = Math.min(amount, there, roomToEnter(field, to));
+  const moved = Math.min(amount, takeable(field, from), roomToEnter(field, to));
   if (moved <= 0) return 0;
   shift(field, from, to, moved);
   return moved;
+}
+
+/** Px of a column that can leave it at the top: of one with a ball in it, what lies on the ball. */
+function takeable(field: SnowField, column: number): number {
+  return isCovered(field, column) ? lyingOn(field, column) : field.depth[column]!;
 }
 
 function tipOffEnds(surface: Surface, settings: Settings, spill: Spill): boolean {
@@ -189,7 +193,8 @@ function tipOff(
     return breakLip(surface, column, outwards, REPOSE * steepness, spill);
   }
   const excess = height(field, column) - step;
-  const area = excess * SLIDE_SHARE * CELL;
+  // A ball at the very end raises the snow on it by far more than there is.
+  const area = Math.min(excess * SLIDE_SHARE, takeable(field, column)) * CELL;
   if (area < MIN_CRUMB) return false;
   field.depth[column]! -= area / CELL;
   trim(field, column);

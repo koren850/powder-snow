@@ -2,7 +2,7 @@
  * Falling flakes. They are decoration: they ride the wind, vanish where they land and add no snow. The smallest are the
  * furthest off: those fall behind the elements and come out below them.
  */
-import { roundedTop } from '../../geometry';
+import { heightOf, roundedTop } from '../../geometry';
 import { LIP, topAt } from '../../snow/field';
 import type { FlakeAir, Flakes, Rect, Scene, Settings, Surface } from '../../model';
 
@@ -24,6 +24,12 @@ const ARRIVAL = 1.2; // s in which a flake that joins when the weather thickens 
 const MOST_JOINING = 0.04; // of the flakes there are, in one step, so that a storm thickens and does not switch on
 const EDGE = 8; // px beyond the view, so a flake never pops in or out at the edge
 const wind = { x: 0, y: 0 }; // filled anew for every flake, so that stepping allocates nothing
+
+/** An element with the world y that nothing of it or of its snow is above: most flakes are higher, and skip it. */
+interface Reachable {
+  surface: Surface;
+  highest: number;
+}
 
 export function createFlakes(capacity: number): Flakes {
   return {
@@ -182,11 +188,20 @@ function nearness(size: number): number {
 }
 
 /** The tops a flake can cross: they all stay in the view, and a long page has hundreds of elements outside it. */
-function surfacesInView(surfaces: readonly Surface[], view: Rect): Surface[] {
+function surfacesInView(surfaces: readonly Surface[], view: Rect): Reachable[] {
   const top = view.y - EDGE;
   const bottom = view.y + view.height + EDGE;
   // No snow is a whole view tall, so an element further down than that cannot reach up into it.
-  return surfaces.filter((surface) => surface.y + surface.radius + 1 > top && surface.y - view.height < bottom);
+  return surfaces
+    .filter(({ active, y, radius }) => active && y + radius + 1 > top && y - view.height < bottom)
+    .map((surface) => ({ surface, highest: highestOf(surface) }));
+}
+
+function highestOf({ y, field }: Surface): number {
+  let tallest = 0;
+  if (field)
+    for (let column = 0; column < field.columns; column++) tallest = Math.max(tallest, heightOf(field, column));
+  return y - tallest;
 }
 
 /**
@@ -195,7 +210,7 @@ function surfacesInView(surfaces: readonly Surface[], view: Rect): Surface[] {
  * `far` one is behind the elements and lands on the ground alone.
  */
 function lands(
-  surfaces: readonly Surface[],
+  surfaces: readonly Reachable[],
   fromX: number,
   fromY: number,
   x: number,
@@ -203,9 +218,10 @@ function lands(
   moving: boolean,
   far: boolean,
 ): boolean {
-  for (const surface of surfaces) {
+  for (const { surface, highest } of surfaces) {
+    if (y < highest) continue;
     if (far && surface.kind !== 'ground') continue;
-    if (!surface.active || x < surface.x - LIP || x > surface.x + surface.width + LIP) continue;
+    if (x < surface.x - LIP || x > surface.x + surface.width + LIP) continue;
     // No top is lower than the rounded corners, so a flake already past them cannot cross it.
     if (fromY < surface.y + surface.radius + 1) {
       const top = surface.field ? topAt(surface, x) : surface.y;
@@ -218,9 +234,9 @@ function lands(
 }
 
 /** Whether an element, or the snow lying on it, covers this point. */
-function isBehind(surfaces: readonly Surface[], x: number, y: number): boolean {
-  return surfaces.some((surface) => {
-    if (!surface.active || y >= surface.y + surface.height) return false;
+function isBehind(surfaces: readonly Reachable[], x: number, y: number): boolean {
+  return surfaces.some(({ surface, highest }) => {
+    if (y < highest || y >= surface.y + surface.height) return false;
     return surface.field ? y > topAt(surface, x) : inside(surface, x, y);
   });
 }

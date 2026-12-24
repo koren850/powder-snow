@@ -1,11 +1,13 @@
 /** Draws balls and snowmen. */
-import { heightOf, lyingOn } from '../geometry';
+import { heightOf } from '../geometry';
+import { clamp } from '../math';
 import { CELL, type Ball, type Bond, type Settings, type SnowField, type Surface } from '../model';
 import { createContactShadows, gapBelow, type Contact } from './ball-contact';
 import { flatLine } from './ball-shape';
 import { createBallSprites } from './ball-sprites';
 import { findSnowmen } from './snowman-layout';
 import { drawArms, drawFace, drawScarf, isWaving, waveAngle } from './snowman-features';
+import { snowInFront } from './snow-front';
 import type { Theme } from './theme';
 import { uprightOf, Wardrobe, type Worn } from './worn';
 
@@ -14,7 +16,9 @@ const FOOTING_HEIGHT = 0.12; // how far up the ball it reaches, in radii
 const FOOTING_EDGE = 0.3; // share of its width, at each side, over which its outline fades out towards the ball
 const FOOTING_DEPTH = 2; // px of snow under which there is nothing to sit in
 const TILT_SEEN = 0.03; // rad of rocking under which the flat is drawn level
-const SMOOTHED = 2; // columns to each side that the drawn top of the snow takes in (snow-shape.ts)
+const HIDDEN = 2; // px of a ball behind the snow that are not worth cutting off
+const OVERLAP = 1; // px that a ball goes on behind the edge of the snow, as that is drawn smoothed
+const ROOM_FOR_ARMS = 2.5; // radii to each side
 const SETTLED_FLAT = 0.08; // the flatness of a ball that has fully settled
 
 /** Where the ball is between its last two steps. */
@@ -79,44 +83,66 @@ function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Sur
   context.restore();
 }
 
-/** World y of the lowest snow round a column: the snow is drawn smoothed, and a ball cut off at a step would leave a slit. */
-function lowestNear(surface: Surface, field: SnowField, column: number): number {
-  let lowest = -Infinity;
-  const last = Math.min(field.columns - 1, column + SMOOTHED);
-  for (let near = Math.max(0, column - SMOOTHED); near <= last; near++) {
-    lowest = Math.max(lowest, surface.y + field.base[near]! - heightOf(field, near));
-  }
-  return lowest;
+/** The lying snow of a surface as it stands in front of balls. */
+interface Front {
+  surface: Surface;
+  heights: Float64Array;
+}
+
+function frontsOf(surfaces: readonly Surface[]): Front[] {
+  return surfaces.flatMap((surface) => {
+    const heights = surface.active && surface.field ? snowInFront(surface.field, surface.kind) : null;
+    return heights ? [{ surface, heights }] : [];
+  });
 }
 
 /**
- * Where a ball shows: above the snow that lies over it. Null when none does, which is nearly always, and for a ball in
- * the hand, which has to be seen.
+ * Where a ball shows: above the snow in front of it. Null when none hides any of it, which is nearly always, and for a
+ * ball in the hand, which has to be seen.
  */
-function outOfSnow(ball: Ball, surfaces: readonly Surface[]): Path2D | null {
+function outOfSnow(ball: Ball, fronts: readonly Front[]): Path2D | null {
   if (ball.held) return null;
-  const reach = 2 * ball.radius; // well past its outline
-  for (const surface of surfaces) {
-    const { field } = surface;
-    if (!field || ball.y > surface.y + reach) continue;
-    const first = Math.max(0, Math.floor((ball.x - ball.radius - surface.x - field.start) / CELL));
-    const last = Math.min(field.columns - 1, Math.floor((ball.x + ball.radius - surface.x - field.start) / CELL));
-    let covered = false;
-    const open = new Path2D();
-    open.moveTo(ball.x - reach, ball.y - reach);
-    open.lineTo(ball.x - reach, ball.y + reach);
-    for (let column = first; column <= last; column++) {
-      covered ||= lyingOn(field, column) > 0;
-      const x = surface.x + field.start + (column + 0.5) * CELL;
-      const top = lowestNear(surface, field, column);
-      // A bank that the ball has run into hides it too, or it would show in slices between what lies on it.
-      open.lineTo(x, top < ball.y ? top : ball.y + reach);
-    }
-    open.lineTo(ball.x + reach, ball.y + reach);
-    open.lineTo(ball.x + reach, ball.y - reach);
-    if (covered) return open;
+  const front = fronts.find((candidate) => isHiding(ball, candidate));
+  if (!front) return null;
+  const { surface } = front;
+  const field = surface.field!;
+  // Wide enough for the arms, and past the outline on all sides.
+  const reach = ROOM_FOR_ARMS * ball.radius;
+  const open = new Path2D();
+  open.moveTo(ball.x - reach, ball.y - reach);
+  const [first, last] = columnsWithin(ball.x - reach, ball.x + reach, surface, field);
+  open.lineTo(ball.x - reach, edgeOf(front, first));
+  for (let column = first; column <= last; column++) {
+    open.lineTo(surface.x + field.start + (column + 0.5) * CELL, Math.min(ball.y + reach, edgeOf(front, column)));
   }
-  return null;
+  open.lineTo(ball.x + reach, edgeOf(front, last));
+  open.lineTo(ball.x + reach, ball.y - reach);
+  return open;
+}
+
+/** World y down to which a ball is drawn in a column. */
+function edgeOf({ surface, heights }: Front, column: number): number {
+  return surface.y + surface.field!.base[column]! - heights[column]! + OVERLAP;
+}
+
+function columnsWithin(from: number, to: number, surface: Surface, field: SnowField): [number, number] {
+  const columnAt = (x: number) => clamp(Math.floor((x - surface.x - field.start) / CELL), 0, field.columns - 1);
+  return [columnAt(from), columnAt(to)];
+}
+
+/** Whether the snow in front stands higher than the underside of the ball anywhere. */
+function isHiding(ball: Ball, { surface, heights }: Front): boolean {
+  const field = surface.field!;
+  const [middle] = columnsWithin(ball.x, ball.x, surface, field);
+  if (ball.y > surface.y + field.base[middle]!) return false; // it is below this surface, or beside it
+  const [first, last] = columnsWithin(ball.x - ball.radius, ball.x + ball.radius, surface, field);
+  for (let column = first; column <= last; column++) {
+    const across = surface.x + field.start + (column + 0.5) * CELL - ball.x;
+    if (field.ceiling[column] === Infinity || Math.abs(across) >= ball.radius) continue;
+    const underside = ball.y + Math.sqrt(ball.radius ** 2 - across ** 2);
+    if (surface.y + field.base[column]! - heights[column]! < underside - HIDDEN) return true;
+  }
+  return false;
 }
 
 export function createBallPainter(): {
@@ -179,10 +205,12 @@ export function createBallPainter(): {
     theme: Theme,
     alpha: number,
     time: number | undefined,
+    open: Path2D | null,
   ): void {
     const { x, y } = between(worn.ball, alpha);
     const age = time === undefined ? Infinity : time - worn.appeared;
     context.save();
+    if (open) context.clip(open);
     context.globalAlpha = worn.opacity;
     context.translate(x, y);
     context.rotate(uprightOf(worn));
@@ -208,8 +236,9 @@ export function createBallPainter(): {
       // Lower balls first, so that a head lies over its body.
       const ordered = [...balls].sort((a, b) => a.level - b.level);
       let contacts: Contact[] = [];
+      const fronts = frontsOf(surfaces);
       for (const [index, ball] of ordered.entries()) {
-        const open = outOfSnow(ball, surfaces);
+        const open = outOfSnow(ball, fronts);
         if (open) {
           context.save();
           context.clip(open);
@@ -230,7 +259,8 @@ export function createBallPainter(): {
       }
       // All the arms first, so that a face is never behind one.
       for (const part of ['arms', 'face'] as const) {
-        for (const one of worn) if (one.part === part) drawWorn(context, one, theme, alpha, time);
+        for (const one of worn)
+          if (one.part === part) drawWorn(context, one, theme, alpha, time, outOfSnow(one.ball, fronts));
       }
       waving ||= settings.snowmanFace && wardrobe.changing;
       sprites.forget(new Set(balls.map((ball) => ball.id)));

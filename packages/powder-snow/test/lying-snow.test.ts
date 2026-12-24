@@ -203,22 +203,21 @@ describe('snow with nowhere to fall', () => {
 });
 
 describe('numbers', () => {
-  it('stay finite with every setting at either end, in every preset', () => {
-    for (const preset of PRESET_NAMES) {
-      for (const [key, spec] of Object.entries(SETTINGS)) {
-        if (spec.type !== 'number') continue;
-        for (const value of [spec.min, spec.max]) {
-          const world = playground({ [key]: value }, preset);
-          world.pile(13);
-          world.addBall(300, 1, 14, 100, 0);
-          run(world, 0.1);
-          const all = [...world.scene.surfaces.flatMap(({ field }) => (field ? heights(field) : []))];
-          for (const ball of world.balls.list) all.push(ball.x, ball.y, ball.vx, ball.vy);
-          expect(all.every(Number.isFinite), `${preset} with ${key} ${value}`).toBe(true);
-        }
+  // A test for each preset: all in one took longer than a busy machine allows.
+  it.each(PRESET_NAMES)('stay finite with every setting at either end, in %s', { timeout: 60_000 }, (preset) => {
+    for (const [key, spec] of Object.entries(SETTINGS)) {
+      if (spec.type !== 'number') continue;
+      for (const value of [spec.min, spec.max]) {
+        const world = playground({ [key]: value }, preset);
+        world.pile(13);
+        world.addBall(300, 1, 14, 100, 0);
+        run(world, 0.1);
+        const all = [...world.scene.surfaces.flatMap(({ field }) => (field ? heights(field) : []))];
+        for (const ball of world.balls.list) all.push(ball.x, ball.y, ball.vx, ball.vy);
+        expect(all.every(Number.isFinite), `${key} ${value}`).toBe(true);
       }
     }
-  }, 120_000);
+  });
 
   it('stay finite when a hand scoops up the last trace of snow', () => {
     const world = makeWorld({ growth: 0 });

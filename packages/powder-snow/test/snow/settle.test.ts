@@ -110,3 +110,22 @@ describe('creep', () => {
     expect(Math.max(...surface.field!.depth)).toBeLessThanOrEqual(60);
   });
 });
+
+describe('the end of an element with a ball on it', () => {
+  it('sheds no more snow than lies on the ball', () => {
+    const surface = box();
+    const { field } = surface;
+    const end = field!.columns - 1;
+    for (let column = end - 6; column <= end; column++) {
+      field!.depth[column] = 2;
+      field!.ceiling[column] = 1;
+      field!.roof[column] = 60;
+    }
+    markChanged(field!);
+    const before = area(surface);
+    const fallen = slideFor(surface, 1);
+    expect(fallen.total()).toBeGreaterThan(0);
+    expect(Math.min(...field!.depth)).toBeGreaterThanOrEqual(0);
+    expect(area(surface) + fallen.total()).toBeCloseTo(before, 6);
+  });
+});

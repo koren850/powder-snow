@@ -4,7 +4,7 @@ import { GRAIN, GRAVITY, STEP } from '../../model';
 import { closestOnRounded, roundedTop } from '../../geometry';
 import type { Air, Ball, Grains, Ledger, Scene, Settings, Surface } from '../../model';
 import { driftRoom, isBlowing } from '../../snow/drift';
-import { addSnow, columnAt, LIP, restingX, topAt } from '../../snow/field';
+import { addSnow, columnAt, columnTop, LIP, restingX, topAt } from '../../snow/field';
 import { emitGrain, removeGrain } from './grain-store';
 import { liftOf, rollLump, stepLying } from './lumps';
 import { stepPatch } from './patches';
@@ -19,6 +19,7 @@ const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and 
 const INTO_A_FACE = 6; // px below the top of the snow it meets: it came from the side, not from above
 const WALL_SCATTER = 0.2; // of its speed into a side of the page that a crumb leaves with along it, at most
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
+const STILL_AT_A_FACE = 24; // px in front of a side that the wind blows against, where the air is held up
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
 const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on striking it: snow on snow grips
@@ -33,6 +34,7 @@ export interface Spray {
   lift: number; // px/s upwards, halved or tripled by chance
   slowest: number; // shares of the given sideways speed
   fastest: number;
+  kind?: number; // one of GRAIN, spray unless given
 }
 
 const JITTER = 4; // px around the spot it left from
@@ -47,7 +49,7 @@ export function sprayGrains(
   y: number,
   area: number,
   vx: number,
-  { piece, most, lift, slowest, fastest }: Spray,
+  { piece, most, lift, slowest, fastest, kind }: Spray,
 ): void {
   let left = area;
   for (let pieces = clamp(Math.ceil(area / piece), 1, most); pieces > 0; pieces--) {
@@ -58,7 +60,7 @@ export function sprayGrains(
     const speed = vx * (slowest + (fastest - slowest) * lightness);
     const up = lift * (0.5 + 2.5 * random() * random());
     const at = x + JITTER * (2 * random() - 1);
-    emitGrain(grains, at, y - JITTER * random(), speed, -up, share);
+    emitGrain(grains, at, y - JITTER * random(), speed, -up, share, kind);
   }
 }
 
@@ -104,7 +106,9 @@ export function stepGrains(
     const y = grains.y[i]!;
     // The air's grip on a piece of snow goes as its face over its weight: less the wider it is.
     const own = kind === GRAIN.spray ? blend : blend * clamp(Math.sqrt(FINE_AREA / grains.area[i]!), 0.25, 2);
-    grains.vx[i] = grains.vx[i]! + (air.speedAt(x, y) - grains.vx[i]!) * own;
+    const wind = air.speedAt(x, y);
+    const held = scene.surfaces.some((surface) => isHeldUp(surface, x, y, wind));
+    grains.vx[i] = grains.vx[i]! + ((held ? 0 : wind) - grains.vx[i]!) * own;
     grains.vy[i] = grains.vy[i]! * (1 - own) + fall;
     grains.x[i] = x + grains.vx[i]! * time;
     grains.y[i] = y + grains.vy[i]! * time;
@@ -123,6 +127,18 @@ export function stepGrains(
       removeGrain(grains, i);
     }
   }
+}
+
+/**
+ * Whether the wind blows straight at a side of this element close by, which stops it there. Without that, crumbs that
+ * dropped off the windward end were blown back into it, to drop off again, as a clump that never came down.
+ */
+function isHeldUp(surface: Surface, x: number, y: number, wind: number): boolean {
+  const { field, kind, active } = surface;
+  if (wind === 0 || !active || !field || kind === 'ground' || y > surface.y + surface.height) return false;
+  const ahead = wind > 0 ? surface.x - x : x - surface.x - surface.width;
+  if (ahead < -LIP || ahead > STILL_AT_A_FACE) return false;
+  return y > columnTop(surface, wind > 0 ? 0 : field.columns - 1);
 }
 
 /**

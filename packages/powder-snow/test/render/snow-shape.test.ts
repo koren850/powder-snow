@@ -99,3 +99,14 @@ describe('the ends of lying snow', () => {
     expect(at.bottom - at.top).toBeGreaterThan(5);
   });
 });
+
+it('leaves out snow on the outermost column alone, of which nothing shows', () => {
+  for (const at of ['first', 'last']) {
+    const made = field(() => 0);
+    made.depth[at === 'first' ? 0 : made.columns - 1] = 30;
+    const runs = snowRuns(made, 1, 'surface');
+    expect(runs.every((run) => run.length > 0)).toBe(true);
+    const bounds = boundsOf(runs);
+    if (bounds) expect(Object.values(bounds).every(Number.isFinite)).toBe(true);
+  }
+});

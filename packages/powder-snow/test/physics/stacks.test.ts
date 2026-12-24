@@ -315,3 +315,27 @@ it('a lower limit for stacks takes the top off without breaking it', () => {
   expect(balls[2].y).toBeGreaterThan(balls[1].y);
   expect(breaks(world)).toHaveLength(0);
 });
+
+describe('a pointer that passes slowly over a snowman', () => {
+  it.each([
+    ['the page', 10, {}],
+    ['the page', 20, {}],
+    ['the page', 60, {}],
+    ['the moon', 15, { gravity: 0.17 }],
+    ['the moon', 60, { gravity: 0.17 }],
+  ])('makes it lean and leaves it standing: on %s, touched at %i px/s', (_where, pace, changes) => {
+    for (const touched of [1, 2]) {
+      const world = snowed(changes);
+      world.addSnowman(640, BOX, 3, 1);
+      run(world, 3);
+      const target = world.balls.list[touched]!;
+      const mouse = hand(world);
+      mouse.move(target.x - 30, target.y, 0);
+      mouse.move(target.x + 30, target.y, 60 / pace);
+      run(world, 3);
+      expect(world.balls.bonds).toHaveLength(2);
+      const [low, , high] = world.balls.list as [Ball, Ball, Ball];
+      expect(Math.abs(lean(high, low))).toBeLessThan(8);
+    }
+  });
+});

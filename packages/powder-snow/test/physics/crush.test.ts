@@ -144,3 +144,22 @@ describe('packed snow that slides', () => {
     expect(field.depth[50]! + field.depth[51]!).toBeCloseTo(40, 9);
   });
 });
+
+it('presses one hollow for one landing', () => {
+  const world = makeWorld({ growth: 0, startDepth: 24 });
+  run(world, 0.1);
+  const field = world.scene.surfaces[1]!.field!;
+  const middle = Math.floor((MIDDLE - field.start) / 3);
+  const before = heightOf(field, middle);
+  const ball = world.balls.add(BOX.x + MIDDLE, BOX.y - before - 14 - 85, areaForRadius(14), 0, 0);
+  const drops: number[] = [];
+  let last = before;
+  for (let step = 0; step < 60; step++) {
+    world.step();
+    const now = heightOf(field, middle);
+    if (last - now > 2) drops.push(last - now);
+    last = now;
+  }
+  expect(world.balls.list).toContain(ball);
+  expect(drops).toHaveLength(1);
+});

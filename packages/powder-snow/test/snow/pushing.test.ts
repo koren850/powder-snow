@@ -1,6 +1,6 @@
 /** Pushing snow with the pointer, watched during the push and not only once it lies still (architecture, section 5). */
 import { describe, expect, it } from 'vitest';
-import { STEP, type Surface } from '../../src/model';
+import { GRAIN, STEP, type Surface } from '../../src/model';
 import { columnX, heightsOf } from '../../src/snow/field';
 import type { World } from '../../src/world';
 import { hand, makeWorld, run, totalSnow } from '../helpers';
@@ -153,5 +153,44 @@ describe('the pointer deep under the snow', () => {
     const before = lowest();
     for (let step = 0; step < 60; step++) mouse.move(step % 2 ? 300 : 302, y, STEP);
     expect(before - lowest()).toBeLessThan(10);
+  });
+});
+
+describe('snow that a stroke throws up', () => {
+  /** A fast stroke along the whole box, and off its end. */
+  function stroke(look: (world: World) => void, changes = {}) {
+    const world = makeWorld({ startDepth: 24, growth: 0, ...changes });
+    run(world, 0.1);
+    const mouse = hand(world);
+    mouse.move(340, BOX_TOP - 8, 0);
+    for (let x = 340; x < 1010; x += 1200 * STEP) {
+      mouse.move(x, BOX_TOP - 8, STEP);
+      look(world);
+    }
+    return world;
+  }
+
+  it.each([1, 0.17])('flies in pieces as large as their snow, at gravity %f', (gravity) => {
+    stroke(
+      ({ grains }) => {
+        for (let i = 0; i < grains.count; i++) {
+          if (grains.kind[i] === GRAIN.spray) expect(grains.area[i]!).toBeLessThanOrEqual(20);
+          expect(grains.area[i]!).toBeLessThanOrEqual(260);
+        }
+      },
+      { gravity },
+    );
+  });
+
+  it('goes over the end of an element as clods and crumbs, which spread where they land', () => {
+    let clods = 0;
+    const world = stroke(({ grains }) => {
+      const kinds = grains.kind.subarray(0, grains.count);
+      clods = Math.max(clods, kinds.filter((kind) => kind === GRAIN.lump).length);
+    });
+    expect(clods).toBeGreaterThan(3);
+    run(world, 3);
+    // It came down as one spike of more than 120 px.
+    expect(top(groundOf(world))).toBeLessThan(90);
   });
 });

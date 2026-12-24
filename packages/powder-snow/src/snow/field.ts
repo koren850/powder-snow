@@ -14,6 +14,7 @@ export const LIP = 6; // px of snow that can hang past each end of an element
 const LONGEST_RUN = 200; // columns that it runs down at most, 600 px
 const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
 const DUST = 1e-9; // px² too small to be anything but rounding
+const LEAST_REST = 8; // columns, 24 px, that must be left beside the balls to take up a change of size
 const FULL = 1e-6; // px short of the ball above at which a column counts as full
 
 /** `lip` is how far the snow can hang past each end: not at all on the ground, which ends at the sides of the page. */
@@ -55,8 +56,16 @@ export function createField(width: number, radius: number, lip = LIP): SnowField
 export function layoutField(field: SnowField, width: number, radius: number): void {
   const fresh = createField(width, radius, -field.start);
   const amount = columnSum(field.depth);
+  // Balls keep their distance from the left end, so the snow they lie in and under keeps its columns, and only what is
+  // right of them stretches. Stretched as well, it would no longer fit round them.
+  const kept = columnsWithBalls(field, fresh.columns);
+  const stretch = (field.columns - kept) / (fresh.columns - kept);
   for (let column = 0; column < fresh.columns; column++) {
-    const source = ((column + 0.5) / fresh.columns) * field.columns - 0.5;
+    if (column < kept) {
+      fresh.ceiling[column] = field.ceiling[column]!;
+      fresh.roof[column] = field.roof[column]!;
+    }
+    const source = column < kept ? column : kept + (column - kept + 0.5) * stretch - 0.5;
     fresh.depth[column] = valueBetween(field.depth, source);
     fresh.firm[column] = valueBetween(field.firm, source);
     fresh.packed[column] = valueBetween(field.packed, source);
@@ -80,6 +89,13 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
   Object.assign(field, { passing, before });
   markChanged(field);
   remember(field); // snow that is fitted to a new size has not moved
+}
+
+/** The first columns of a field, as far as balls stand in them and there is room for more beside in either size. */
+function columnsWithBalls(field: SnowField, columns: number): number {
+  let last = Math.min(field.columns, columns) - LEAST_REST;
+  while (last > 0 && field.ceiling[last - 1] === Infinity) last--;
+  return Math.max(0, last);
 }
 
 /** The column under world position `x`, or -1 outside the field. */

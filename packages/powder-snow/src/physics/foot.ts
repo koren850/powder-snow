@@ -242,14 +242,15 @@ export function dragFoot(ball: SettledBall): void {
  * How hard a passing hand may push a ball of a stack, px/s²: enough to make the stack lean on its foot, whichever
  * ball is touched, and too little for one end to leave the ground. A stack that lies about is only nudged along.
  */
-export function pushOnStack(ball: Ball, bonds: readonly Bond[]): number {
+export function pushOnStack(ball: Ball, bonds: readonly Bond[], settings: Settings): number {
+  const gravity = GRAVITY * settings.gravity; // it is the weight that keeps the foot down
   const stack = joinedWith([ball], bonds);
   for (const base of stack as Set<SettledBall>) {
     if (!base.foot) continue;
     const lever = Math.max(base.y + soleOf(base) - ball.y, base.radius);
-    return (LEAN * GRAVITY * base.foot.mass * HALF_WIDTH * base.radius) / (lever * ball.mass);
+    return (LEAN * gravity * base.foot.mass * HALF_WIDTH * base.radius) / (lever * ball.mass);
   }
-  return (NUDGE * GRAVITY * weigh(stack).mass) / ball.mass;
+  return (NUDGE * gravity * weigh(stack).mass) / ball.mass;
 }
 
 function push(ball: Ball, point: FootPoint, x: number, y: number): void {

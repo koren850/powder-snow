@@ -18,6 +18,9 @@ const PUSH_SPEED = 600; // px/s, the fastest a shove can send a ball
 // hard as one at this speed, or it would not get a ball rolling at all.
 const LEAST_BLOW = 300; // px/s
 const ROLLING_MASS = 1.4; // of its mass: what it takes to set a solid ball rolling and not only moving
+// A slower pointer leans on a stack more softly. At its full push for the seconds that it takes to pass, the joints
+// would bend ever further, and the stack would go over after all.
+const LEANING_SPEED = 60; // px/s
 // Stacked balls are only struck by a fast pointer that has passed right through them.
 const SWIPE_SHARE = 0.1; // of the pointer's speed: enough to topple a snowman, too little to fire a ball away
 
@@ -105,7 +108,8 @@ export function applyPusher(
     const touched = distance > 0 && into >= 0;
     const swiped = !onBall && isSwiped(ball, trail, pusher);
     if (!touched && !swiped) continue;
-    const gentle = onStack(ball, into);
+    const most = onStack(ball, into);
+    const gentle = most === null ? null : most * Math.min(1, speed / LEANING_SPEED);
     if (touched) shove(ball, dx / distance, dy / distance, vx, vy, (gentle ?? blowOn(ball, speed)) * h);
     if (swiped && gentle !== null) {
       shove(ball, vx / speed, vy / speed, vx * SWIPE_SHARE, vy * SWIPE_SHARE, PUSH_SPEED);

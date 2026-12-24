@@ -23,7 +23,7 @@ export interface Snow {
   addBall(options?: BallOptions): boolean; // false: no room for it
   addSnowman(options?: SnowmanOptions): boolean;
   pile(minutes: number): void; // lying snow as if this much time had passed, 0 to 120
-  cover(depth: number): void; // snow about this many px deep on the elements, 0 to 200, and a first layer on the ground
+  cover(depth: number): void; // snow about this many px deep on the elements, at most what they hold (some 90 at surfaceDepth 1), and a first layer on the ground
   clear(): void; // removes lying snow, balls and crumbs
   refresh(): void; // re-read elements and sizes now
   pause(): void;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Air, Settings, Surface } from '../../src/model';
+import { resolveSettings } from '../../src/settings/resolve';
 import { drift } from '../../src/snow/drift';
 import { creep, slide } from '../../src/snow/settle';
 import { area, box, collector, cover, depthAt, ground, ledger, settings, steepestStep } from './surfaces';
@@ -209,4 +210,37 @@ describe('a page left in a gale', () => {
       if (kind === 'ground') expect(Math.max(...inner)).toBeLessThan(75);
     }
   });
+});
+
+describe('the drift behind a snowman', () => {
+  it('stays lower than the snowman, however long the blizzard lasts', { timeout: 60_000 }, () => {
+    const world = makeWorld({ growth: 0, wind: 1.2, storm: 1, gustiness: 0, drift: 1, startDepth: 16 });
+    world.addSnowman(550, 1, 3, 1);
+    run(world, 25);
+    const surface = world.scene.surfaces[1]!;
+    const crown = Math.min(...world.balls.list.map((ball) => ball.y - ball.radius));
+    const behind = Array.from({ length: 90 }, (_, i) => depthAt(surface, 580 + 3 * i));
+    expect(Math.max(...behind)).toBeGreaterThan(30);
+    expect(Math.max(...behind)).toBeLessThan(0.85 * (surface.y - crown));
+  });
+});
+
+it('sheds snow from its windward end for good: it is not blown back into it to fall off again', () => {
+  const world = makeWorld(resolveSettings('blizzard'));
+  world.pile(20);
+  run(world, 3);
+  const surface = world.scene.surfaces[1]!;
+  let turns = 0;
+  let last = 0;
+  let before = depthAt(surface, surface.x - 5);
+  for (let step = 0; step < 300; step++) {
+    world.step();
+    const now = depthAt(surface, surface.x - 5);
+    if (Math.abs(now - before) > 0.3) {
+      if (last !== 0 && Math.sign(now - before) !== last) turns++;
+      last = Math.sign(now - before);
+    }
+    before = now;
+  }
+  expect(turns).toBeLessThan(10);
 });

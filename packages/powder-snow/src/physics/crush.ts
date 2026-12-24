@@ -11,7 +11,7 @@ import { raiseDust } from './air/dust';
 import { sprayGrains } from './air/grains';
 import type { Debris } from './burst';
 import { isOver } from './footprint';
-import { LANDING_SPEED, soleOf } from './shape';
+import { LANDING_SPEED, soleOf, type SettledBall } from './shape';
 import { bearingAt, bedOf, type Bed } from './snow-contacts';
 import type { Contact } from './solver';
 
@@ -89,6 +89,8 @@ export function dentSnow(
 ): boolean {
   const { a: ball, closing, gap, normalY, soft } = contact;
   if (closing <= LANDING_SPEED || !soft || ball.held || normalY > STRAIGHT_DOWN || gap > closing * h) return false;
+  // One landing, one hollow: the bottom of it stops what is left of the fall.
+  if ((ball as SettledBall).landed) return false;
   const surface = scene.surfaces.find((candidate) => candidate.id === contact.surfaceId);
   if (!surface?.field || surface.field.yields > 0) return false;
   const under = middleColumn(ball, surface);
@@ -100,6 +102,7 @@ export function dentSnow(
   if (closing > PUFFS_FROM) raiseDust(debris.dust, ball.x, floor, ball.radius, 0, -1, closing, settings.spray, random);
   throwOut(ball, surface, thrown, closing, settings.spray, debris, random);
   ball.vy *= SINKING;
+  (ball as SettledBall).landed = true;
   return true;
 }
 

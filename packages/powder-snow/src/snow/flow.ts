@@ -7,7 +7,7 @@
 import { heightOf, lyingOn } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY, SHAKEN, type Settings, type SnowField, type Spill, type Surface } from '../model';
-import { holdOf, holds } from './cohesion';
+import { faceTop, holdOf, holds } from './cohesion';
 import { columnTop, columnX, entryOf, isCovered, roomToEnter, shift, trim } from './field';
 import { isPressed, startOf, stopOf } from './repose';
 
@@ -39,7 +39,7 @@ const FACE_BELOW = 8; // columns, 24 px, over which the face must go on for grai
 const LEAST_FACE_DEPTH = 8; // px of snow there
 const KNOCKED = 0.9; // of its cohesion that snow just touched still has
 
-/** Hears of a face of frozen snow that has given way. */
+/** Hears of a face of frozen snow that has given way: its top column, the next one down, and its friction. */
 export type Broke = (high: number, low: number, friction: number) => void;
 
 /** Working space for one field at a time, reused so that sliding snow makes no garbage. */
@@ -55,6 +55,8 @@ function createSpace(columns: number) {
   };
 }
 let space = createSpace(0);
+/** The edges of set snow that gave way by themselves in this substep. */
+const failing: { high: number; low: number }[] = [];
 
 /**
  * Runs the slides of one field for `dt` seconds. Returns true if any snow moved.
@@ -69,12 +71,27 @@ export function flow(field: SnowField, settings: Settings, dt: number, broke?: B
   const time = dt * Math.sqrt(settings.gravity);
   const substeps = Math.ceil(time / SUBSTEP - 1e-6);
   let moved = false;
-  for (let substep = 0; substep < substeps; substep++) {
+  let running = true;
+  for (let substep = 0; substep < substeps && running; substep++) {
     measure(field, settings.steepness);
-    if (!speedUp(field, settings.steepness, time / substeps, broke)) break;
-    moved = carry(field, time / substeps) || moved;
+    failing.length = 0;
+    running = speedUp(field, settings.steepness, time / substeps);
+    if (running) moved = carry(field, time / substeps) || moved;
+    // Only now: `carry` moves what `measure` found, and must find it still there.
+    if (broke) breakFaces(field, settings.steepness, broke);
   }
   return moved;
+}
+
+/** A face spread over several columns has as many edges that fail at once, and still breaks only once. */
+function breakFaces(field: SnowField, steepness: number, broke: Broke): void {
+  const faces = new Map<number, Parameters<Broke>>(); // by top column, all found before the first one falls
+  for (const { high, low } of failing) {
+    const friction = stopOf(field, high) * steepness;
+    const top = faceTop(field, high, low, friction);
+    faces.set(top, [top, top + low - high, friction]);
+  }
+  for (const face of faces.values()) broke(...face);
 }
 
 /** Reads the columns, and works out how much of each runs and how much is running already. */
@@ -106,6 +123,8 @@ function measure(field: SnowField, steepness: number): void {
   for (let edge = 0; edge < columns - 1; edge++) {
     flux[edge] = speeds[edge]! * moving[speeds[edge]! > 0 ? edge : edge + 1]!;
   }
+  // Past the last column there is no edge, and the space still holds what a wider field left there.
+  flux[columns - 1] = 0;
 }
 
 /** Px of a column that can slide: a pressed track stays while there is loose snow to take, and so does a ball's bed. */
@@ -123,7 +142,7 @@ function stepAt(edge: number): number {
 }
 
 /** Works out the new speed of every edge. Returns false if everything is at rest. */
-function speedUp(field: SnowField, steepness: number, dt: number, broke?: Broke): boolean {
+function speedUp(field: SnowField, steepness: number, dt: number): boolean {
   const { stop, moving, flux, speed: next } = space;
   const { flow: speeds, columns } = field;
   let running = false;
@@ -134,7 +153,7 @@ function speedUp(field: SnowField, steepness: number, dt: number, broke?: Broke)
     const after = edge < columns - 2 ? speeds[edge + 1]! : 0;
     const alone = Math.abs(before) <= SHAKEN && Math.abs(after) <= SHAKEN;
     next[edge] = 0;
-    if (Math.abs(speed) <= SHAKEN && alone && stays(field, edge, step, speed !== 0, steepness, broke)) continue;
+    if (Math.abs(speed) <= SHAKEN && alone && stays(field, edge, step, speed !== 0, steepness)) continue;
 
     const slope = Math.abs(step) / CELL;
     const grip = (GRAVITY * dt) / (1 + slope * slope) ** STEEP_SLOWS;
@@ -158,14 +177,7 @@ function speedUp(field: SnowField, steepness: number, dt: number, broke?: Broke)
 }
 
 /** Whether an edge at rest, with nothing moving beside it, stays so. Between the two angles it hangs until touched. */
-function stays(
-  field: SnowField,
-  edge: number,
-  step: number,
-  shaken: boolean,
-  steepness: number,
-  broke?: Broke,
-): boolean {
+function stays(field: SnowField, edge: number, step: number, shaken: boolean, steepness: number): boolean {
   // Bare and level ground, which is most of a page.
   if (step === 0) return true;
   const high = step > 0 ? edge : edge + 1;
@@ -179,7 +191,7 @@ function stays(
   // Only a wall of set, unpressed snow that is too tall for itself, with somewhere to fall: a knock, a ball's pressed
   // wall and snow that leans on a ball just slide or stay.
   const breaks = !isPressed(field, high) && slope > start && holdOf(field, high) > field.hold / 2;
-  if (breaks && field.ceiling[low]! === Infinity) broke?.(high, low, space.stop[high]!);
+  if (breaks && field.ceiling[low]! === Infinity) failing.push({ high, low });
   return false;
 }
 

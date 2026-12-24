@@ -53,15 +53,16 @@ export function pourBank(surface: Surface, pour: Pour): number {
 
 /**
  * Takes what stands steeper over the pushing face than the bank can lean on it: it comes down on the tool, to be pushed
- * on. Returns the area taken.
+ * on. `share` is how much of that does. Returns the area taken.
  */
-export function shearFace(surface: Surface, pour: Pour): number {
+export function shearFace(surface: Surface, pour: Pour, share: number): number {
   const field = surface.field!;
   let taken = 0;
   for (let column = firstColumn(surface, pour); column >= 0 && column < field.columns; column += pour.direction) {
     const face = faceAt(surface, pour, column);
-    if (heightOf(field, column) <= face) break;
-    taken += cutAbove(surface, column, surface.y + field.base[column]! - face);
+    const height = heightOf(field, column);
+    if (height <= face) break;
+    taken += cutAbove(surface, column, surface.y + field.base[column]! - height + share * (height - face));
   }
   return taken;
 }

@@ -3,6 +3,7 @@ import { clamp, createRandom } from '../math';
 import {
   CELL,
   type Ball,
+  GRAIN,
   type CursorHint,
   type Grains,
   type PointerSample,
@@ -12,7 +13,8 @@ import {
   type Spill,
   type WorldEvent,
 } from '../model';
-import { sprayGrains } from '../physics/air/grains';
+import { LARGEST_SPRAY } from '../physics/air/grain-store';
+import { emitGrain, sprayGrains } from '../physics/air/grains';
 import type { Wind } from '../physics/air/wind';
 import type { BallSet } from '../physics/balls';
 import { endStroke, plough } from '../snow/plough';
@@ -26,7 +28,17 @@ const PUSH_LINGER = 0.05; // s a push outlasts the last movement: a slow screen 
 const PAUSE = 0.25; // s, and
 const JUMP = 40; // px: a pointer that reappears this far away after a pause did not sweep the way there
 const SHORTEST_SAMPLE_TIME = 1 / 240; // s: keeps the speed finite when two samples share a time
-const POWDER = { piece: 3, most: 8, slowest: 0.45, fastest: 1 }; // what the pointer throws up: fine, some far
+// What the pointer throws up in a step is fine, and flies some of it far.
+const POWDER = { piece: 3, slowest: 0.25, fastest: 1 };
+// What it pushes over an end comes down as clods and the crumbs between them.
+const CLOD = 160; // px², about 10 px across; the largest are as large as the largest lumps of a broken ball
+const CLOD_SHARE = 0.45;
+const RUBBLE = { piece: 14, slowest: 0.1, fastest: 1, lift: 40, kind: GRAIN.fine };
+const HEAP_HEIGHT = 30; // px over the edge from which it falls, about as high as the heap that is pushed over it
+const ROUNDING = 1e-6; // of a portion: what adding up can leave over
+const UNEVEN = 0.6; // of its average size, by which a piece is larger or smaller
+const MOST_THROWN = 40; // pieces in a step, and
+const FREE_SHARE = 0.12; // no more than this of the places left, so that a long stroke never finds the air full
 // Upwards speed of thrown snow, px/s, as a share of its own: a blade turns part of its motion upwards.
 const LIFT_SHARE = 0.15;
 const LEAST_LIFT = 30;
@@ -43,13 +55,23 @@ export interface HandContext {
   settings: Settings;
 }
 
+/** Snow leaving the plough at one spot. */
+interface Thrown {
+  x: number;
+  y: number;
+  area: number;
+  vx: number;
+}
+
 export class Hand {
   private readonly context: HandContext;
   private readonly random = createRandom(CRUMB_SEED);
   private readonly pusher: Pusher = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
-  private readonly spill: Spill = (x, y, area, vx) => {
-    const lift = clamp(LIFT_SHARE * Math.abs(vx), LEAST_LIFT, MOST_LIFT);
-    sprayGrains(this.context.grains, this.random, x, y, area, vx, { ...POWDER, lift });
+  // What the plough throws up and pushes over an end, kept until the step is done.
+  private readonly powder: Thrown[] = [];
+  private readonly rubble: Thrown[] = [];
+  private readonly spill: Spill = (x, y, area, vx, lump) => {
+    (lump ? this.rubble : this.powder).push({ x, y, area, vx });
   };
 
   private pointer: PointerSample | null = null;
@@ -249,5 +271,69 @@ export class Hand {
         if (surface.active) plough(surface, x, y, radius, this.heading, spray, this.spill, motion);
       }
     }
+    this.throwPowder();
+    this.throwRubble();
   }
+
+  /** Throws all that a step sends flying, from all along its way, in so many pieces that each is as large as it looks. */
+  private throwPowder(): void {
+    const { grains } = this.context;
+    const total = sum(this.powder);
+    const pieces = this.piecesFor(total, POWDER.piece);
+    const kind = total / pieces > LARGEST_SPRAY / 2 ? GRAIN.fine : GRAIN.spray;
+    for (const { x, y, area, vx } of split(this.powder, total / pieces, this.random)) {
+      const lift = clamp(LIFT_SHARE * Math.abs(vx), LEAST_LIFT, MOST_LIFT);
+      sprayGrains(grains, this.random, x, y, area, vx, { ...POWDER, most: 1, lift, kind });
+    }
+    this.powder.length = 0;
+  }
+
+  private throwRubble(): void {
+    const { grains } = this.context;
+    const total = sum(this.rubble);
+    // With spray off, as for a visitor who asks for less motion, nothing rolls about.
+    const clods = this.context.settings.spray > 0 ? Math.floor((CLOD_SHARE * total) / CLOD) : 0;
+    const crumbs = total - clods * CLOD;
+    const pieces = this.piecesFor(total, RUBBLE.piece);
+    for (const { x, y, area, vx } of split(this.rubble, total / (clods || 1), this.random)) {
+      const from = y - HEAP_HEIGHT * this.random();
+      if (clods > 0) emitGrain(grains, x, from, vx * this.random(), 0, (area * clods * CLOD) / total, GRAIN.lump);
+    }
+    for (const { x, y, area, vx } of split(this.rubble, total / pieces, this.random)) {
+      const from = y - HEAP_HEIGHT * this.random();
+      sprayGrains(grains, this.random, x, from, (area * crumbs) / total, vx, { ...RUBBLE, most: 1 });
+    }
+    this.rubble.length = 0;
+  }
+
+  /** In how many pieces of about `size` px² to throw this much: fewer as the air fills, but none larger than a clod. */
+  private piecesFor(area: number, size: number): number {
+    const { count, x } = this.context.grains;
+    const most = Math.min(MOST_THROWN, Math.floor(FREE_SHARE * (x.length - count)));
+    return Math.max(1, Math.ceil(area / CLOD), Math.min(Math.ceil(area / size), most));
+  }
+}
+
+function sum(thrown: readonly Thrown[]): number {
+  return thrown.reduce((total, { area }) => total + area, 0);
+}
+
+/** The same snow in uneven portions of about `size` px², each leaving from where its first bit did. */
+function split(thrown: readonly Thrown[], size: number, random: () => number): Thrown[] {
+  const portions: Thrown[] = [];
+  let room = 0; // px² that the last portion still takes
+  for (const { x, y, area, vx } of thrown) {
+    let left = area;
+    while (left > 0) {
+      if (room <= size * ROUNDING) {
+        portions.push({ x, y, area: 0, vx });
+        room = size * (1 + UNEVEN * (2 * random() - 1));
+      }
+      const taken = left - room < size * ROUNDING ? left : room;
+      portions.at(-1)!.area += taken;
+      room -= taken;
+      left -= taken;
+    }
+  }
+  return portions;
 }

@@ -2,7 +2,7 @@
  * Set snow that gives way goes as a block, not as a trickle of grains: a lump off a face too tall to stand, and the
  * whole overloaded lip off the end of an element (architecture, section 4.10).
  */
-import { heightOf } from '../geometry';
+import { heightOf, radiusOfPiece } from '../geometry';
 import { CELL, type SnowField, type Spill, type Surface } from '../model';
 import { faceHeight, holdOf } from './cohesion';
 import { columnTop, columnX, markChanged, trim } from './field';
@@ -109,9 +109,14 @@ function cut(field: SnowField, column: number, height: number): number {
 function throwLumps(spill: Spill, x: number, y: number, area: number, vx: number): void {
   const lumps = Math.ceil(area / LARGEST_LUMP);
   if (area < SMALLEST_BLOCK) return spill(x, y, area, vx);
-  // Of unequal size, as a break leaves them, and a little apart in speed, so that they do not fall as one dot.
+  // Of unequal size, as a break leaves them, each clear of the one above it along the face, and a little apart in
+  // speed, so that they do not fall as one.
   const shares = (lumps * (lumps + 1)) / 2;
+  let below = y;
   for (let lump = 0; lump < lumps; lump++) {
-    spill(x, y + lump * CELL, (area * (lumps - lump)) / shares, vx / (lump + 1), true);
+    const piece = (area * (lumps - lump)) / shares;
+    const radius = radiusOfPiece(piece);
+    spill(x + Math.sign(vx) * radius, below + radius, piece, vx / (lump + 1), true);
+    below += 2 * radius;
   }
 }

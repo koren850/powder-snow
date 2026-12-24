@@ -63,14 +63,16 @@ export class Wardrobe {
     const key = `${part} ${ball.id}`;
     let entry = this.entries.get(key);
     if (!entry || entry.ball !== ball) {
-      if (Math.hypot(ball.vx, ball.vy) > SETTLED && !ball.held) return null;
+      // Both: a ball lying still gets no arms from one that is just rolling off it.
+      if (isTumbling(ball) || isTumbling(other)) return null;
       if (time !== undefined && !this.firstSeen.has(ball)) this.firstSeen.set(ball, time);
       const appeared = this.firstSeen.get(ball) ?? -Infinity;
       const opacity = time === undefined ? 1 : 0;
       entry = { ball, other, part, tilt, turned: ball.angle, opacity, scarf, appeared, lostFor: 0, replaced: false };
       this.entries.set(key, entry);
     }
-    Object.assign(entry, { other, tilt, scarf, turned: ball.angle });
+    // Once on, a scarf stays as long as the face: the stack may be coming apart from below.
+    Object.assign(entry, { other, tilt, scarf: scarf || entry.scarf, turned: ball.angle });
     return entry;
   }
 
@@ -103,6 +105,10 @@ export class Wardrobe {
     entry.opacity -= passed / FADE;
     return entry.opacity > 0;
   }
+}
+
+function isTumbling(ball: Ball): boolean {
+  return !ball.held && Math.hypot(ball.vx, ball.vy) > SETTLED;
 }
 
 /** Which way up it is drawn now: as it was, turned as far as its ball has since. */
