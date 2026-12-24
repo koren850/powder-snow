@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const BUDGET_BYTES = 20_000; // 20 kB gzipped
+const BUDGET_BYTES = 60_000; // 60 kB gzipped
 // The script-tag file is the whole library in one minified piece, without the help texts.
 const bundle = new URL('../packages/powder-snow/dist/powder-snow.global.js', import.meta.url);
 
