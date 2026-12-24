@@ -2,7 +2,7 @@
  * Falling flakes. They are decoration: they ride the wind, vanish where they land and add no snow. The smallest are the
  * furthest off: those fall behind the elements and come out below them.
  */
-import { heightOf, roundedTop } from '../../geometry';
+import { highestOf, roundedTop } from '../../geometry';
 import { LIP, topAt } from '../../snow/field';
 import type { FlakeAir, Flakes, Rect, Scene, Settings, Surface } from '../../model';
 
@@ -61,27 +61,29 @@ export function stepFlakes(
   const blend = 1 - Math.exp(-dt / RESPONSE_TIME);
   const reachable = surfacesInView(scene.surfaces, view);
   const moving = air.average !== 0;
+  // Read once: there are thousands of flakes, and looking the arrays up for each costs a tenth of a storm's step.
+  const { x, y, vx, vy, size, fullSize, drift, phase, hidden } = flakes;
   // Backwards, because removing a flake moves the last one into its place.
   for (let i = flakes.count - 1; i >= 0; i--) {
-    const x = flakes.x[i]!;
-    const y = flakes.y[i]!;
-    const phase = flakes.phase[i]! + SWAY_RATE * dt;
-    flakes.phase[i] = phase;
-    const sway = SWAY_SPEED * settings.flutter * Math.sin(phase);
-    const full = flakes.fullSize[i]!;
-    const size = Math.min(full, flakes.size[i]! + (full * dt) / ARRIVAL);
-    flakes.size[i] = size;
-    const near = nearness(size);
-    air.velocityAt(x, y, wind);
-    const vx = flakes.vx[i]! + (near * wind.x + flakes.drift[i]! + sway - flakes.vx[i]!) * blend;
-    const vy = flakes.vy[i]! + (near * wind.y + fallSpeed(size, settings) - flakes.vy[i]!) * blend;
-    flakes.vx[i] = vx;
-    flakes.vy[i] = vy;
+    const fromX = x[i]!;
+    const fromY = y[i]!;
+    const swayed = phase[i]! + SWAY_RATE * dt;
+    phase[i] = swayed;
+    const sway = SWAY_SPEED * settings.flutter * Math.sin(swayed);
+    const full = fullSize[i]!;
+    const grown = Math.min(full, size[i]! + (full * dt) / ARRIVAL);
+    size[i] = grown;
+    const near = nearness(grown);
+    air.velocityAt(fromX, fromY, wind);
+    const speedX = vx[i]! + (near * wind.x + drift[i]! + sway - vx[i]!) * blend;
+    const speedY = vy[i]! + (near * wind.y + fallSpeed(grown, settings) - vy[i]!) * blend;
+    vx[i] = speedX;
+    vy[i] = speedY;
 
-    const nextX = x + vx * dt;
-    const nextY = y + vy * dt;
+    const nextX = fromX + speedX * dt;
+    const nextY = fromY + speedY * dt;
     const far = full < FAR_SIZE;
-    const landed = lands(reachable, x, y, nextX, nextY, moving, far);
+    const landed = lands(reachable, fromX, fromY, nextX, nextY, moving, far);
     // When the weather has thinned, those too many are not replaced as they land or leave.
     if (flakes.count > wanted && (landed || !within(view, nextX, nextY))) {
       remove(flakes, i);
@@ -89,7 +91,7 @@ export function stepFlakes(
     }
     if (landed) spawn(flakes, i, view, view.y - EDGE, air, settings, random);
     else carryOn(flakes, i, nextX, nextY, view, moving, random);
-    flakes.hidden[i] = far && isBehind(reachable, flakes.x[i]!, flakes.y[i]!) ? 1 : 0;
+    hidden[i] = far && isBehind(reachable, x[i]!, y[i]!) ? 1 : 0;
   }
 }
 
@@ -197,13 +199,6 @@ function surfacesInView(surfaces: readonly Surface[], view: Rect): Reachable[] {
     .map((surface) => ({ surface, highest: highestOf(surface) }));
 }
 
-function highestOf({ y, field }: Surface): number {
-  let tallest = 0;
-  if (field)
-    for (let column = 0; column < field.columns; column++) tallest = Math.max(tallest, heightOf(field, column));
-  return y - tallest;
-}
-
 /**
  * Whether a flake moving from (fromX, fromY) to (x, y) comes to rest on something: down on a top, or, riding the wind,
  * into a side or underside. In still air it passes in front, as does one already inside, as after the page moved. A
@@ -235,10 +230,11 @@ function lands(
 
 /** Whether an element, or the snow lying on it, covers this point. */
 function isBehind(surfaces: readonly Reachable[], x: number, y: number): boolean {
-  return surfaces.some(({ surface, highest }) => {
-    if (y < highest || y >= surface.y + surface.height) return false;
-    return surface.field ? y > topAt(surface, x) : inside(surface, x, y);
-  });
+  for (const { surface, highest } of surfaces) {
+    if (y < highest || y >= surface.y + surface.height) continue;
+    if (surface.field ? y > topAt(surface, x) : inside(surface, x, y)) return true;
+  }
+  return false;
 }
 
 function inside(surface: Surface, x: number, y: number): boolean {

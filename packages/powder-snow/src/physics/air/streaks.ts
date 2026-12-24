@@ -19,6 +19,7 @@ import {
 } from '../../model';
 import { isBlowing } from '../../snow/drift';
 import { columnAt, columnTop, columnX, LIP, topAt } from '../../snow/field';
+import { Bins } from './bins';
 
 // Scale: gravity of 1500 px/s² makes 1 m about 150 px, so a real grain's hop can be shown at its true size.
 const HOP = { least: 1, spread: 11 }; // px high: saltating snow hops 1 to 10 cm, mostly low
@@ -157,31 +158,31 @@ function move(
 ): void {
   const blend = 1 - Math.exp(-dt / RESPONSE_TIME);
   const fall = GRAVITY * settings.gravity * dt;
+  const byColumn = new Bins<Ball>();
+  byColumn.file(balls, (ball) => [ball.x - ball.radius, ball.x + ball.radius]);
+  const { x, y, vx, vy, life } = streaks; // read once, as there are hundreds of grains
   // Backwards, because removing a grain moves the last one into its place.
   for (let i = streaks.count - 1; i >= 0; i--) {
     const home = streaks.home[i]!;
-    const x = streaks.x[i]!;
-    const y = streaks.y[i]!;
     if (home) {
-      streaks.vx[i] = streaks.vx[i]! + (wind.speedAt(x, y) - streaks.vx[i]!) * blend;
-      streaks.vy[i] = streaks.vy[i]! + fall;
+      vx[i] = vx[i]! + (wind.speedAt(x[i]!, y[i]!) - vx[i]!) * blend;
+      vy[i] = vy[i]! + fall;
     } else {
       // Floating fine snow goes where the flakes do: with the curls, round elements and into swirls.
-      wind.velocityAt(x, y, air);
-      streaks.vx[i] = streaks.vx[i]! + (air.x - streaks.vx[i]!) * blend + TURBULENCE * (random() - 0.5);
-      streaks.vy[i] =
-        streaks.vy[i]! + (air.y + SETTLING * settings.gravity - streaks.vy[i]!) * blend + TURBULENCE * (random() - 0.5);
+      wind.velocityAt(x[i]!, y[i]!, air);
+      vx[i] = vx[i]! + (air.x - vx[i]!) * blend + TURBULENCE * (random() - 0.5);
+      vy[i] = vy[i]! + (air.y + SETTLING * settings.gravity - vy[i]!) * blend + TURBULENCE * (random() - 0.5);
     }
-    streaks.x[i] = x + streaks.vx[i]! * dt;
-    streaks.y[i] = y + streaks.vy[i]! * dt;
-    streaks.life[i] = streaks.life[i]! - dt;
+    x[i] = x[i]! + vx[i]! * dt;
+    y[i] = y[i]! + vy[i]! * dt;
+    life[i] = life[i]! - dt;
 
     const gone =
-      streaks.life[i]! <= 0 ||
-      streaks.x[i]! < view.x - MARGIN ||
-      streaks.x[i]! > view.x + view.width + MARGIN ||
+      life[i]! <= 0 ||
+      x[i]! < view.x - MARGIN ||
+      x[i]! > view.x + view.width + MARGIN ||
       (home ? stops(streaks, i, home, random) : landed(streaks, i, scene)) ||
-      inBall(balls, streaks.x[i]!, streaks.y[i]!);
+      inBall(byColumn.at(x[i]!), x[i]!, y[i]!);
     if (gone) remove(streaks, i);
   }
 }

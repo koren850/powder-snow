@@ -1036,7 +1036,7 @@ export class Wind implements Air, FlakeAir {
   hasSettled(settings: Settings): boolean; // not still getting up or dying down
   stir(x: number, y: number, vx: number, vy?: number): void;
 }
-// air/eddies.ts, air/swirls.ts, air/detour.ts, air/rows.ts: what the wind is made of
+// air/eddies.ts, air/swirls.ts, air/detour.ts, air/bins.ts: what the wind is made of
 // air/streaks.ts: blowing snow as it is seen (4.9); render/streaks-layer.ts draws it
 // air/flakes.ts
 export function createFlakes(capacity: number): Flakes; // 3000
@@ -1244,7 +1244,8 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
 
 - **Data:** particles and snow columns are typed arrays; balls are plain objects. Particles, snow and contacts are
   reused; a step with balls still allocates a few small lists.
-- **Today** the whole frame measures 3.5 to 4.5 ms, at the edge of the budget; the parts above are what it was planned from.
+- **Today** the whole frame measures 3.4 to 3.8 ms (`e2e/speed.spec.ts`) on a laptop busy with much other work, which
+  makes it slower; the parts above are what it was planned from.
 - **Condition:** the times above are with a canvas drawn by the graphics chip. Without it a storm costs far more than the
   budget: 8 to 13 times was measured for the worst frames before repainting was made cheaper, and still 4 to 6 times.
 - **Cached:** each field is painted to its own offscreen canvas. Painting is the dear part, so while snow slides a
@@ -1257,11 +1258,13 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   picture. The soft edge on a light page is in no picture: it is stroked in every frame, or it would blink with each
   repaint. The grain is laid only over the rows that hold snow, as colouring air costs as much as colouring snow. Ball sprites are rebuilt when the radius changes by 0.5 px. The grain texture is built once per theme.
   Element positions are read only when something may have moved.
-- **Drawing:** small flakes are `fillRect` in three opacity groups; larger ones `arc`. No `shadowBlur` or
-  filters, and no per-frame gradients but the edge of the snow at a ball's foot on a light page. Only what is in view is drawn.
+- **Drawing:** flakes are strokes too short to see with caps on their ends, square on small ones and round on larger; all
+  of one opacity group and like width are one path. No `shadowBlur` or filters, and no per-frame gradients but the edge
+  of the snow at a ball's foot on a light page. Surfaces and balls outside the canvas are not drawn, and their snow is
+  not painted until they come into it.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 60 kB gzipped, checked in CI. The library is about 56 kB today. The
+- **Size:** the budget is 60 kB gzipped, checked in CI. The library is about 57 kB today. The
   script-tag file has the names of internal properties shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e`
   runs the browser tests against it. Help texts
   live only in `powder-snow/settings`.

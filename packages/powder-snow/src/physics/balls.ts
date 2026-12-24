@@ -28,7 +28,7 @@ import { applyGrip, applyPusher, type Point } from './hand-forces';
 import { Joints, pairKey } from './joints';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
-import { setBallArea, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
+import { byHeight, setBallArea, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
 import { correctOverlap, liftOf, liftOutOfSnow, solveContact, type Contact } from './solver';
 import { joinedWith } from './stack';
 
@@ -64,7 +64,7 @@ export class BallSet {
   private readonly contacts: Contact[] = [];
   private contactCount = 0;
   private readonly lifts = new Map<Ball, number>(); // px, of this substep
-  private readonly lowestFirst: SettledBall[] = [];
+  private readonly lowestFirst: SettledBall[] = []; // the same balls as `list`, as they were last sorted
   private readonly broken = new Map<Ball, Hit>(); // with the hardest hit on each
   private readonly markBroken: Broken = (ball, hit) => {
     if (hit.speed > (this.broken.get(ball)?.speed ?? 0)) this.broken.set(ball, hit);
@@ -126,6 +126,7 @@ export class BallSet {
     };
     setBallArea(ball, area);
     this.list.push(ball);
+    this.lowestFirst.push(ball);
     return ball;
   }
 
@@ -144,6 +145,7 @@ export class BallSet {
     this.snowmen.forget(ball);
     this.joints.forgive(ball);
     this.list.splice(index, 1);
+    this.lowestFirst.splice(this.lowestFirst.indexOf(ball as SettledBall), 1);
   }
 
   /** The ball at this point, allowing `slack` px around it; the nearest if several. */
@@ -217,6 +219,7 @@ export class BallSet {
     const resting = this.restingOn(surfaceId);
     if (this.grip) for (const ball of joinedWith([this.grip.ball], this.bonds)) resting.delete(ball);
     if (resting.size === 0) return;
+    takeOut(this.lowestFirst, (ball) => resting.has(ball));
     this.waiting.set(surfaceId, {
       balls: takeOut(this.list, (ball) => resting.has(ball)),
       bonds: takeOut(this.bonds, (bond) => resting.has(bond.a)),
@@ -229,6 +232,7 @@ export class BallSet {
     if (!back) return [];
     this.waiting.delete(surfaceId);
     this.list.push(...back.balls);
+    this.lowestFirst.push(...(back.balls as SettledBall[]));
     this.list.sort((a, b) => a.id - b.id); // oldest first, as the limit on balls expects
     this.bonds.push(...back.bonds);
     return back.balls;
@@ -260,7 +264,9 @@ export class BallSet {
       ball.previousY = ball.y;
       ball.previousAngle = ball.angle;
     }
-    for (let substep = 0; substep < SUBSTEPS; substep++) {
+    // Where nothing moves one will do, for the snow that has fallen or drifted round the sleepers since.
+    const substeps = this.isStill() ? 1 : SUBSTEPS;
+    for (let substep = 0; substep < substeps; substep++) {
       this.substep(dt / SUBSTEPS, (substep + 1) / SUBSTEPS, scene, air, settings, spill, events);
     }
     this.rememberPusher();
@@ -276,6 +282,10 @@ export class BallSet {
     enforceLimits(this, settings, events);
     this.snowmen.announce(this.list, this.bonds, events);
     fallAsleep(this.settled(), links, scene);
+  }
+
+  private isStill(): boolean {
+    return !this.grip && !this.pusher && this.list.every((ball) => ball.asleep);
   }
 
   private markCarriers(): void {
@@ -339,7 +349,7 @@ export class BallSet {
 
     for (const [ball, hit] of this.broken) this.crumbleAway(ball, hit, 'impact', events);
     // Every substep, so that a rolling ball ploughs into loose snow before it can run up it like a ramp.
-    stampBalls(this.list, scene, settings, spill, h, this.grip);
+    stampBalls(this.list, this.lowestFirst, scene, settings, spill, h, this.grip);
   }
 
   /** Snow lifts a ball by the most that any one of its contacts asks for: added up, they would raise it like a lift. */
@@ -388,10 +398,8 @@ export class BallSet {
   }
 
   private sortLowestFirst(): void {
-    const balls = this.settled();
-    this.lowestFirst.length = balls.length;
-    for (let i = 0; i < balls.length; i++) this.lowestFirst[i] = balls[i]!;
-    this.lowestFirst.sort((first, second) => second.y - first.y);
+    // From one substep to the next hardly any ball passes another, and what is nearly in order is soon sorted.
+    this.lowestFirst.sort(byHeight);
   }
 
   private findContacts(h: number, scene: Scene, settings: Settings): void {

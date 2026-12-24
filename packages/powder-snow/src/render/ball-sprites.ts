@@ -20,8 +20,13 @@ const LIGHT_OPACITY = 0.5;
 
 export interface Sprite {
   canvas: HTMLCanvasElement;
+  pixels: number; // of the canvas, each way: asking the canvas itself is slow
   half: number; // px from the centre to each edge
-  key: string;
+  // What it was drawn with.
+  radius: number;
+  turn: number; // in steps
+  ratio: number;
+  shading: number;
 }
 
 export function createBallSprites(theme: Theme): {
@@ -65,8 +70,8 @@ export function createBallSprites(theme: Theme): {
     context.restore();
   }
 
-  function draw(sprite: Sprite, ball: Ball, radius: number, angle: number, ratio: number, shading: number): void {
-    const size = Math.ceil(2 * sprite.half * ratio);
+  function draw(sprite: Sprite, ball: Ball, angle: number): void {
+    const { radius, ratio, shading, pixels: size } = sprite;
     sprite.canvas.width = size;
     sprite.canvas.height = size;
     const context = sprite.canvas.getContext('2d')!;
@@ -108,17 +113,14 @@ export function createBallSprites(theme: Theme): {
       const radius = Math.round(ball.radius / SIZE_STEP) * SIZE_STEP;
       const step = Math.min(TURN_STEP, RIM_STEP / radius);
       const turn = Math.round(angle / step);
-      const key = `${radius}/${turn}/${ratio}/${shading}`;
-      let sprite = sprites.get(ball.id);
-      if (!sprite) {
-        sprite = { canvas: createCanvas(1, 1), half: 0, key: '' };
-        sprites.set(ball.id, sprite);
-      }
-      if (sprite.key !== key) {
-        sprite.key = key;
-        sprite.half = radius * MARGIN;
-        draw(sprite, ball, radius, turn * step, ratio, shading);
-      }
+      const last = sprites.get(ball.id);
+      if (last?.turn === turn && last.radius === radius && last.ratio === ratio && last.shading === shading)
+        return last;
+      const half = radius * MARGIN;
+      const canvas = last?.canvas ?? createCanvas(1, 1);
+      const sprite = { canvas, pixels: Math.ceil(2 * half * ratio), half, radius, turn, ratio, shading };
+      sprites.set(ball.id, sprite);
+      draw(sprite, ball, turn * step);
       return sprite;
     },
     forget(alive) {

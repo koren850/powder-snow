@@ -51,18 +51,19 @@ export interface SettledBall extends Ball {
   swings: boolean; // in the hand, with what is frozen to it hanging below: it turns in the grip
 }
 
+/** Sorts balls lowest first; of two at one height, the older first. */
+export function byHeight(one: Ball, other: Ball): number {
+  return other.y - one.y || one.id - other.id;
+}
+
 /** How far a ball presses into loose snow before the snow holds it. */
 export function sinkOf(radius: number): number {
   return SINK_BASE + SINK_PER_RADIUS * radius;
 }
 
-export function flatOf(ball: Ball): number {
-  return ball.flat;
-}
-
 /** Distance from the centre to the underside, which is flattened on a ball that has settled. */
 export function soleOf(ball: Ball): number {
-  return ball.radius * (1 - flatOf(ball));
+  return ball.radius * (1 - ball.flat);
 }
 
 /** World y of the underside of the ball, `across` px from its middle; past its sides that of the middle. */

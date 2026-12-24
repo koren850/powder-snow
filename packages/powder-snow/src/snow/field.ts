@@ -125,9 +125,19 @@ export function columnTop(surface: Surface, column: number): number {
   return surface.y + field.base[column]! - height(field, column);
 }
 
-/** How high every column stands. */
+/** Whether the snow stands higher than world `y` in any column from `first` to `last`. */
+export function standsAbove(surface: Surface, y: number, first: number, last: number): boolean {
+  for (let column = first; column <= last; column++) if (columnTop(surface, column) < y) return true;
+  return false;
+}
+
+/** How high the snow of every column stands, without any ball under it. */
 export function heightsOf(field: SnowField): Float64Array {
-  return field.depth.map((depth, column) => depth - field.packed[column]! * field.give);
+  const heights = new Float64Array(field.columns);
+  for (let column = 0; column < field.columns; column++) {
+    heights[column] = field.depth[column]! - field.packed[column]! * field.give;
+  }
+  return heights;
 }
 
 /** Call before a step, so that the snow can be drawn on its way from here to where the step leaves it. */

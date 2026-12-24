@@ -34,6 +34,7 @@ export class Wind implements Air, FlakeAir {
   private speed = 0; // the average wind, px/s
   private begun = false;
   private gustiness = 0;
+  private curls = 0; // px/s of the strongest curl in the wind as it is now
   private mouseWind = 1;
   private distance = 0; // px the air has moved; gusts are fixed in the air and ride along with it
 
@@ -52,11 +53,14 @@ export class Wind implements Air, FlakeAir {
   step(dt: number, settings: Settings, surfaces: readonly Surface[], balls: readonly Ball[]): void {
     this.approach(wantedSpeed(settings), dt);
     this.gustiness = settings.gustiness;
+    this.curls = this.gustiness * strongestCurl(Math.abs(this.speed));
     this.mouseWind = settings.mouseWind;
     this.distance += this.speed * dt;
     this.age += dt;
-    this.shelter.update(surfaces, balls);
-    if (this.speed !== 0) this.detour.update(surfaces);
+    if (this.speed !== 0) {
+      this.shelter.update(surfaces, balls, Math.sign(this.speed));
+      this.detour.update(surfaces);
+    }
     this.puffs.fade(dt);
     this.swirls.step(dt, this.speed);
     if (settings.airDrag > 0) this.stirWakes(balls);
@@ -72,7 +76,7 @@ export class Wind implements Air, FlakeAir {
     this.gustAt(x, y);
     // A very gusty lull is calm, never a wind that turns around.
     const gust = Math.max(0, 1 + this.gustiness * GUST_STRENGTH * this.sample.x);
-    return this.speed * gust * this.shelter.factorAt(x, y, Math.sign(this.speed)) + puff;
+    return this.speed * gust * this.shelter.factorAt(x, y) + puff;
   }
 
   /**
@@ -80,10 +84,7 @@ export class Wind implements Air, FlakeAir {
    * swirls left by whatever has passed. It gathers flakes nowhere, so the sky stays evenly filled.
    */
   velocityAt(x: number, y: number, out: Velocity): void {
-    const speed = this.speed;
-    const strength = Math.abs(speed);
-    const curls =
-      this.gustiness * (STILL_CURL + EDDY_FLOOR * smoothstep(0, BREEZE, strength) + EDDY_STRENGTH * strength);
+    const { speed, curls } = this;
     const carried = (x - this.distance) / EDDY_TILE;
     sampleEddies(this.tile, carried, (y - EDDY_SINK * this.age) / EDDY_TILE, this.sample);
     out.x = curls * this.sample.x;
@@ -129,6 +130,10 @@ export class Wind implements Air, FlakeAir {
   private gustAt(x: number, y: number): void {
     sampleEddies(this.tile, (x - this.distance) / GUST_TILE, y / GUST_TILE, this.sample);
   }
+}
+
+function strongestCurl(wind: number): number {
+  return STILL_CURL + EDDY_FLOOR * smoothstep(0, BREEZE, wind) + EDDY_STRENGTH * wind;
 }
 
 function wantedSpeed({ wind, storm }: Settings): number {

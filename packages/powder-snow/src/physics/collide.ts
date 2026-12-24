@@ -1,7 +1,7 @@
 /** Finds what touches what. */
 import { closestOnRounded } from '../geometry';
 import { GRAVITY, type Ball, type Scene, type Settings, type Surface } from '../model';
-import { flatOf, soleOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
+import { soleOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
 import { findSnowPoints } from './snow-contacts';
 import { separatingSpeed, type Contact } from './solver';
 
@@ -47,15 +47,24 @@ interface Material {
   soft: boolean;
 }
 
-/** Writes contacts into `pool`, growing it if needed. Returns how many are in use. */
+/** Writes contacts into `pool`, growing it if needed. Returns how many are in use. `balls` are ordered lowest first. */
 export function findContacts(balls: readonly Ball[], scene: Scene, settings: Settings, pool: Contact[]): number {
   const list = new ContactList(pool, settings);
   // The world first, then ball on ball: solved in that order, weight reaches the bottom of a heap sooner.
-  for (const ball of balls) {
-    if (!ball.asleep) findWorldContacts(ball, scene, list);
-  }
-  for (let i = 0; i < balls.length; i++) {
-    for (let j = i + 1; j < balls.length; j++) findPairContact(balls[i]!, balls[j]!, list);
+  const awake = balls.filter((ball) => !ball.asleep);
+  for (const ball of awake) findWorldContacts(ball, scene, list);
+  let widest = 0;
+  for (const { radius } of balls) widest = Math.max(widest, radius);
+  let seen = 0; // of those awake
+  for (const [index, ball] of balls.entries()) {
+    if (!ball.asleep) seen++;
+    // Two sleepers have nothing to do with each other.
+    const others = ball.asleep ? awake : balls;
+    const highest = ball.y - ball.radius - widest - MARGIN; // from here on up, all others are out of reach
+    for (let next = ball.asleep ? seen : index + 1; next < others.length; next++) {
+      if (others[next]!.y < highest) break;
+      findPairContact(ball, others[next]!, list);
+    }
   }
   return list.count;
 }
@@ -141,7 +150,7 @@ function clingOf(ball: Ball, material: Material, stickiness: number): number {
 
 function groundArm(ball: Ball, material: Material): number {
   // A loaded base has frozen into what it stands on, so a snowman stands through a gusty gale.
-  if (flatOf(ball) > LOADED_FLAT || isLoadedFoot(ball as SettledBall)) return ball.radius;
+  if (ball.flat > LOADED_FLAT || isLoadedFoot(ball as SettledBall)) return ball.radius;
   const fresh = (ball as SettledBall).fresh && material.soft;
   const moving = fresh ? FRESH_ROLL : material.roll.moving;
   const arm = isResting(ball) ? material.roll.resting : moving;
@@ -196,7 +205,6 @@ function findElementContact(ball: Ball, surface: Surface, list: ContactList): vo
 }
 
 function findPairContact(a: Ball, b: Ball, list: ContactList): void {
-  if (a.asleep && b.asleep) return;
   const dx = a.x - b.x;
   const dy = a.y - b.y;
   const reach = a.radius + b.radius + MARGIN;

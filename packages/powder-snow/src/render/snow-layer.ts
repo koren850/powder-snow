@@ -3,11 +3,11 @@
  * changed, and not at once: painting costs too much to do in every frame. Until then the current shape is drawn over
  * the old picture, so the snow moves at the display rate.
  */
-import { heightOf } from '../geometry';
+import { columnHeights, heightOf } from '../geometry';
 import type { Settings, SnowField, Surface } from '../model';
 import { createSnowLight } from './snow-light';
 import { paintMovedSnow, paintSnow, shapeOf, strokeRim, type SnowBrush, type SnowShape } from './snow-paint';
-import { snowInFront } from './snow-front';
+import { frontsOf, type Fronts } from './snow-front';
 import { boundsOf, snowRuns } from './snow-shape';
 import { createCanvas, createGrain, createSoftDot } from './textures';
 import type { Theme } from './theme';
@@ -50,23 +50,25 @@ interface Shown {
 /** The snow between its last two steps, as everything that moves is drawn: `alpha` 0 is the earlier one. */
 export function between(field: SnowField, alpha: number): SnowField {
   if (alpha >= 1 || field.version === field.versionBefore) return field;
-  const depth = field.packed.map((packed, column) => {
+  const depth = new Float64Array(field.columns);
+  for (let column = 0; column < field.columns; column++) {
     const before = field.before[column]!;
-    return before + (heightOf(field, column) - before) * alpha + packed * field.give;
-  });
+    depth[column] = before + (heightOf(field, column) - before) * alpha + field.packed[column]! * field.give;
+  }
   // These heights have any ball under the snow in them already.
   return { ...field, depth, roof: field.ceiling };
 }
 
 /** The snow as seen from the front: filled up where it closes round balls and hides them. */
-function closed(shown: SnowField, { field, kind }: Surface): SnowField {
-  const front = snowInFront(field!, kind);
-  if (!front) return shown;
-  if (!front.some((height, column) => height > heightOf(shown, column) + UNSEEN)) return shown;
-  const depth = shown.packed.map(
-    (packed, column) => Math.max(front[column]!, heightOf(shown, column)) + packed * shown.give,
-  );
-  return { ...shown, depth, roof: shown.ceiling };
+function closed(shown: SnowField, front: Float64Array): SnowField {
+  const depth = new Float64Array(shown.columns);
+  let hides = false;
+  for (let column = 0; column < shown.columns; column++) {
+    const height = heightOf(shown, column);
+    hides ||= front[column]! > height + UNSEEN;
+    depth[column] = Math.max(front[column]!, height) + shown.packed[column]! * shown.give;
+  }
+  return hides ? { ...shown, depth, roof: shown.ceiling } : shown;
 }
 
 function greatestMove(field: SnowField, heights: Float64Array): number {
@@ -114,6 +116,7 @@ export function createSnowPainter(): {
     theme: Theme,
     settings: Settings,
     alpha?: number,
+    fronts?: Fronts,
   ): void;
   readonly pending: boolean; // a change is waiting for its turn to be painted
 } {
@@ -158,15 +161,15 @@ export function createSnowPainter(): {
       height: canvas.height / ratio,
       paintedAt: performance.now(),
       unlit,
-      heights: field.depth.map((_, column) => heightOf(field, column)),
+      heights: columnHeights(field),
       shape,
       key: keyOf(surface, ratio),
     };
   }
 
-  function look(surface: Surface, alpha: number, ratio: number): Shown {
+  function look(surface: Surface, front: Float64Array | undefined, alpha: number, ratio: number): Shown {
     const now = between(surface.field!, alpha);
-    const field = closed(now, surface);
+    const field = front ? closed(now, front) : now;
     const last = pictures.get(surface.id);
     const picture = last?.key === keyOf(surface, ratio) ? last : undefined;
     return {
@@ -180,22 +183,23 @@ export function createSnowPainter(): {
 
   function show(context: CanvasRenderingContext2D, { surface, field, moved }: Shown, using: SnowBrush): void {
     const picture = pictures.get(surface.id)!;
-    const live = moved > 0 || picture.unlit;
-    const shape = live ? shapeOf(snowRuns(field, surface.id, surface.kind)) : picture.shape;
+    const shape = moved > 0 ? shapeOf(snowRuns(field, surface.id, surface.kind)) : picture.shape;
     context.save();
     context.translate(surface.x, surface.y);
     const distance = moved === 0 ? 'none' : moved > REPAINT_FROM ? 'far' : 'little';
-    if (live) paintMovedSnow(context, shape, using, picture, distance);
+    if (moved > 0 || picture.unlit) paintMovedSnow(context, shape, using, picture, distance);
     else context.drawImage(picture.canvas, picture.x, picture.y, picture.width, picture.height);
     strokeRim(context, shape, using.theme);
     context.restore();
   }
 
   return {
-    draw(context, surfaces, theme, settings, alpha = 1) {
+    draw(context, surfaces, theme, settings, alpha = 1, fronts = frontsOf(surfaces)) {
       const using = brushFor(theme, settings.shading);
       const ratio = context.getTransform().a;
-      const seen = surfaces.filter(({ field, active }) => field && active).map((one) => look(one, alpha, ratio));
+      const seen = surfaces
+        .filter(({ field, active }) => field && active)
+        .map((surface) => look(surface, fronts.get(surface), alpha, ratio));
       const turn = nextInTurn(seen);
       pending = false;
       for (const shown of seen) {

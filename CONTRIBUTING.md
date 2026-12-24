@@ -35,7 +35,7 @@ give it a second checkout with its packages installed: `npm run bench -- --again
 draws on the processor there, so the times are higher than on a machine with a GPU, and today they are over the 4 ms
 budget.
 
-`npm run size` compares the script-tag file with a budget of 60 kB gzipped. The library is about 56 kB today; do not
+`npm run size` compares the script-tag file with a budget of 60 kB gzipped. The library is about 57 kB today; do not
 make it larger without a reason.
 
 Browser tests need Chrome and Playwright's Firefox and WebKit:

@@ -32,15 +32,15 @@ const DENT_SHADES = 4; // steps of opacity up to full; more would not be told ap
 const GRAIN_STRIP = GRAIN_TILE / 2; // px; the grain is laid in strips this wide, each only as high as its snow
 const GRAIN_MARGIN = LONGEST_NOSE + 2; // px round the points of an outline within which its snow ends
 
-/** A smooth line through the points, from where the path already is. */
-function curveThrough(path: Path2D, points: readonly SnowPoint[], side: 'top' | 'bottom'): void {
-  for (let index = 1; index < points.length; index++) {
-    const from = points[index - 1]!;
-    const to = points[index]!;
+/** A smooth line along an edge of a stretch, from its first point, where the path already is; or back from its last. */
+function curveAlong(path: Path2D, run: readonly SnowPoint[], side: 'top' | 'bottom', back = false): void {
+  const [first, last, step] = back ? [run.length - 1, 0, -1] : [0, run.length - 1, 1];
+  for (let index = first; index !== last; index += step) {
+    const from = run[index]!;
+    const to = run[index + step]!;
     path.quadraticCurveTo(from.x, from[side], (from.x + to.x) / 2, (from[side] + to[side]) / 2);
   }
-  const last = points[points.length - 1]!;
-  path.lineTo(last.x, last[side]);
+  path.lineTo(run[last]!.x, run[last]![side]);
 }
 
 /** Which way an edge of a stretch is heading as it reaches the end, as a step of length 1. */
@@ -77,10 +77,10 @@ function outline(run: readonly SnowPoint[]): Path2D {
   const first = run[0]!;
   const last = run[run.length - 1]!;
   path.moveTo(first.x, first.top);
-  curveThrough(path, run, 'top');
+  curveAlong(path, run, 'top');
   const right = noseOf(run, run.length - 1, -1);
   path.bezierCurveTo(right.top.x, right.top.y, right.bottom.x, right.bottom.y, last.x, last.bottom);
-  curveThrough(path, [...run].reverse(), 'bottom');
+  curveAlong(path, run, 'bottom', true);
   const left = noseOf(run, 0, 1);
   path.bezierCurveTo(left.bottom.x, left.bottom.y, left.top.x, left.top.y, first.x, first.top);
   path.closePath();
@@ -164,8 +164,8 @@ export function paintMovedSnow(
   picture: { canvas: CanvasImageSource; x: number; y: number; width: number; height: number; unlit: boolean },
   moved: 'none' | 'little' | 'far',
 ): void {
-  const whole = new Path2D();
-  for (const path of outlines) whole.addPath(path);
+  const whole = outlines.length === 1 ? outlines[0]! : new Path2D();
+  if (outlines.length > 1) for (const path of outlines) whole.addPath(path);
   context.save();
   if (moved !== 'none') {
     context.fillStyle = brush.theme.snow;
@@ -262,7 +262,7 @@ export function paintSnow(
   for (const run of runs) {
     const lowerEdge = new Path2D();
     lowerEdge.moveTo(run[0]!.x, run[0]!.bottom);
-    curveThrough(lowerEdge, run, 'bottom');
+    curveAlong(lowerEdge, run, 'bottom');
     for (const width of SHADOW_WIDTHS) {
       context.lineWidth = width;
       context.stroke(lowerEdge);

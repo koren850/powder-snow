@@ -4,7 +4,7 @@
  */
 import { clamp } from '../math';
 import { CELL, type Ball, type Surface } from '../model';
-import { columnAt, columnX, firmHeight, isCovered, supportAt } from '../snow/field';
+import { columnAt, columnX, firmHeight, isCovered, standsAbove, supportAt } from '../snow/field';
 import { outlineY, sinkOf, soleOf } from './shape';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.
@@ -96,6 +96,8 @@ export function findSnowPoints(ball: Ball, surface: Surface, margin: number, fou
   // A ball lower than the bare top is beside or under the element, not in its snow.
   const under = clamp(Math.floor((ball.x - offset) / CELL + 0.5), 0, field.columns - 1);
   if (ball.y > surface.y + field.base[under]!) return;
+
+  if (!standsAbove(surface, ball.y + reach, first, last + 1)) return;
 
   const bed = bedOf(ball);
   let left: SnowPoint | null = null;

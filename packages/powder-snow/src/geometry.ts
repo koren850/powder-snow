@@ -1,6 +1,6 @@
 /** Shapes: how much snow makes how big a ball, and where rounded rectangles are. */
 import { clamp } from './math';
-import type { Rect, SnowField } from './model';
+import type { Rect, SnowField, Surface } from './model';
 
 export const PACKING = 3; // packed ball snow is this much denser than lying snow (gives the measured ball sizes)
 // Share of its height that snow loses by being handled. Ploughed and shovelled fresh snow is 2 to 4 times as dense as
@@ -67,9 +67,9 @@ export function areaOfPiece(radius: number): number {
   return (Math.PI * radius * radius) / (1 - HANDLED_GIVE);
 }
 
-/** Px of snow that lies on a ball in this column, and not under it. */
-export function lyingOn(field: SnowField, column: number): number {
-  const over = field.depth[column]! - field.packed[column]! * field.give - field.ceiling[column]!;
+/** Px of snow that lies on a ball in this column, and not under it. `ceiling` is the height of that ball's underside. */
+export function lyingOn(field: SnowField, column: number, ceiling = field.ceiling[column]!): number {
+  const over = field.depth[column]! - field.packed[column]! * field.give - ceiling;
   return over > DUSTING ? over : 0;
 }
 
@@ -79,5 +79,21 @@ export function lyingOn(field: SnowField, column: number): number {
  */
 export function heightOf(field: SnowField, column: number): number {
   const height = field.depth[column]! - field.packed[column]! * field.give;
-  return lyingOn(field, column) > 0 ? height + Math.max(0, field.roof[column]! - field.ceiling[column]!) : height;
+  const ceiling = field.ceiling[column]!; // Infinity where no ball is, which is nearly everywhere
+  return height - ceiling > DUSTING ? height + Math.max(0, field.roof[column]! - ceiling) : height;
+}
+
+/** The same for every column. */
+export function columnHeights(field: SnowField): Float64Array {
+  const heights = new Float64Array(field.columns);
+  for (let column = 0; column < field.columns; column++) heights[column] = heightOf(field, column);
+  return heights;
+}
+
+/** The world y that nothing of a surface or of its snow is above. */
+export function highestOf({ y, field }: Surface): number {
+  let tallest = 0;
+  if (field)
+    for (let column = 0; column < field.columns; column++) tallest = Math.max(tallest, heightOf(field, column));
+  return y - tallest;
 }

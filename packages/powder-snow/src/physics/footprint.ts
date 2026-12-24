@@ -17,12 +17,23 @@ import {
   isCovered,
   markChanged,
   restingX,
+  standsAbove,
   takeAbove,
   topAt,
 } from '../snow/field';
 import { pourBank } from '../snow/heap';
 import { bankHeight, spillOverEnd } from '../snow/plough';
-import { appetiteOf, growthOf, LANDING_SPEED, outlineY, setBallArea, sinkOf, soleOf, type SettledBall } from './shape';
+import {
+  appetiteOf,
+  byHeight,
+  growthOf,
+  LANDING_SPEED,
+  outlineY,
+  setBallArea,
+  sinkOf,
+  soleOf,
+  type SettledBall,
+} from './shape';
 import { bearingAt, bedOf, type Bed } from './snow-contacts';
 
 const STEEPEST = 1; // rise per px; a steeper reading is a wall beside the ball, not the ground under it
@@ -70,9 +81,10 @@ interface Taken {
   ploughed: number; // the part of it that stood in the ball's way
 }
 
-/** `h` is the time since the last call, s. */
+/** `lowestFirst` are the same balls as `balls`, about in that order; `h` is the time since the last call, s. */
 export function stampBalls(
   balls: readonly Ball[],
+  lowestFirst: readonly Ball[],
   scene: Scene,
   settings: Settings,
   spill: Spill,
@@ -81,30 +93,28 @@ export function stampBalls(
 ): void {
   const pushed: { ball: Ball; surface: Surface; area: number; ahead: boolean }[] = [];
   for (const ball of balls) {
+    if (ball.asleep) continue;
     for (const surface of scene.surfaces) {
       if (!surface.active || !isOver(ball, surface)) continue;
-      if (!ball.asleep) {
-        const { area, ploughed } = takeLoose(ball, surface, settings, h);
-        if (area > 0) {
-          // A crumb too small to push stays with the ball: thrown away each time, it would add up.
-          const room = Math.max(0, areaForRadius(settings.maxRadius) - ball.area); // any more and it would burst
-          // Of what a held ball rolls over, all that it has no use for is already pressed under it.
-          const kept = ridesOn(ball, surface)
-            ? Math.min(room, area)
-            : growthOf(ball, area * keptShare(ball, ploughed / area, settings), settings);
-          const rest = area - kept;
-          const isFull = area > room;
-          const worthPushing = rest > (isFull ? 0 : WORTH_PUSHING);
-          if (!ball.held) resist(ball, ploughed, rest);
-          gather(ball, worthPushing ? area - rest : area);
-          const ahead = (ball.held || ploughed > area / 2) && canCarry(ball, surface);
-          if (worthPushing) pushed.push({ ball, surface, area: rest, ahead });
-        }
-      }
+      const { area, ploughed } = takeLoose(ball, surface, settings, h);
+      if (area <= 0) continue;
+      // A crumb too small to push stays with the ball: thrown away each time, it would add up.
+      const room = Math.max(0, areaForRadius(settings.maxRadius) - ball.area); // any more and it would burst
+      // Of what a held ball rolls over, all that it has no use for is already pressed under it.
+      const kept = ridesOn(ball, surface)
+        ? Math.min(room, area)
+        : growthOf(ball, area * keptShare(ball, ploughed / area, settings), settings);
+      const rest = area - kept;
+      const isFull = area > room;
+      const worthPushing = rest > (isFull ? 0 : WORTH_PUSHING);
+      if (!ball.held) resist(ball, ploughed, rest);
+      gather(ball, worthPushing ? area - rest : area);
+      const ahead = (ball.held || ploughed > area / 2) && canCarry(ball, surface);
+      if (worthPushing) pushed.push({ ball, surface, area: rest, ahead });
     }
   }
   for (const surface of scene.surfaces) {
-    if (surface.field) fitCeiling(surface, balls);
+    if (surface.field) fitCeiling(surface, lowestFirst);
   }
   // Only now that every ball has set its ceiling can the heaps go down without landing inside one.
   for (const { ball, surface, area, ahead } of pushed) {
@@ -318,11 +328,17 @@ function pressDown(surface: Surface, column: number, drop: number): void {
 
 /** Whether any snow stands as high as the ball: a diameter below its middle, no slope can bring the two together. */
 function reachesSnow(ball: Ball, surface: Surface): boolean {
-  const [first, last] = columnsUnder(ball, surface);
-  for (let column = first; column <= last; column++) {
-    if (columnTop(surface, column) < ball.y + 2 * ball.radius) return true;
-  }
-  return false;
+  return isInSnow(ball, surface, ball.y + 2 * ball.radius);
+}
+
+/** Whether the snow from one side of the ball to the other stands higher than world `y` anywhere. */
+function isInSnow(ball: Ball, surface: Surface, y: number): boolean {
+  return standsAbove(
+    surface,
+    y,
+    columnUnder(surface, ball.x - ball.radius),
+    columnUnder(surface, ball.x + ball.radius),
+  );
 }
 
 /** The share of the snow over the ball that it can take in now: all of it, unless the snow is deep. */
@@ -357,8 +373,8 @@ function footing(ball: Ball, bed: Bed, surface: Surface): { x: number; y: number
   };
 }
 
-// What lies on balls in each column of one field, reused because this runs in every substep.
-let lying = new Float64Array(0);
+// The ceiling of one field as it was, reused because this runs in every substep.
+let lastCeiling = new Float64Array(0);
 
 /**
  * Nothing may pile up inside a ball: snow fills the room under it, and then has to stand higher than the ball to pass
@@ -372,14 +388,12 @@ function fitCeiling(surface: Surface, balls: readonly Ball[]): void {
     ceiling.fill(Infinity);
     return;
   }
-  if (lying.length < field.columns) lying = new Float64Array(field.columns);
-  for (let column = 0; column < field.columns; column++) {
-    lying[column] = ceiling[column]! < Infinity ? lyingOn(field, column) : 0;
-  }
+  if (lastCeiling.length < field.columns) lastCeiling = new Float64Array(field.columns);
+  lastCeiling.set(ceiling);
   ceiling.fill(Infinity);
   roof.fill(0);
   // The lowest first, so that a stack counts as one thing up to its top.
-  for (const ball of inIt.sort((a, b) => b.y - a.y)) limitDepth(ball, surface);
+  for (const ball of inIt.sort(byHeight)) limitDepth(ball, surface);
 }
 
 /** A hand that drags a ball takes along all the snow in its way, so none passes over the ball. */
@@ -391,30 +405,28 @@ function isDragged(ball: Ball): boolean {
 function limits(ball: Ball, surface: Surface): boolean {
   if (!isOver(ball, surface)) return false;
   if (ball.held || ball.support === surface.id) return true;
-  const [first, last] = columnsUnder(ball, surface);
-  for (let column = first; column <= last; column++) {
-    if (columnTop(surface, column) < ball.y + ball.radius) return true;
-  }
-  return false;
+  return isInSnow(ball, surface, ball.y + ball.radius);
 }
 
 function limitDepth(ball: Ball, surface: Surface): void {
   const field = surface.field!;
   const { ceiling, roof } = field;
+  const sole = soleOf(ball);
+  const covers = !isDragged(ball);
   const [first, last] = columnsUnder(ball, surface);
   for (let column = first; column <= last; column++) {
     const across = columnX(surface, column) - ball.x;
     if (Math.abs(across) >= ball.radius) continue;
     const bare = surface.y + field.base[column]!;
-    const top = bare - ball.y + Math.sqrt(ball.radius ** 2 - across ** 2);
+    const half = Math.sqrt(ball.radius ** 2 - across ** 2);
+    const top = bare - ball.y + half;
     const other = ceiling[column]! < Infinity;
     if (!other) {
-      const under = heightUnder(field, column) - lying[column]!;
-      ceiling[column] = Math.max(0, under, bare - outlineY(ball, across));
+      const under = heightUnder(field, column) - lyingOn(field, column, lastCeiling[column]);
+      ceiling[column] = Math.max(0, under, bare - (ball.y + Math.min(half, sole)));
     }
     // A ball held over another one leaves a gap for snow to fall into.
-    if (!isDragged(ball) && (!other || !ball.held))
-      roof[column] = Math.max(roof[column]!, top, ceiling[column]! + SHELL);
+    if (covers && (!other || !ball.held)) roof[column] = Math.max(roof[column]!, top, ceiling[column]! + SHELL);
   }
 }
 

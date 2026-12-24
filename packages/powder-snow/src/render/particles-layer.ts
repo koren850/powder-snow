@@ -7,11 +7,15 @@ import type { Theme } from './theme';
 
 // Flakes are drawn in three groups; larger ones look nearer, so they are more solid.
 const GROUPS = [
-  { upTo: 1.5, opacity: 0.55 },
-  { upTo: 2, opacity: 0.72 },
-  { upTo: Infinity, opacity: 0.86 },
+  { from: 1, opacity: 0.55 },
+  { from: 1.5, opacity: 0.72 },
+  { from: 2, opacity: 0.86 },
 ] as const;
 const ROUND_FROM = 1.6; // px across; a smaller square cannot be told from a dot
+// A flake is a stroke too short to see with caps on its ends, and all of like width are one path: that takes the browser
+// a quarter of the time of filling a circle for each.
+const DOT_LENGTH = 0.01; // px; a stroke of no length at all draws nothing
+const WIDTH_STEP = 0.1; // px, before the flakeSize setting, between the widths they are drawn in
 const EDGE_WIDTH = 0.6; // px of ring around a flake on a light page: under a device px it fades into the page
 const EDGE_OPACITY = 0.75; // of the flake's own, so that the ring stays softer than the flake
 const RINGED_BOOST = 1.25; // a ringed flake needs to be more solid: a light page gives it less to stand out from
@@ -77,30 +81,24 @@ function drawnText(text: string, color: string): HTMLCanvasElement {
   return canvas;
 }
 
-/** One path of the flakes whose size is from `smallest` up to `upTo`, each `grow` px wider than it is. */
-function traceFlakes(
-  context: CanvasRenderingContext2D,
-  flakes: Flakes,
-  settings: Settings,
-  alpha: number,
-  smallest: number,
-  upTo: number,
-  grow: number,
-): void {
-  context.beginPath();
+/** The flakes of one group as paths of dots, indexed by their width in steps of WIDTH_STEP. */
+type Dots = Path2D[];
+
+function dotsByGroup(flakes: Flakes, alpha: number): Dots[] {
+  const groups: Dots[] = GROUPS.map(() => []);
+  const { x, y, vx, vy, size, fullSize, hidden } = flakes;
   for (let index = 0; index < flakes.count; index++) {
-    const full = flakes.fullSize[index]!;
-    if (full < smallest || full >= upTo || flakes.hidden[index]) continue;
-    const size = flakes.size[index]! * settings.flakeSize + (grow * flakes.size[index]!) / full;
-    const x = drawnAt(flakes.x[index]!, flakes.vx[index]!, alpha);
-    const y = drawnAt(flakes.y[index]!, flakes.vy[index]!, alpha);
-    if (size < ROUND_FROM) {
-      context.rect(x - size / 2, y - size / 2, size, size);
-    } else {
-      context.moveTo(x + size / 2, y);
-      context.arc(x, y, size / 2, 0, 2 * Math.PI);
-    }
+    if (hidden[index]) continue;
+    const full = fullSize[index]!;
+    const group = groups[full < GROUPS[1].from ? 0 : full < GROUPS[2].from ? 1 : 2]!;
+    const step = Math.max(1, Math.round(size[index]! / WIDTH_STEP));
+    const path = (group[step] ??= new Path2D());
+    const left = drawnAt(x[index]!, vx[index]!, alpha);
+    const middle = drawnAt(y[index]!, vy[index]!, alpha);
+    path.moveTo(left, middle);
+    path.lineTo(left + DOT_LENGTH, middle);
   }
+  return groups;
 }
 
 function drawDots(
@@ -110,21 +108,26 @@ function drawDots(
   settings: Settings,
   alpha: number,
 ): void {
-  let smallest = 0;
-  for (const { upTo, opacity } of GROUPS) {
+  dotsByGroup(flakes, alpha).forEach((dots, group) => {
+    const { from, opacity } = GROUPS[group]!;
     const solid = Math.min(1, opacity * settings.flakeOpacity * (theme.flakeEdge ? RINGED_BOOST : 1));
+    /** Strokes them all, those of full size `grow` px wider than they are and those still growing in proportion. */
+    const strokeDots = (color: string, grow: number) => {
+      context.strokeStyle = color;
+      dots.forEach((path, step) => {
+        const size = step * WIDTH_STEP;
+        context.lineWidth = size * settings.flakeSize + grow * Math.min(1, size / from);
+        context.lineCap = context.lineWidth < ROUND_FROM ? 'square' : 'round';
+        context.stroke(path);
+      });
+    };
     if (theme.flakeEdge) {
-      context.fillStyle = theme.flakeEdge;
       context.globalAlpha = solid * EDGE_OPACITY;
-      traceFlakes(context, flakes, settings, alpha, smallest, upTo, 2 * EDGE_WIDTH);
-      context.fill();
+      strokeDots(theme.flakeEdge, 2 * EDGE_WIDTH);
     }
-    context.fillStyle = theme.flake;
     context.globalAlpha = solid;
-    traceFlakes(context, flakes, settings, alpha, smallest, upTo, 0);
-    context.fill();
-    smallest = upTo;
-  }
+    strokeDots(theme.flake, 0);
+  });
 }
 
 function drawEmoji(

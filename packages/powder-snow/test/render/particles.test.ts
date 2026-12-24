@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GRAIN, STEP, type Grains } from '../../src/model';
 import { emitGrain } from '../../src/physics/air/grain-store';
 import { createFlakes } from '../../src/physics/air/flakes';
@@ -23,6 +23,8 @@ function outlineOf(y: number, kind: number, area: number): number[] {
 }
 
 describe('particles', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it.each([
     ['a patch that slides', GRAIN.patch, 300],
     ['a crumb that falls', GRAIN.fine, 8],
@@ -48,11 +50,14 @@ describe('particles', () => {
     flakes.x.set([10, 20]);
     flakes.hidden[0] = 1;
     const drawn: number[] = [];
-    const calls = { rect: (x: number, _y: number, width: number) => drawn.push(x + width / 2) };
-    const context = new Proxy(calls, {
-      get: (target, name) => Reflect.get(target, name) ?? (() => {}),
-      set: () => true,
-    }) as unknown as CanvasRenderingContext2D;
+    vi.stubGlobal(
+      'Path2D',
+      class {
+        moveTo = (x: number) => void drawn.push(x);
+        lineTo = () => {};
+      },
+    );
+    const context = new Proxy({}, { get: () => () => {}, set: () => true }) as unknown as CanvasRenderingContext2D;
     const settings = resolveSettings('claude-style');
     createParticlePainter().draw(context, flakes, { count: 0 } as Grains, themeFor(settings, true), settings, 1);
     expect(drawn).toEqual([20]);

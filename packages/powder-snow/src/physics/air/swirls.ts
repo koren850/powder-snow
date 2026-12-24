@@ -36,6 +36,7 @@ export class Swirls {
     speed: 0,
     radius: 0,
   }));
+  private readonly live: Swirl[] = []; // those of the ring that still turn, so that each flake asks no others
   private newest = 0;
   // The box round all live swirls, so that most flakes can skip them all.
   private left = Infinity;
@@ -58,6 +59,7 @@ export class Swirls {
     }
     swirl.alongX = vx / passing;
     swirl.alongY = vy / passing;
+    if (swirl.speed === 0) this.live.push(swirl);
     swirl.speed = speed;
     this.cover(swirl);
   }
@@ -65,12 +67,12 @@ export class Swirls {
   /** Lets them drift with the wind and die. */
   step(dt: number, wind: number): void {
     if (this.left > this.right) return;
-    const kept = Math.exp(-dt / FADE);
+    const slowed = Math.exp(-dt / FADE);
     this.left = this.top = Infinity;
     this.right = this.bottom = -Infinity;
-    for (const swirl of this.ring) {
-      if (swirl.speed === 0) continue;
-      swirl.speed *= kept;
+    let kept = 0;
+    for (const swirl of this.live) {
+      swirl.speed *= slowed;
       if (swirl.speed < WEAKEST) {
         swirl.speed = 0;
         continue;
@@ -79,7 +81,9 @@ export class Swirls {
       swirl.y += ADVANCE * swirl.speed * swirl.alongY * dt;
       swirl.radius += SPREAD * dt;
       this.cover(swirl);
+      this.live[kept++] = swirl;
     }
+    this.live.length = kept;
   }
 
   /** Adds the swirling air at (x, y) to `out`. */
@@ -87,13 +91,13 @@ export class Swirls {
     if (x < this.left || x > this.right || y < this.top || y > this.bottom) return;
     let sumX = 0;
     let sumY = 0;
-    for (const swirl of this.ring) {
-      if (swirl.speed === 0) continue;
+    for (const swirl of this.live) {
       const dx = x - swirl.x;
       const dy = y - swirl.y;
       const squared = swirl.radius * swirl.radius;
-      const rest = 1 - (dx * dx + dy * dy) / squared;
-      if (rest <= 0) continue;
+      const distance = dx * dx + dy * dy; // squared too
+      if (distance >= squared) continue;
+      const rest = 1 - distance / squared;
       // The curl of the stream function `speed · aside · rest²`, so that the swirl squeezes nothing.
       const ahead = dx * swirl.alongX + dy * swirl.alongY;
       const aside = dy * swirl.alongX - dx * swirl.alongY;

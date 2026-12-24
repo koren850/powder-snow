@@ -6,10 +6,10 @@
 import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, type SnowField } from '../model';
+import { isPressed } from './repose';
 
 export const HOLD_HEIGHT = 40; // px of vertical face that set snow holds at `cling` 1
 const FRESH = 6; // px of snow not yet set on top of a column, from which on it behaves as loose grains
-const PRESSED_BELOW = 1; // px of loose snow under which a column is pressed, and so set
 // s; ice grains freeze together in under a second (Szabo & Schneebeli 2007) and go on gaining strength
 const SET_TIME = 1;
 const UNSEEN = 0.5; // px of loose snow that no longer matters to a face
@@ -17,7 +17,7 @@ const UNSEEN = 0.5; // px of loose snow that no longer matters to a face
 /** The height, px, of vertical face that this column's snow holds. */
 export function holdOf(field: SnowField, column: number): number {
   if (field.hold <= 0) return 0;
-  if (field.depth[column]! - field.firm[column]! < PRESSED_BELOW) return field.hold;
+  if (isPressed(field, column)) return field.hold; // and so set
   return field.hold * clamp(1 - (field.depth[column]! - field.bonded[column]!) / FRESH, 0, 1);
 }
 

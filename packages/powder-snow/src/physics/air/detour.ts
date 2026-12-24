@@ -5,19 +5,18 @@
  */
 import { clamp } from '../../math';
 import type { Surface, Velocity } from '../../model';
-import { Rows } from './rows';
+import { Bins, isInWind } from './bins';
 
 const NARROWEST = 24; // px of air bent round a very flat element
 const WIDEST = 120; // px round a tall one; wider, and the whole page would bend
 
 export class Detour {
-  private readonly rows = new Rows();
+  private readonly rows = new Bins<Surface>(); // by height
 
   update(surfaces: readonly Surface[]): void {
-    this.rows.file(surfaces, (surface) => [
-      surface.y - reachOf(surface),
-      surface.y + surface.height + reachOf(surface),
-    ]);
+    this.rows.file(surfaces, (surface) =>
+      isInWind(surface) ? [surface.y - reachOf(surface), surface.y + surface.height + reachOf(surface)] : null,
+    );
   }
 
   /** Bends `out`, the air at (x, y), round the nearest element. `wind` is the steady sideways speed. */
@@ -68,7 +67,7 @@ function outside(surface: Surface, x: number, y: number): number {
   const beyondY = Math.abs(dy) - surface.height / 2 + radius;
   const outX = Math.max(beyondX, 0);
   const outY = Math.max(beyondY, 0);
-  const corner = Math.hypot(outX, outY);
+  const corner = outX > 0 && outY > 0 ? Math.hypot(outX, outY) : outX + outY;
   away.x = corner > 0 ? (Math.sign(dx) * outX) / corner : beyondX > beyondY ? Math.sign(dx) : 0;
   away.y = corner > 0 ? (Math.sign(dy) * outY) / corner : beyondX > beyondY ? 0 : Math.sign(dy);
   return corner + Math.min(Math.max(beyondX, beyondY), 0) - radius;

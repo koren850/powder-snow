@@ -6,7 +6,7 @@
  * from pixels. A line today's library misses is an `it.fails` named MISS with today's number, next to a case that keeps
  * it from getting worse. When a change meets such a line, `it.fails` turns red: make it a plain `it` then.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { areaForRadius, heightOf } from '../src/geometry';
 import { CELL, STEP, type Ball, type Settings, type SurfaceSpec } from '../src/model';
 import { outlineScale } from '../src/render/ball-shape';
@@ -93,19 +93,21 @@ describe('falling snow', () => {
       globalAlpha: 1,
       save() {},
       restore() {},
-      beginPath() {},
-      rect() {},
-      moveTo() {},
-      lineTo() {},
-      closePath() {},
-      arc() {},
-      fill() {
+      stroke() {
         opacities.push(this.globalAlpha);
       },
     };
+    vi.stubGlobal(
+      'Path2D',
+      class {
+        moveTo() {}
+        lineTo() {}
+      },
+    );
     const theme = themeFor(world.settings, true);
     const drawing = context as unknown as CanvasRenderingContext2D;
     createParticlePainter().draw(drawing, flakes, world.grains, theme, world.settings, 1);
+    vi.unstubAllGlobals();
     expect(Math.min(...opacities)).toBeGreaterThan(0.3);
     expect(Math.min(...opacities)).toBeLessThan(0.9);
   });

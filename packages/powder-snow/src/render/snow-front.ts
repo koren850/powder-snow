@@ -3,12 +3,25 @@
  * ball, under it and on it. Seen from the front, snow that is piled up to both sides of a ball also closes round it, and
  * the deeper it is, the more of the ball it hides.
  */
-import { heightOf, lyingOn } from '../geometry';
-import { CELL, type SnowField, type SurfaceKind } from '../model';
+import { columnHeights, lyingOn } from '../geometry';
+import { CELL, type SnowField, type Surface, type SurfaceKind } from '../model';
 
 const HOLLOW = 2.2; // half widths deep that snow lies open in front of a ball which nothing lies on: just past it
 const CLOSES = 0.2; // half widths of snow lying on the balls, on average, that fill this hollow up
 const ROUNDED = 0.3; // half widths to each side over which the edge of snow that hangs over a ball is rounded
+
+/** The snow in front of balls, by the surface it lies on; surfaces with no ball in their snow are left out. */
+export type Fronts = ReadonlyMap<Surface, Float64Array>;
+
+/** Worked out once a frame, for the snow and the balls alike. */
+export function frontsOf(surfaces: readonly Surface[]): Fronts {
+  const fronts = new Map<Surface, Float64Array>();
+  for (const surface of surfaces) {
+    const heights = surface.active && surface.field ? snowInFront(surface.field, surface.kind) : null;
+    if (heights) fronts.set(surface, heights);
+  }
+  return fronts;
+}
 
 /**
  * The height of the snow in front, by column; where no ball stands, simply that of the snow. Null when no ball stands in
@@ -21,7 +34,7 @@ export function snowInFront(field: SnowField, kind: SurfaceKind): Float64Array |
     if (ceiling[first] === Infinity) continue;
     let last = first;
     while (last + 1 < columns && ceiling[last + 1]! < Infinity) last++;
-    front ??= field.depth.map((_, column) => heightOf(field, column));
+    front ??= columnHeights(field);
     closeRound(field, kind, front, first, last);
     first = last;
   }
