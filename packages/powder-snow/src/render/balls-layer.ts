@@ -1,5 +1,6 @@
 /** Draws balls and snowmen. */
 import { CELL, type Ball, type Bond, type Settings, type Surface } from '../model';
+import { createContactShadows, gapBelow, type Contact } from './ball-contact';
 import { flatLine } from './ball-shape';
 import { createBallSprites } from './ball-sprites';
 import { findSnowmen, type Snowman } from './snowman-layout';
@@ -74,6 +75,7 @@ export function createBallPainter(): {
 } {
   let sprites: ReturnType<typeof createBallSprites> | null = null;
   let spriteTheme: Theme | null = null;
+  let drawShadows: ReturnType<typeof createContactShadows> | null = null;
   // When each head's face appeared. It outlasts the time a snowman waits out of sight, or it would wave at every return.
   const appeared = new WeakMap<Ball, number>();
   let waving = false;
@@ -129,15 +131,25 @@ export function createBallPainter(): {
     draw(context, balls, theme, settings, alpha, surfaces, time, bonds) {
       if (!sprites || spriteTheme !== theme) {
         sprites = createBallSprites(theme);
+        drawShadows = createContactShadows(theme);
         spriteTheme = theme;
       }
       waving = false;
       const snowmen = findSnowmen(balls, bonds);
       // Lower balls first, so that a head lies over its body.
-      for (const ball of [...balls].sort((a, b) => a.level - b.level)) {
+      const ordered = [...balls].sort((a, b) => a.level - b.level);
+      let contacts: Contact[] = [];
+      for (const [index, ball] of ordered.entries()) {
+        contacts.push({ ...between(ball, alpha), radius: ball.radius, gap: gapBelow(ball, balls, surfaces) });
         drawBall(context, ball, settings, alpha);
         const surface = surfaces.find((candidate) => candidate.id === ball.support);
         if (surface) drawFooting(context, ball, surface, theme);
+        // Over balls, mounds and snow alike: the underside of a ball and what lies close below are both in its shade.
+        // One level at a time, so that a head shades its body and the body does not paint over that shade.
+        if (ordered[index + 1]?.level !== ball.level) {
+          drawShadows!(context, contacts, settings.shading);
+          contacts = [];
+        }
       }
       if (settings.snowmanFace) {
         for (const snowman of snowmen) drawSnowman(context, snowman, theme, alpha, time);

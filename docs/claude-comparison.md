@@ -32,7 +32,8 @@ numbers for powder-snow below come from running its simulation with a box of the
   round the corner.
 - **A broken ball** comes apart into lumps up to 10 px across and crumbs, with a faint puff of powder. On claude.ai it
   breaks into crumbs; whether it also leaves lumps or a puff was not measured.
-- **Shading** on lying snow has folds that look more regular.
+- **Shading** on lying snow has folds that look more regular. powder-snow also lights the flanks of heaps and furrows
+  from the upper left and darkens what lies close under a ball; nothing of the kind was measured on claude.ai.
 - **A ball held in deep snow** rides on top of it, and dragging it back and forth many times digs a trench. On
   an element it pushes a bank before it; how claude.ai's ball does that was not measured.
 - **A scarf.** powder-snow gives snowmen a scarf. What claude.ai puts on a snowman of three balls was not measured.

@@ -975,14 +975,16 @@ export function watchVisibility(element: HTMLElement, onChange: (visible: boolea
 export function watchReducedMotion(onChange: (reduced: boolean) => void): () => void;
 ```
 
-Further files: `render/{textures,snow-shape,snow-paint,ball-shape,ball-sprites,snowman-layout,snowman-features}.ts`
+Further files: `render/{textures,snow-shape,snow-paint,snow-light,ball-shape,ball-sprites,ball-contact,snowman-layout,snowman-features}.ts`
 and `page/{background,clipping,driver,events,find,follow,options,specs,view}.ts`.
 
 `ElementList` is declared in `page/elements.ts` and re-exported by `index.ts`. `api/live.ts` connects these pieces,
 `api/inert.ts` is what a server gets, `api/types.ts` holds the public types and `index.ts` is the entry point.
 
 Drawing also fills out the snow at an element's ends into a soft cushion, leaves out the thin drips that would trail
-down a corner, and draws a little snow over the foot of a resting ball. None of this changes the physics.
+down a corner, and draws a little snow over the foot of a resting ball. Light from the upper left, the side the balls
+are lit from, lightens the flanks of heaps and furrows that face it and shades the others, and a ball shades the snow
+or the ball it is close above. None of this changes the physics.
 
 ## 7. Speed and size
 
@@ -1003,13 +1005,16 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
 - **Cached:** each field is painted to its own offscreen canvas. Painting is the dear part, so while snow slides a
   picture is repainted 15 times a second (10 for calm changes), one sliding field per frame. Until then every frame
   draws the field's current outline and colours it with the old picture, so edges move at the display rate and only
-  the soft folds and grain lag. Snow that lies still is one copy of its picture. Ball sprites are rebuilt when the radius changes by 0.5 px. The grain
-  texture is built once per theme. Element positions are read only when something may have moved.
+  the soft folds and grain lag. The light on the slopes is painted into the picture; only while snow moves more than
+  3 px between repaints (a plough, a hit) is it left out and drawn live: a map of one texel per column by 4 px,
+  stretched over the snow, about 0.2 ms of script for a ground 1440 px wide. Snow that lies still is one copy of its
+  picture. Ball sprites are rebuilt when the radius changes by 0.5 px. The grain texture is built once per theme.
+  Element positions are read only when something may have moved.
 - **Drawing:** small flakes are `fillRect` in three opacity groups; larger ones `arc`. No `shadowBlur`, filters or
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 38 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 41 kB today, so that check fails. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings

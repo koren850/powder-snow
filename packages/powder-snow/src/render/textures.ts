@@ -15,6 +15,14 @@ export function createCanvas(width: number, height: number): HTMLCanvasElement {
   return canvas;
 }
 
+/** The red, green and blue of any CSS colour. */
+export function rgbOf(color: string): readonly number[] {
+  const context = createCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
+  context.fillStyle = color;
+  context.fillRect(0, 0, 1, 1);
+  return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+}
+
 /** A round spot of `color` that fades to nothing at its edge. */
 export function createSoftDot(color: string): HTMLCanvasElement {
   const canvas = createCanvas(DOT_SIZE, DOT_SIZE);

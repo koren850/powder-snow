@@ -14,6 +14,8 @@ function fakeContext(calls: string[]): CanvasRenderingContext2D {
     getTransform: () => ({ a: 1 }),
     createPattern: () => ({ setTransform: () => {} }),
     createRadialGradient: () => ({ addColorStop: () => {} }),
+    getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(4 * width * height) }),
   };
   return new Proxy(known, {
     get: (target, name) => target[name] ?? (() => calls.push(String(name))),
@@ -42,7 +44,7 @@ beforeEach(() => {
       const context = fakeContext([]);
       return {
         set width(value: number) {
-          if (value > 256) paints++; // the dot and grain pictures are smaller than any snow here
+          if (value > 256) paints++; // the dot, grain and light pictures are smaller than any snow here
         },
         height: 0,
         getContext: () => context,
@@ -142,6 +144,43 @@ describe('the painter of lying snow', () => {
     for (let i = 0; i < 8; i++) frame(painter, context, surfaces, false);
     const calls = frame(painter, context, surfaces, false);
     expect(calls).not.toContain('stroke');
+    expect(painter.pending).toBe(false);
+  });
+
+  it('lights slowly changing snow in its picture only, and fast moving snow as it is drawn', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
+    const field = surfaces[0]!.field!;
+    field.depth.forEach((_, i) => (field.depth[i] = 20 + Math.max(0, 40 - Math.abs(i - 100)))); // a heap to light
+    markChanged(field);
+    // The light is the only picture drawn with more than a position and a size.
+    const lit = () => drawn.filter((argumentCount) => argumentCount === 9).length;
+    const drawn: number[] = [];
+    const real = context.canvas;
+    context.canvas = new Proxy(real, {
+      get: (target, name) =>
+        name === 'drawImage' ? (...given: unknown[]) => drawn.push(given.length) : Reflect.get(target, name),
+    });
+    frame(painter, context, surfaces);
+    const change = (px: number) => {
+      field.depth[100] = field.depth[100]! + px;
+      markChanged(field);
+    };
+    /** Changes the snow in every frame and returns how often the light was drawn on the page itself. */
+    const run = (px: number) => {
+      drawn.length = 0;
+      for (let i = 0; i < 12; i++) {
+        change(px);
+        frame(painter, context, surfaces);
+      }
+      return lit();
+    };
+    expect(run(0.1)).toBe(0);
+    expect(run(4)).toBeGreaterThan(6);
+    field.awake = false;
+    for (let i = 0; i < 8; i++) frame(painter, context, surfaces);
+    drawn.length = 0;
+    frame(painter, context, surfaces);
+    expect(lit()).toBe(0);
     expect(painter.pending).toBe(false);
   });
 });

@@ -4,6 +4,7 @@
  * so the snow moves at the display rate.
  */
 import type { Settings, SnowField, Surface } from '../model';
+import { createSnowLight } from './snow-light';
 import { paintMovedSnow, paintSnow, type SnowBrush } from './snow-paint';
 import { boundsOf, snowRuns } from './snow-shape';
 import { createCanvas, createGrainPattern, createSoftDot } from './textures';
@@ -14,6 +15,9 @@ import type { Theme } from './theme';
 const MOVING_INTERVAL = 1000 / 15 - 6;
 const CALM_INTERVAL = 1000 / 10; // ms between repaints while it only grows
 const PADDING = 8; // px around the snow, for the rounded ends and the rim
+// px a column may change between two repaints with the light in the picture still looking right: the light is broad and
+// faint. Snow that drifts or grows stays far under it; a plough or a hit passes it many times over.
+const LIGHT_HOLDS = 3;
 
 interface Picture {
   canvas: HTMLCanvasElement;
@@ -24,6 +28,8 @@ interface Picture {
   version: number;
   paintedAt: number; // ms
   rimless: boolean; // painted to be moved: the rim is then drawn live
+  unlit: boolean; // and so is the light on the slopes, while the snow moves fast enough for a painted one to lag
+  depth: Float64Array; // of the snow as painted
   key: string; // what besides the snow decides how it looks
 }
 
@@ -39,7 +45,8 @@ export function createSnowPainter(): {
     if (brush && brush.theme === theme && brush.shading === shading) return brush;
     const grain = createGrainPattern(context, theme.shade);
     pictures.clear();
-    brush = { theme, shading, dot: createSoftDot(theme.shade), light: createSoftDot('#ffffff'), grain };
+    const light = createSnowLight(theme, shading);
+    brush = { theme, shading, dot: createSoftDot(theme.shade), white: createSoftDot('#ffffff'), grain, light };
     return brush;
   }
 
@@ -59,7 +66,9 @@ export function createSnowPainter(): {
     const context = canvas.getContext('2d')!;
     context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
     const rimless = field.awake && using.theme.rim > 0;
-    paintSnow(context, runs, using, surface.id, { x, y, width, height }, !rimless);
+    const before = fitting(surface, ratio);
+    const unlit = field.awake && using.shading > 0 && before !== undefined && hasMoved(field, before);
+    paintSnow(context, runs, using, surface.id, { x, y, width, height }, { rimless, unlit });
     return {
       canvas,
       x,
@@ -69,6 +78,8 @@ export function createSnowPainter(): {
       version: field.version,
       paintedAt: performance.now(),
       rimless,
+      unlit,
+      depth: field.depth.slice(),
       key,
     };
   }
@@ -83,9 +94,13 @@ export function createSnowPainter(): {
     return picture?.key === keyOf(surface, ratio) ? picture : undefined;
   }
 
+  function hasMoved(field: SnowField, { depth }: Picture): boolean {
+    return field.depth.some((now, column) => Math.abs(now - depth[column]!) > LIGHT_HOLDS);
+  }
+
   /** Whether a picture is out of date and has waited long enough to be painted again. */
   function isDue(field: SnowField, picture: Picture): boolean {
-    if (picture.version === field.version && !(picture.rimless && !field.awake)) return false;
+    if (picture.version === field.version && !((picture.rimless || picture.unlit) && !field.awake)) return false;
     return performance.now() - picture.paintedAt >= (field.awake ? MOVING_INTERVAL : CALM_INTERVAL);
   }
 
@@ -119,14 +134,15 @@ export function createSnowPainter(): {
     return picture ?? undefined;
   }
 
-  function show(context: CanvasRenderingContext2D, surface: Surface, theme: Theme, picture: Picture): void {
+  function show(context: CanvasRenderingContext2D, surface: Surface, using: SnowBrush, picture: Picture): void {
     const field = surface.field!;
-    const moved = picture.version !== field.version || picture.rimless;
+    const moved = picture.version !== field.version || picture.rimless || picture.unlit;
     context.save();
     context.translate(surface.x, surface.y);
     if (moved) {
-      paintMovedSnow(context, snowRuns(field, surface.id, surface.kind), theme, picture);
-      pending = true; // until it has been painted as it now is
+      paintMovedSnow(context, snowRuns(field, surface.id, surface.kind), using, picture);
+      // Snow still sliding keeps the frames coming by itself; snow that has stopped must still be painted in.
+      pending ||= picture.version !== field.version || !field.awake;
     } else {
       context.drawImage(picture.canvas, picture.x, picture.y, picture.width, picture.height);
     }
@@ -142,7 +158,7 @@ export function createSnowPainter(): {
       for (const surface of surfaces) {
         if (!surface.field || !surface.active) continue;
         const picture = current(surface, using, ratio, turn);
-        if (picture) show(context, surface, theme, picture);
+        if (picture) show(context, surface, using, picture);
       }
       for (const id of pictures.keys()) {
         if (!surfaces.some((surface) => surface.id === id)) pictures.delete(id);

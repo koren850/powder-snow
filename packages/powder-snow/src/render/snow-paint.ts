@@ -16,6 +16,8 @@ const FOLD_SLANT = 0.5; // rad from level, falling to the right
 const FOLD_OPACITY = 0.15;
 const RIDGE_OPACITY = 0.2;
 const FOLD_FULL_DEPTH = 18; // px of depth from which folds show fully
+const FOLD_ON_SLOPE = 0.7; // share of a fold that goes where the snow is steep and its own shape shades it
+const FOLD_SLOPE_SPAN = 5; // columns to each side over which that steepness is taken
 const RIM_WIDTH = 3; // px; half of it falls inside the snow
 
 /** A smooth line through the points, from where the path already is. */
@@ -70,14 +72,17 @@ function drawFolds(context: CanvasRenderingContext2D, run: readonly SnowPoint[],
     const length = FOLD_LENGTH * size;
     const breadth = Math.min(FOLD_BREADTH * size, depth);
     const y = point.top + depth * (0.65 + 0.2 * noise(seed + 3, slot));
-    const strength = brush.shading * Math.min(1, depth / FOLD_FULL_DEPTH);
+    const before = run[Math.max(0, index - FOLD_SLOPE_SPAN)]!;
+    const after = run[Math.min(run.length - 1, index + FOLD_SLOPE_SPAN)]!;
+    const steepness = Math.min(1, Math.abs(after.top - before.top) / Math.max(1, after.x - before.x));
+    const strength = brush.shading * Math.min(1, depth / FOLD_FULL_DEPTH) * (1 - FOLD_ON_SLOPE * steepness);
     context.save();
     context.translate(x, y);
     context.rotate(FOLD_SLANT * (1 + 0.4 * noise(seed + 4, slot)) * Math.min(1, depth / FOLD_BREADTH + 0.3));
     context.globalAlpha = Math.min(1, strength * FOLD_OPACITY);
     context.drawImage(brush.dot, -length / 2, -breadth / 2, length, breadth);
     context.globalAlpha = Math.min(1, strength * RIDGE_OPACITY);
-    context.drawImage(brush.light, -length / 2, -breadth * 1.2, length, breadth);
+    context.drawImage(brush.white, -length / 2, -breadth * 1.2, length, breadth);
     context.restore();
   }
 }
@@ -85,9 +90,10 @@ function drawFolds(context: CanvasRenderingContext2D, run: readonly SnowPoint[],
 export interface SnowBrush {
   theme: Theme;
   dot: CanvasImageSource; // a soft spot of the shade colour
-  light: CanvasImageSource; // and a white one
+  white: CanvasImageSource; // and a white one
   grain: CanvasPattern;
   shading: number; // the setting
+  light: (context: CanvasRenderingContext2D, runs: readonly SnowPoint[][]) => void; // what the shape itself shades
 }
 
 /** The soft inner edge that keeps white snow visible on a white page. Only the half inside the snow is drawn. */
@@ -102,15 +108,17 @@ function strokeRim(context: CanvasRenderingContext2D, outlines: readonly Path2D[
 
 /**
  * Shows snow whose shape has changed since it was painted, without painting it again: the outline is filled as it is
- * now, and the earlier picture, painted without a rim, only colours it. The picture's soft folds and fine grain can
- * lag a little unseen; the edge, which the eye follows, cannot.
+ * now, and the earlier picture only colours it. The picture's soft folds and fine grain can lag a little unseen; the
+ * edge, which the eye follows, cannot, nor can the light on fast-moving slopes, so a picture painted `unlit` gets it
+ * here.
  */
 export function paintMovedSnow(
   context: CanvasRenderingContext2D,
   runs: readonly SnowPoint[][],
-  theme: Theme,
-  picture: { canvas: CanvasImageSource; x: number; y: number; width: number; height: number },
+  brush: SnowBrush,
+  picture: { canvas: CanvasImageSource; x: number; y: number; width: number; height: number; unlit: boolean },
 ): void {
+  const { theme } = brush;
   const outlines = runs.map(outline);
   const whole = new Path2D();
   for (const path of outlines) whole.addPath(path);
@@ -121,18 +129,26 @@ export function paintMovedSnow(
   context.clip(whole);
   context.globalCompositeOperation = 'source-atop';
   context.drawImage(picture.canvas, picture.x, picture.y, picture.width, picture.height);
+  if (picture.unlit) {
+    // The clip is enough to keep the light on the snow, and without a graphics chip this mode is much cheaper.
+    context.globalCompositeOperation = 'source-over';
+    brush.light(context, runs);
+  }
   strokeRim(context, outlines, theme);
   context.restore();
 }
 
-/** `area` is the box to lay the grain over, in the same coordinates as the runs. */
+/**
+ * `area` is the box to lay the grain over, in the same coordinates as the runs. `rimless` and `unlit` leave out what
+ * paintMovedSnow then draws itself.
+ */
 export function paintSnow(
   context: CanvasRenderingContext2D,
   runs: readonly SnowPoint[][],
   brush: SnowBrush,
   seed: number,
   area: { x: number; y: number; width: number; height: number },
-  rimmed: boolean,
+  { rimless, unlit }: { rimless: boolean; unlit: boolean },
 ): void {
   const { theme, shading } = brush;
   const outlines = runs.map(outline);
@@ -156,9 +172,10 @@ export function paintSnow(
     }
   }
   for (const run of runs) drawFolds(context, run, brush, seed);
+  if (!unlit) brush.light(context, runs);
   context.globalAlpha = Math.min(1, shading);
   context.fillStyle = brush.grain;
   context.fillRect(area.x, area.y, area.width, area.height);
-  if (rimmed) strokeRim(context, outlines, theme);
+  if (!rimless) strokeRim(context, outlines, theme);
   context.restore();
 }
