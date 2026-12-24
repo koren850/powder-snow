@@ -32,7 +32,7 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `pickup` | 0 to 1 (step 0.05) | `0.75` | How much of the snow it rolls over a ball keeps. The rest is pushed into a heap. At 0 rolling adds nothing, but pressing and holding still packs snow on. |
+| `pickup` | 0 to 1 (step 0.05) | `0.75` | How much of the snow it rolls over a ball keeps. The rest is pushed into a heap. A ball rolling by itself keeps more: all of it from 0.75 up. At 0 rolling adds nothing, but pressing and holding still packs snow on. |
 | `rollingDrag` | 0 to 6 (step 0.1) × | `1` | How soon a rolling ball comes to rest. At 0 a ball rolls on until something stops it. High values stop it almost at once. |
 | `friction` | 0 to 3 (step 0.1) × | `1` | How well balls grip what they touch. At 0 balls slide like ice without turning. At 1× they grip and roll. |
 | `bounce` | 0 to 0.9 (step 0.05) | `0` | How much speed a ball keeps when it hits something. Snow barely bounces, so the default is 0. Near 0.9 balls act like rubber; raise toughness too. |

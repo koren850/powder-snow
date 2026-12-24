@@ -232,7 +232,7 @@ Contacts are solved with accumulated impulses.
 
 | `c`               | moving | resting | What it gives                                                        |
 | ----------------- | ------ | ------- | -------------------------------------------------------------------- |
-| on snow           | 0.04   | 0.15    | a 200 px/s ball rolls about 4 s; a resting one holds slopes up to 8° |
+| on snow           | 0.028  | 0.15    | low, as pickup does most of the braking; a resting ball holds 8°     |
 | on a bare element | 0.02   | 0.03    | balls run on, and a gale can roll them off ledges                    |
 
 | Constant        | Value            | Reason                                                                        |
@@ -244,7 +244,7 @@ Contacts are solved with accumulated impulses.
 | `MAX_LIFT`      | 120 px/s         | overlap is eased out without popping                                          |
 
 Two balls under 40 px/s of each other cling while `stickiness > 0` (rolling arm `0.65 r`), so that one set on
-another does not roll off before a joint forms. A base carrying others (flattened more than 9 %) has a rolling arm of
+another does not roll off before a joint forms; moving faster, `c` is 0.04. A base carrying others (flattened more than 9 %) has a rolling arm of
 its whole radius, so a snowman stands in a gusty wind.
 
 A ball breaks when the speed change it takes in one hit exceeds
@@ -260,19 +260,26 @@ already been pressed. The rest is `loose`.
 - A free ball rests on the line through `base - depth + min(loose, sink)`, where `sink = 1 + 0.04 · radius` px.
 - Contacts are against that line: the nearest point left of the centre and the nearest right of it (at most two, so
   dips are stable). A centre below the line gets a normal straight up. Snow normals never point down.
+- The end of a segment counts only where the line bends over there, so flat snow touches a ball once, under its centre.
+- Bumps crumble: a ball may move into snow as steeply as 0.1 (about 6°) without being stopped, and is then eased up by
+  the overlap correction. Without this a bump of half a pixel throws a fast ball into the air.
 - Overlap with snow is corrected **straight up only**. If that lifts a ball by `d`, its speed is scaled by
   `sqrt(max(0, v² - 2 g d) / v²)`: the height is paid for.
 - **Footprint:** a ball presses only the patch where it stands, down to the line that already holds it, and that
-  snow becomes firm. Elsewhere under its outline it takes loose snow but leaves a band `sink` deep (so up to about
+  snow becomes firm. Under a rolling ball pressing never raises the line it rests on. Elsewhere under its outline it takes loose snow but leaves a band `sink` deep (so up to about
   1.6 px of loose snow can be inside a ball). So a ball cannot dig itself down, and grows as it rolls. A held ball
   scrapes everything inside it.
 - **Ceiling:** a supported ball limits each column's depth to its outline. Growth, sliding and drifting never exceed
   it.
-- The ball keeps the share `pickup`; the rest is pushed ahead of it as a loose, round heap, or over the edge. From
-  60 % of the largest ball's snow it keeps ever less, and at `maxRadius` nothing: a ball never grows until it bursts.
-- A rolling ball also picks up a thin layer (`4.7 · pickup` px) from the track it has just left, on ground flatter than
-  0.15 and above 45 px/s. Taken from behind, it cannot make the ball dig in, and it does not slow the ball.
-- When a ball grows, speed and spin drop so momentum is conserved (the new snow was at rest).
+- The ball keeps the share `pickup`. A free ball rolling above 45 px/s keeps the share `pickup / 0.75`, at most all,
+  so that by default it leaves no bumps in its own way. The rest becomes a loose, round heap, or falls over the edge:
+  ahead of a held ball, behind a free one. From 60 % of the largest ball's snow it keeps ever less, and at `maxRadius`
+  nothing: a ball never grows until it bursts.
+- A rolling ball also picks up a thin layer (up to `4.7 · pickup` px, coming in between 45 and 90 px/s) from the track
+  it has just left, pressed or not, except where it climbs more steeply than 0.15. Every column its tail passes gives
+  the same layer, once. Taken from behind, it cannot make the ball dig in.
+- When a ball grows, speed and spin drop so momentum is conserved (the new snow was at rest). This, more than rolling
+  resistance, is what stops a ball on snow. A ball standing on something grows round its underside, not into it.
 
 A ball on a slope therefore gets the textbook `5/7 · g · sin θ`, and a ball nudged uphill rises at most `0.7 v² / g`
 and rolls back.

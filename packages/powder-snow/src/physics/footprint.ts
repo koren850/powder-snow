@@ -1,11 +1,11 @@
 /**
- * Balls taking the loose snow inside them (architecture, section 4.4). What a ball stands on becomes pressed, so it
- * cannot dig itself down; the rest of what it covers stays as it was, so it never has to climb what it has just cut.
+ * Balls taking the snow inside them (architecture, section 4.4). What a ball stands on becomes pressed, so it cannot
+ * dig itself down; the rest of what it covers stays as it was, so it never has to climb what it has just cut.
  */
 import { clamp } from '../math';
-import { CELL, type Ball, type Scene, type Settings, type Spill, type Surface } from '../model';
-import { addSnow, columnAt, columnTop, columnX, supportAt, takeAbove, topAt } from '../snow/field';
-import { growthOf, setBallArea, sinkOf, soleOf } from './shape';
+import { CELL, STEP, type Ball, type Scene, type Settings, type Spill, type Surface } from '../model';
+import { addSnow, columnTop, columnX, supportAt, takeAbove, topAt } from '../snow/field';
+import { growthOf, setBallArea, sinkOf, soleOf, type SettledBall } from './shape';
 
 const STEEPEST = 1; // rise per px; a steeper reading is a wall beside the ball, not the ground under it
 const REACHED = 0.1; // px short of the support line that still counts as standing on it
@@ -13,8 +13,11 @@ const NEGLIGIBLE = 0.01; // px² not worth moving
 const STANDING = 5; // px/s under which a ball pushes its heap to both sides
 const HEAP_SPREAD = 6; // px, the least half width of the heap pushed ahead
 const ROLL_LAYER = 4.7; // px of the track behind that sticks to a rolling ball that keeps all it touches
-const STEEP_TRACK = 0.15; // rise per px: on anything steeper a groove behind would upset how it rolls back
+const STEEP_CLIMB = 0.15; // rise per px: climbing anything steeper, a ball leaves its track alone
 const ROLLING = 45; // px/s under which nothing sticks, or a ball rocking in place would wear a hole
+// The pick-up from which a rolling ball keeps all it presses; below it the share falls evenly to nothing. 0.75 is the
+// default, so that by default nothing is left lying in a rolling ball's way.
+const KEEPS_ALL = 0.75;
 
 export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Settings, spill: Spill): void {
   for (const surface of scene.surfaces) surface.field?.ceiling.fill(Infinity);
@@ -26,9 +29,9 @@ export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Setti
       const taken = ball.asleep ? 0 : takeLoose(ball, surface);
       if (taken > 0) {
         // A crumb too small to push stays with the ball: thrown away each time, it would add up.
-        const rest = taken - growthOf(ball, taken * settings.pickup, settings);
+        const rest = taken - growthOf(ball, taken * keptShare(ball, settings), settings);
         const worthPushing = rest > NEGLIGIBLE;
-        setBallArea(ball, ball.area + (worthPushing ? taken - rest : taken));
+        gather(ball, worthPushing ? taken - rest : taken);
         if (worthPushing) pushed.push({ ball, surface, area: rest });
       }
       limitDepth(ball, surface);
@@ -38,29 +41,58 @@ export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Setti
   for (const heap of pushed) pushAhead(heap.ball, heap.surface, heap.area, spill);
 }
 
+/** More of what a ball rolls over sticks to it than of what it shoves: a surplus left lying would be a bump. */
+function keptShare(ball: Ball, settings: Settings): number {
+  const rolls = !ball.held && Math.abs(ball.vx) >= ROLLING;
+  return rolls ? Math.min(1, settings.pickup / KEEPS_ALL) : settings.pickup;
+}
+
 /**
- * A rolling ball also picks up a thin layer of the track it has just left. Taken from behind, so that the snow under
- * it stays as it is and it cannot dig itself in.
+ * A rolling ball peels a thin layer off the track it has just left, pressed or not. Taken from behind, so that the
+ * snow under it stays as it is and it cannot dig itself in. The snow was at rest, so the ball slows as it takes it up.
  */
 export function rollUp(balls: readonly Ball[], scene: Scene, settings: Settings): void {
   for (const ball of balls) {
-    if (ball.asleep || ball.held || ball.level !== 1 || Math.abs(ball.vx) < ROLLING) continue;
-    const travelled = Math.abs(ball.x - ball.previousX);
-    if (Math.abs(ball.y - ball.previousY) > STEEP_TRACK * travelled) continue;
+    if (ball.asleep || ball.held || ball.level !== 1) continue;
+    const travel = ball.x - ball.previousX;
+    // Comes in gradually, or a ball slowing down would end its groove in a step.
+    const eagerness = clamp(Math.abs(travel) / (STEP * ROLLING) - 1, 0, 1);
+    // Downhill is where a ball grows best; only a groove behind a climbing ball would upset how it rolls back.
+    if (eagerness === 0 || ball.previousY - ball.y > STEEP_CLIMB * Math.abs(travel)) continue;
     const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
-    if (!surface?.field) continue;
-    const behind = columnAt(surface, ball.x - Math.sign(ball.vx) * (ball.radius + CELL));
-    if (behind < 0) continue;
-    const layer = (ROLL_LAYER * settings.pickup * travelled) / CELL;
-    const depth = surface.field.depth[behind]!;
-    const gained = growthOf(ball, Math.min(depth, layer) * CELL, settings);
-    if (gained <= NEGLIGIBLE) continue;
-    const top = columnTop(surface, behind);
-    // Unlike snow run into, this is carried along by the ball's own skin, so it does not brake it.
-    const { vx, vy, spin } = ball;
-    setBallArea(ball, ball.area + takeAbove(surface, behind, top + gained / CELL));
-    Object.assign(ball, { vx, vy, spin });
+    if (surface?.field) takeTrack(ball as SettledBall, surface, eagerness * ROLL_LAYER * settings.pickup, settings);
   }
+}
+
+/** Every column the ball's tail passed in this step gives the same layer, so that a fast ball leaves no teeth. */
+function takeTrack(ball: SettledBall, surface: Surface, layer: number, settings: Settings): void {
+  const field = surface.field!;
+  const direction = Math.sign(ball.x - ball.previousX);
+  const tail = direction * (ball.radius + CELL);
+  // On from where the last step left off: a ball that has just grown has a longer tail, which must not reach back into
+  // columns already picked up, or they would be dug twice.
+  let from = ball.previousX - tail;
+  const taken = (ball.tailX - from) * direction;
+  if (taken > 0 && taken < 2 * CELL) from = ball.tailX;
+  const to = direction * Math.max(direction * from, direction * (ball.x - tail));
+  ball.tailX = to;
+  const last = columnIndex(surface, to);
+  for (let column = columnIndex(surface, from) + direction; (last - column) * direction >= 0; column += direction) {
+    if (column < 0 || column >= field.columns) continue;
+    const gained = growthOf(ball, Math.min(layer, field.depth[column]!) * CELL, settings);
+    if (gained <= NEGLIGIBLE) continue;
+    gather(ball, takeAbove(surface, column, columnTop(surface, column) + gained / CELL));
+  }
+}
+
+/**
+ * A ball that stands on something grows round its underside, not into it. Left where it was, it would overlap the
+ * snow by the growth, and the lift out would jolt a fast ball off the ground.
+ */
+function gather(ball: Ball, area: number): void {
+  const before = ball.radius;
+  setBallArea(ball, ball.area + area);
+  if (ball.support >= 0 && ball.level === 1 && !ball.held) ball.y -= ball.radius - before;
 }
 
 /** Whether the ball is in the space above this surface where its snow lies. */
@@ -98,7 +130,9 @@ function takeLoose(ball: Ball, surface: Surface): number {
       if (!reached && !standing) continue;
       const cut = reached ? line : Math.max(bottom, top);
       if (top < cut) area += takeAbove(surface, column, cut);
-      field.firm[column] = field.depth[column]!;
+      // Nor may pressing raise it under a rolling ball: the columns just ahead would become a ramp that throws it into
+      // the air. Under one at rest all is pressed, or the wind would blow its footing away and keep waking it.
+      field.firm[column] = Math.abs(ball.vx) >= ROLLING ? bare - line : field.depth[column]!;
     } else {
       // A free ball only takes loose snow, and leaves the band it can still press into: cut any lower, the snow
       // line would drop away under it. A held one is driven by the hand and scrapes everything.
@@ -154,14 +188,21 @@ function columnsUnder(ball: Ball, surface: Surface): [number, number] {
 }
 
 function columnUnder(surface: Surface, x: number): number {
-  const field = surface.field!;
-  return clamp(Math.floor((x - surface.x - field.start) / CELL), 0, field.columns - 1);
+  return clamp(columnIndex(surface, x), 0, surface.field!.columns - 1);
 }
 
-/** What the ball did not keep lands as a loose heap ahead of it, or falls over the edge. */
+/** The column under `x`, which may lie outside the field. */
+function columnIndex(surface: Surface, x: number): number {
+  return Math.floor((x - surface.x - surface.field!.start) / CELL);
+}
+
+/**
+ * What the ball did not keep lands as a loose heap, or falls over the edge: ahead of a held ball, which shoves it, and
+ * behind a free one, out of its way.
+ */
 function pushAhead(ball: Ball, surface: Surface, area: number, spill: Spill): void {
   const direction = Math.abs(ball.vx) > STANDING ? Math.sign(ball.vx) : 0;
-  const sides = direction === 0 ? [-1, 1] : [direction];
+  const sides = direction === 0 ? [-1, 1] : [ball.held ? direction : -direction];
   for (const side of sides) {
     const share = area / sides.length;
     // As broad as the ball that pushes it, or a heap pushed slowly stands up as a nub.

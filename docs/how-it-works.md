@@ -39,7 +39,8 @@ Each surface is cut into columns 3 px wide, and each column remembers how deep i
 ## A ball is an amount of snow
 
 A ball stores how much snow it holds; its radius follows from that. Rolling over loose snow moves snow from the
-columns into the ball, so it grows and leaves a track. A ball that breaks turns back into crumbs, which land in columns
+columns into the ball, so it grows and leaves a track. That snow was lying still, so a rolling ball slows as it takes
+it up. A ball that breaks turns back into crumbs, which land in columns
 again. Snow is never made or lost on the way, and a test checks it.
 
 ```

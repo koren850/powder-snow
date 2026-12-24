@@ -114,7 +114,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   pickup: {
     label: 'Snow pick-up',
     short: 'How much of the snow it rolls over a ball keeps.',
-    more: 'The rest is pushed into a heap. At 0 rolling adds nothing, but pressing and holding still packs snow on.',
+    more: 'The rest is pushed into a heap. A ball rolling by itself keeps more: all of it from 0.75 up. At 0 rolling adds nothing, but pressing and holding still packs snow on.',
     low: 0,
     high: 1,
   },

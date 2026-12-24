@@ -24,6 +24,7 @@ export function growthOf(ball: Ball, area: number, settings: Settings): number {
 export interface SettledBall extends Ball {
   group: number; // balls that fell asleep together share this and wake together
   restLine: number; // world y of the snow that held it when it fell asleep
+  tailX: number; // world x up to which a rolling ball has picked up its track
 }
 
 /** How far a ball presses into loose snow before the snow holds it. */

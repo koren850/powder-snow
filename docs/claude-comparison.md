@@ -39,7 +39,7 @@ numbers for powder-snow below come from running its simulation with a box of the
 
 ## Not compared
 
-The speed at which a ball breaks, how far crumbs fly, how long a still press takes to make a ball, and how the two
+The speed at which a ball breaks, how far a thrown ball rolls, how far crumbs fly, how long a still press takes to make a ball, and how the two
 feel side by side on a touch screen.
 
 The other presets, the settings and the events have no counterpart on claude.ai.

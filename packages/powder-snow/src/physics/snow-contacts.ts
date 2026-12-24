@@ -33,22 +33,37 @@ export function findSnowPoints(ball: Ball, surface: Surface, margin: number, fou
   const sink = sinkOf(ball.radius);
   let left: SnowPoint | null = null;
   let right: SnowPoint | null = null;
+  // The segments from the column before, this one and the next: the height each starts at, and how far along it the
+  // ball's centre lies, 0 at its start and 1 at its end. NaN where there is no segment.
+  let startY = supportAt(surface, first, sink);
+  let endY = supportAt(surface, first + 1, sink);
+  let before = first > 0 ? along(ball, surface, first - 1, supportAt(surface, first - 1, sink), startY) : NaN;
+  let here = along(ball, surface, first, startY, endY);
   for (let column = first; column <= last; column++) {
+    const afterY = column < field.columns - 2 ? supportAt(surface, column + 2, sink) : Infinity;
+    const next = along(ball, surface, column + 1, endY, afterY);
+    // The end of a segment is a point of its own only where the line bends over there. Where the neighbouring segment
+    // comes nearer the ball further on, counting it would make flat snow push back at a fast ball like a ramp.
+    const passedOn = (here < 0 && before < 1) || (here > 1 && next > 0);
+    const at = here;
+    const fromY = startY;
+    const rise = endY - startY;
+    before = here;
+    here = next;
+    startY = endY;
+    endY = afterY;
+    if (Number.isNaN(at) || passedOn) continue;
     if (field.depth[column]! < BARE && field.depth[column + 1]! < BARE) continue;
-    const startY = supportAt(surface, column, sink);
-    const endY = supportAt(surface, column + 1, sink);
-    if (startY === Infinity || endY === Infinity) continue;
 
     const startX = columnX(surface, column);
-    const rise = endY - startY;
     if (ball.x >= startX && ball.x < startX + CELL) {
-      const lineY = startY + (rise * (ball.x - startX)) / CELL;
+      const lineY = fromY + (rise * (ball.x - startX)) / CELL;
       // The centre is under the snow line: the only way out is up.
       if (ball.y > lineY) return found({ normalX: 0, normalY: -1, gap: lineY - ball.y - sole });
     }
-    const along = clamp(((ball.x - startX) * CELL + (ball.y - startY) * rise) / (CELL * CELL + rise * rise), 0, 1);
-    const pointX = startX + along * CELL;
-    const point = toPoint(ball.x - pointX, ball.y - (startY + along * rise), sole);
+    const nearest = clamp(at, 0, 1);
+    const pointX = startX + nearest * CELL;
+    const point = toPoint(ball.x - pointX, ball.y - (fromY + nearest * rise), sole);
     if (point.gap >= margin) continue;
     if (pointX < ball.x) {
       if (!left || point.gap < left.gap) left = point;
@@ -56,6 +71,13 @@ export function findSnowPoints(ball: Ball, surface: Surface, margin: number, fou
   }
   if (left) found(left);
   if (right) found(right);
+}
+
+/** How far along the segment that starts in this column the ball's centre lies. */
+function along(ball: Ball, surface: Surface, column: number, startY: number, endY: number): number {
+  if (startY === Infinity || endY === Infinity) return NaN;
+  const rise = endY - startY;
+  return ((ball.x - columnX(surface, column)) * CELL + (ball.y - startY) * rise) / (CELL * CELL + rise * rise);
 }
 
 function toPoint(dx: number, dy: number, sole: number): SnowPoint {

@@ -11,7 +11,10 @@ const BALL_FRICTION = 0.5;
 const SNOW_FRICTION = 0.6;
 const ELEMENT_FRICTION = 0.4;
 const RESTING_SPEED = 8; // px/s under which a contact counts as resting and holds harder
-const SNOW_ROLL = { moving: 0.04, resting: 0.15 }; // lever arm as a share of the radius; holds 8° slopes
+// Lever arm as a share of the radius; holds 8° slopes. Moving, it is small: on snow a rolling ball also has to set in
+// motion all it picks up, which is most of what slows it.
+const SNOW_ROLL = { moving: 0.028, resting: 0.15 };
+const BALL_ROLL = 0.04; // the same between two moving balls, share of the smaller radius
 const ELEMENT_ROLL = { moving: 0.02, resting: 0.03 }; // bare elements are slick, so a gale clears ledges
 const CLING = 0.65; // snow on snow: a ball set gently on another stays up to 32° off the top, long enough to freeze
 const CLING_SPEED = 40; // px/s between two balls under which they cling
@@ -81,7 +84,7 @@ function ballArm(a: Ball, b: Ball, settings: Settings): number {
   const radius = Math.min(a.radius, b.radius);
   const gentle = Math.hypot(a.vx - b.vx, a.vy - b.vy) < CLING_SPEED;
   if (gentle && settings.stickiness > 0) return CLING * radius;
-  return SNOW_ROLL.moving * radius * settings.rollingDrag;
+  return BALL_ROLL * radius * settings.rollingDrag;
 }
 
 function isResting(ball: Ball): boolean {

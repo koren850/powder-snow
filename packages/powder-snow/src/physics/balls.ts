@@ -71,6 +71,7 @@ export class BallSet {
       flat: 0,
       group: 0,
       restLine: 0,
+      tailX: 0,
     };
     setBallArea(ball, area);
     this.list.push(ball);

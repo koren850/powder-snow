@@ -5,7 +5,8 @@ import { createCanvas, createGrainPattern, createSoftDot } from './textures';
 import type { Theme } from './theme';
 
 const MARGIN = 1.12; // room around the radius for the irregular outline
-const TURN_STEP = 0.08; // rad; a smaller turn is not visible
+const TURN_STEP = 0.08; // rad; the coarsest step a turn is drawn in
+const RIM_STEP = 0.5; // px the rim may jump from one picture to the next; more and a slowly rolling ball ticks round
 const SIZE_STEP = 0.5; // px of radius (architecture, section 7)
 // Lumps turn with the ball, which is what makes rolling visible: [angle, distance, size], in radii.
 const LUMPS = [
@@ -105,7 +106,8 @@ export function createBallSprites(theme: Theme): {
   return {
     spriteFor(ball, angle, ratio, shading) {
       const radius = Math.round(ball.radius / SIZE_STEP) * SIZE_STEP;
-      const turn = Math.round(angle / TURN_STEP);
+      const step = Math.min(TURN_STEP, RIM_STEP / radius);
+      const turn = Math.round(angle / step);
       const key = `${radius}/${turn}/${ratio}/${shading}`;
       let sprite = sprites.get(ball.id);
       if (!sprite) {
@@ -115,7 +117,7 @@ export function createBallSprites(theme: Theme): {
       if (sprite.key !== key) {
         sprite.key = key;
         sprite.half = radius * MARGIN;
-        draw(sprite, ball, radius, turn * TURN_STEP, ratio, shading);
+        draw(sprite, ball, radius, turn * step, ratio, shading);
       }
       return sprite;
     },

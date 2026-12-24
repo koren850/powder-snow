@@ -5,6 +5,9 @@ export const BOUNCE_SPEED = 60; // px/s; slower hits do not bounce, so resting c
 export const MAX_LIFT = 120; // px/s at which overlap is eased out, without popping
 
 const SLOP = 0.25; // px of overlap left alone, so that a resting contact is not switched on and off
+// Bumps in snow crumble under a rolling ball instead of throwing it: up to this slope the speed into them is not
+// stopped, and the ball is eased up over them. About 6°, well under the angle a ball starts to roll at speed.
+const SNOW_GIVE = 0.1;
 const CORRECTION = 0.2; // share of the remaining overlap removed per substep
 
 export interface Contact {
@@ -45,6 +48,10 @@ export function solveContact(contact: Contact, h: number): void {
 function solveNormal(contact: Contact, h: number, massA: number, massB: number): void {
   const { gap, closing } = contact;
   let goal = gap > 0 ? -gap / h : 0;
+  if (contact.soft) {
+    const into = -contact.a.vx * contact.normalX;
+    if (into > 0) goal -= Math.min(into, SNOW_GIVE * Math.abs(contact.a.vx));
+  }
   if (contact.bounce > 0 && closing > BOUNCE_SPEED && gap <= closing * h) goal = contact.bounce * closing;
 
   const wanted = contact.normalImpulse + (goal - separatingSpeed(contact)) / (massA + massB);
