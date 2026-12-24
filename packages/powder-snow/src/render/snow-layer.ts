@@ -1,11 +1,17 @@
-/** Draws the lying snow. Each surface is painted to its own picture, which is redrawn only when its snow changes. */
-import type { Settings, Surface } from '../model';
-import { paintSnow, type SnowBrush } from './snow-paint';
+/**
+ * Draws the lying snow. Each surface is painted to its own picture, which is redrawn only when its snow changes, and
+ * not at once: painting costs too much to do in every frame. Until then the current shape is drawn over the old picture,
+ * so the snow moves at the display rate.
+ */
+import type { Settings, SnowField, Surface } from '../model';
+import { paintMovedSnow, paintSnow, type SnowBrush } from './snow-paint';
 import { boundsOf, snowRuns } from './snow-shape';
 import { createCanvas, createGrainPattern, createSoftDot } from './textures';
 import type { Theme } from './theme';
 
-const MOVING_INTERVAL = 1000 / 30; // ms between repaints while snow slides
+// ms between repaints while snow slides: 15 a second is enough for folds and grain, as the shape is drawn live.
+// Frame times wobble, so the interval stays a little short of four frames at 60 Hz, or it would often wait for a fifth.
+const MOVING_INTERVAL = 1000 / 15 - 6;
 const CALM_INTERVAL = 1000 / 10; // ms between repaints while it only grows
 const PADDING = 8; // px around the snow, for the rounded ends and the rim
 
@@ -17,6 +23,7 @@ interface Picture {
   height: number;
   version: number;
   paintedAt: number; // ms
+  rimless: boolean; // painted to be moved: the rim is then drawn live
   key: string; // what besides the snow decides how it looks
 }
 
@@ -51,7 +58,8 @@ export function createSnowPainter(): {
     canvas.height = Math.ceil(height * ratio);
     const context = canvas.getContext('2d')!;
     context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
-    paintSnow(context, runs, using, surface.id, { x, y, width, height });
+    const rimless = field.awake && using.theme.rim > 0;
+    paintSnow(context, runs, using, surface.id, { x, y, width, height }, !rimless);
     return {
       canvas,
       x,
@@ -60,24 +68,69 @@ export function createSnowPainter(): {
       height: canvas.height / ratio,
       version: field.version,
       paintedAt: performance.now(),
+      rimless,
       key,
     };
   }
 
-  function current(surface: Surface, using: SnowBrush, ratio: number): Picture | undefined {
-    const field = surface.field!;
-    const key = `${surface.width}/${surface.radius}/${field.columns}/${ratio}`;
-    const old = pictures.get(surface.id);
-    if (old && old.key === key && old.version === field.version) return old;
-    const interval = field.awake ? MOVING_INTERVAL : CALM_INTERVAL;
-    if (old && old.key === key && performance.now() - old.paintedAt < interval) {
-      pending = true;
-      return old;
+  function keyOf(surface: Surface, ratio: number): string {
+    return `${surface.width}/${surface.radius}/${surface.field!.columns}/${ratio}`;
+  }
+
+  /** The surface's picture if it still fits: not one of an earlier size or sharpness. */
+  function fitting(surface: Surface, ratio: number): Picture | undefined {
+    const picture = pictures.get(surface.id);
+    return picture?.key === keyOf(surface, ratio) ? picture : undefined;
+  }
+
+  /** Whether a picture is out of date and has waited long enough to be painted again. */
+  function isDue(field: SnowField, picture: Picture): boolean {
+    if (picture.version === field.version && !(picture.rimless && !field.awake)) return false;
+    return performance.now() - picture.paintedAt >= (field.awake ? MOVING_INTERVAL : CALM_INTERVAL);
+  }
+
+  /**
+   * Of the sliding surfaces due a repaint, the one that has waited longest. Only one of them is painted per frame, so
+   * that their painting never piles into the same frame; the others are shown moved meanwhile. Snow that has stopped
+   * is not queued: an idle page must be finished in one frame.
+   */
+  function nextInTurn(surfaces: readonly Surface[], ratio: number): number | null {
+    let id: number | null = null;
+    let oldest = Infinity;
+    for (const surface of surfaces) {
+      if (!surface.field?.awake || !surface.active) continue;
+      const picture = fitting(surface, ratio);
+      if (picture && picture.paintedAt < oldest && isDue(surface.field, picture)) {
+        oldest = picture.paintedAt;
+        id = surface.id;
+      }
     }
-    const picture = paint(surface, using, ratio, key);
+    return id;
+  }
+
+  /** A surface with no fitting picture has nothing to show, so it is painted at once. */
+  function current(surface: Surface, using: SnowBrush, ratio: number, turn: number | null): Picture | undefined {
+    const field = surface.field!;
+    const old = fitting(surface, ratio);
+    if (old && !(isDue(field, old) && (!field.awake || surface.id === turn))) return old;
+    const picture = paint(surface, using, ratio, keyOf(surface, ratio));
     if (picture) pictures.set(surface.id, picture);
     else pictures.delete(surface.id);
     return picture ?? undefined;
+  }
+
+  function show(context: CanvasRenderingContext2D, surface: Surface, theme: Theme, picture: Picture): void {
+    const field = surface.field!;
+    const moved = picture.version !== field.version || picture.rimless;
+    context.save();
+    context.translate(surface.x, surface.y);
+    if (moved) {
+      paintMovedSnow(context, snowRuns(field, surface.id, surface.kind), theme, picture);
+      pending = true; // until it has been painted as it now is
+    } else {
+      context.drawImage(picture.canvas, picture.x, picture.y, picture.width, picture.height);
+    }
+    context.restore();
   }
 
   return {
@@ -85,17 +138,11 @@ export function createSnowPainter(): {
       const using = brushFor(context, theme, settings.shading);
       const ratio = context.getTransform().a;
       pending = false;
+      const turn = nextInTurn(surfaces, ratio);
       for (const surface of surfaces) {
         if (!surface.field || !surface.active) continue;
-        const picture = current(surface, using, ratio);
-        if (picture)
-          context.drawImage(
-            picture.canvas,
-            surface.x + picture.x,
-            surface.y + picture.y,
-            picture.width,
-            picture.height,
-          );
+        const picture = current(surface, using, ratio, turn);
+        if (picture) show(context, surface, theme, picture);
       }
       for (const id of pictures.keys()) {
         if (!surfaces.some((surface) => surface.id === id)) pictures.delete(id);

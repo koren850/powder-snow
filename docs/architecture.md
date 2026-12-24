@@ -216,7 +216,7 @@ crumbs are drawn at `position - velocity · STEP · (1 - alpha)`.
    a fast ball ran up loose heaps as if they were ramps.
 5. Breaking, bonding, stack and ball limits, sleeping.
 6. Crumbs, then flakes.
-7. Snow: slide and drift every 2nd step; grow and creep every 30th.
+7. Snow: slide every step, drift every 2nd; grow and creep every 30th.
 
 ### 4.3 Balls and contacts
 
@@ -399,7 +399,9 @@ depth -= change · dt / 3 ;  q += change
 
 - **Slide:** if neighbouring columns differ by more than `3 · s`, move a quarter of the excess downhill. `s` is
   `0.9 · steepness` for loose snow and `2.5 · steepness` when the higher column is firm (walls and tracks stay).
-  Two passes, alternating direction. Snow past an element's end falls as crumbs.
+  Two passes in opposite directions on every step, each moving half that much: the full amount on every second step
+  made a ploughed face jump between steep and flat at 30 Hz, and one full pass a step made the top of the heap flicker.
+  Snow past an element's end falls as crumbs, checked on every second step.
 - **Crests:** a loose top bent more sharply than a soft mound crumbles outwards, or heaps came out as pyramids.
 - **Creep:** slow diffusion, 2 px²/s, keeps the top smooth: small bumps go in seconds, broad hills stay.
 
@@ -609,7 +611,7 @@ export function applyStartDepth(surface: Surface, settings: Settings): number; /
 // grow.ts
 export function grow(surface: Surface, dt: number, age: number, settings: Settings): number; // area created
 // settle.ts
-export function slide(surface: Surface, settings: Settings, spill: Spill): void;
+export function slide(surface: Surface, settings: Settings, spill: Spill, portion?: number, checkEnds?: boolean): void;
 export function creep(surface: Surface, dt: number): void;
 // drift.ts
 export function drift(surface: Surface, dt: number, air: Air, settings: Settings, spill: Spill): void;
@@ -822,7 +824,7 @@ export interface Renderer {
   destroy(): void;
 }
 export function createRenderer(canvas: HTMLCanvasElement): Renderer | null; // null: no 2D context
-// Renderer.animating: an arm is waving or a repaint is waiting, so the loop must not sleep.
+// Renderer.animating: an arm is waving or snow still waits for its repaint, so the loop must not sleep.
 // render/snow-layer.ts, balls-layer.ts, particles-layer.ts
 export function createSnowPainter(): {
   draw(context: CanvasRenderingContext2D, surfaces: readonly Surface[], theme: Theme, settings: Settings): void;
@@ -913,14 +915,16 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   reused; a step with balls still allocates a few small lists.
 - **Condition:** the times above are with a canvas drawn by the graphics chip. Without it, or on a much slower
   processor, a storm costs two to four times as much per frame.
-- **Cached:** each field is painted to its own offscreen canvas and repainted only when `version` changes, at most
-  30 times a second (10 for growth alone). Ball sprites are rebuilt when the radius changes by 0.5 px. The grain
+- **Cached:** each field is painted to its own offscreen canvas. Painting is the dear part, so while snow slides a
+  picture is repainted 15 times a second (10 for calm changes), one sliding field per frame. Until then every frame
+  draws the field's current outline and colours it with the old picture, so edges move at the display rate and only
+  the soft folds and grain lag. Snow that lies still is one copy of its picture. Ball sprites are rebuilt when the radius changes by 0.5 px. The grain
   texture is built once per theme. Element positions are read only when something may have moved.
 - **Drawing:** small flakes are `fillRect` in three opacity groups; larger ones `arc`. No `shadowBlur`, filters or
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 31 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 32 kB today, so that check fails. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings

@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Surface } from '../../src/model';
+import { createSnowPainter } from '../../src/render/snow-layer';
+import { themeFor } from '../../src/render/theme';
+import { resolveSettings } from '../../src/settings/resolve';
+import { createField, markChanged } from '../../src/snow/field';
+
+const SETTINGS = resolveSettings('claude-style');
+const FRAME = 1000 / 60;
+
+/** A canvas context that records which calls were made and ignores what they draw. */
+function fakeContext(calls: string[]): CanvasRenderingContext2D {
+  const known: Record<string | symbol, unknown> = {
+    getTransform: () => ({ a: 1 }),
+    createPattern: () => ({ setTransform: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+  };
+  return new Proxy(known, {
+    get: (target, name) => target[name] ?? (() => calls.push(String(name))),
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+}
+
+let now = 0;
+let paints = 0; // pictures painted: each one sets the size of its canvas once
+
+beforeEach(() => {
+  now = 0;
+  paints = 0;
+  vi.stubGlobal('performance', { now: () => now });
+  vi.stubGlobal(
+    'Path2D',
+    class {
+      constructor() {
+        return new Proxy(this, { get: () => () => {} });
+      }
+    },
+  );
+  vi.stubGlobal('DOMMatrix', class {});
+  vi.stubGlobal('document', {
+    createElement: () => {
+      const context = fakeContext([]);
+      return {
+        set width(value: number) {
+          if (value > 256) paints++; // the dot and grain pictures are smaller than any snow here
+        },
+        height: 0,
+        getContext: () => context,
+      };
+    },
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+function box(id: number): Surface {
+  const field = createField(600, 20);
+  field.depth.fill(20);
+  markChanged(field);
+  return { id, x: 0, y: 100 * id, width: 600, height: 80, radius: 20, kind: 'surface', active: true, field };
+}
+
+/** Draws one frame and returns what was asked of the page's canvas. */
+function frame(
+  painter: ReturnType<typeof createSnowPainter>,
+  context: { calls: string[]; canvas: CanvasRenderingContext2D },
+  surfaces: Surface[],
+  dark = true,
+): string[] {
+  context.calls.length = 0;
+  now += FRAME;
+  painter.draw(context.canvas, surfaces, theme(dark), SETTINGS);
+  return context.calls;
+}
+
+const themes = { dark: themeFor(SETTINGS, true), light: themeFor(SETTINGS, false) };
+const theme = (dark: boolean) => (dark ? themes.dark : themes.light);
+
+function page() {
+  const calls: string[] = [];
+  return { calls, canvas: fakeContext(calls) };
+}
+
+describe('the painter of lying snow', () => {
+  it('copies the picture of snow that has not changed', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
+    frame(painter, context, surfaces);
+    const calls = frame(painter, context, surfaces);
+    expect(calls).toContain('drawImage');
+    expect(calls).not.toContain('fill');
+    expect(paints).toBe(1);
+    expect(painter.pending).toBe(false);
+  });
+
+  it('draws a new shape at once and paints it again a little later', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
+    frame(painter, context, surfaces);
+    markChanged(surfaces[0]!.field!);
+    expect(frame(painter, context, surfaces)).toContain('fill');
+    expect(paints).toBe(1);
+    expect(painter.pending).toBe(true);
+    for (let i = 0; i < 4; i++) frame(painter, context, surfaces);
+    expect(paints).toBe(2);
+    expect(painter.pending).toBe(false);
+  });
+
+  it('paints only one sliding surface in a frame, each in its turn', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1), box(2), box(3)]];
+    frame(painter, context, surfaces);
+    expect(paints).toBe(3); // nothing to show yet, so all at once
+    const after: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      for (const surface of surfaces) markChanged(surface.field!);
+      frame(painter, context, surfaces);
+      after.push(paints);
+    }
+    expect(after.every((count, i) => count - (after[i - 1] ?? 3) <= 1)).toBe(true);
+    expect(paints).toBeGreaterThanOrEqual(3 + 6);
+  });
+
+  it('finishes all snow that has stopped in the same frame, so that an idle page stops drawing', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1), box(2), box(3)]];
+    frame(painter, context, surfaces);
+    now += 1000;
+    for (const { field } of surfaces) {
+      markChanged(field!);
+      field!.awake = false;
+    }
+    frame(painter, context, surfaces);
+    expect(paints).toBe(6);
+    expect(painter.pending).toBe(false);
+  });
+
+  it('draws the rim of moving snow itself on a light page, and paints it in once the snow stops', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
+    const field = surfaces[0]!.field!;
+    frame(painter, context, surfaces, false);
+    now += 1000;
+    markChanged(field);
+    expect(frame(painter, context, surfaces, false)).toContain('stroke');
+    field.awake = false;
+    for (let i = 0; i < 8; i++) frame(painter, context, surfaces, false);
+    const calls = frame(painter, context, surfaces, false);
+    expect(calls).not.toContain('stroke');
+    expect(painter.pending).toBe(false);
+  });
+});

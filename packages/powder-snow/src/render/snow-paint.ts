@@ -90,6 +90,41 @@ export interface SnowBrush {
   shading: number; // the setting
 }
 
+/** The soft inner edge that keeps white snow visible on a white page. Only the half inside the snow is drawn. */
+function strokeRim(context: CanvasRenderingContext2D, outlines: readonly Path2D[], theme: Theme): void {
+  if (theme.rim <= 0) return;
+  context.globalAlpha = theme.rim;
+  context.strokeStyle = theme.shade;
+  context.lineWidth = RIM_WIDTH;
+  context.lineJoin = 'round';
+  for (const path of outlines) context.stroke(path);
+}
+
+/**
+ * Shows snow whose shape has changed since it was painted, without painting it again: the outline is filled as it is
+ * now, and the earlier picture, painted without a rim, only colours it. The picture's soft folds and fine grain can
+ * lag a little unseen; the edge, which the eye follows, cannot.
+ */
+export function paintMovedSnow(
+  context: CanvasRenderingContext2D,
+  runs: readonly SnowPoint[][],
+  theme: Theme,
+  picture: { canvas: CanvasImageSource; x: number; y: number; width: number; height: number },
+): void {
+  const outlines = runs.map(outline);
+  const whole = new Path2D();
+  for (const path of outlines) whole.addPath(path);
+  context.save();
+  context.fillStyle = theme.snow;
+  context.fill(whole);
+  // The clip keeps the picture off any other snow behind; source-atop keeps the edge as soft as the fill made it.
+  context.clip(whole);
+  context.globalCompositeOperation = 'source-atop';
+  context.drawImage(picture.canvas, picture.x, picture.y, picture.width, picture.height);
+  strokeRim(context, outlines, theme);
+  context.restore();
+}
+
 /** `area` is the box to lay the grain over, in the same coordinates as the runs. */
 export function paintSnow(
   context: CanvasRenderingContext2D,
@@ -97,6 +132,7 @@ export function paintSnow(
   brush: SnowBrush,
   seed: number,
   area: { x: number; y: number; width: number; height: number },
+  rimmed: boolean,
 ): void {
   const { theme, shading } = brush;
   const outlines = runs.map(outline);
@@ -123,10 +159,6 @@ export function paintSnow(
   context.globalAlpha = Math.min(1, shading);
   context.fillStyle = brush.grain;
   context.fillRect(area.x, area.y, area.width, area.height);
-  if (theme.rim > 0) {
-    context.globalAlpha = theme.rim;
-    context.lineWidth = RIM_WIDTH;
-    for (const path of outlines) context.stroke(path);
-  }
+  if (rimmed) strokeRim(context, outlines, theme);
   context.restore();
 }

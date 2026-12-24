@@ -30,7 +30,7 @@ const GRAIN_CAPACITY = 600;
 const LONGEST_FRAME = 0.1; // s; after a stall the world carries on rather than racing to catch up
 const MOST_STEPS = 8; // per call; the rest is dropped
 const TIME_TOLERANCE = 1e-9; // s of rounding, so that 30, 60 and 144 Hz frames add up to the same steps
-const SLIDE_EVERY = 2; // steps
+const SLIDE_EVERY = 2; // steps; for drifting, and for checking the ends for snow that falls off
 const GROW_EVERY = 30; // steps; growth is far too slow to need more
 const PILE_STEP = 5; // s per step when snow is piled ahead of time
 const LONGEST_PILE = 120; // minutes
@@ -216,8 +216,8 @@ export class World implements HandContext {
     const { scene, settings, wind } = this;
     for (const surface of scene.surfaces) {
       if (!surface.active) continue;
+      slide(surface, settings, this.spill, 1 / SLIDE_EVERY, this.steps % SLIDE_EVERY === 0);
       if (this.steps % SLIDE_EVERY === 0) {
-        slide(surface, settings, this.spill);
         drift(surface, SLIDE_EVERY * STEP, wind, settings, this.spill);
       }
       if (this.steps % GROW_EVERY === 0) {
