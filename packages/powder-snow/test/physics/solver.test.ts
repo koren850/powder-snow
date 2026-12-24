@@ -94,3 +94,22 @@ describe('elements', () => {
     }
   });
 });
+
+describe('a ball with snow pushed into it', () => {
+  it('is eased up at 120 px/s at most, however many sides lift it', () => {
+    const world = makeWorld({ ...VACUUM });
+    laySnow(world, 0, () => 20);
+    const lying = ball(world, 600, GROUND - 20 - 18, 18);
+    run(world, 0.5);
+    // Firm snow, suddenly 12 px higher and closing in from both sides.
+    laySnow(world, 0, (x) => 32 + Math.abs(x - 600));
+    let fastest = 0;
+    for (let step = 0; step < 30; step++) {
+      const { y } = lying;
+      world.step();
+      fastest = Math.max(fastest, (y - lying.y) * 60);
+    }
+    expect(fastest).toBeGreaterThan(20);
+    expect(fastest).toBeLessThan(121);
+  });
+});

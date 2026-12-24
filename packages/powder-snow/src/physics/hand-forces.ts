@@ -1,10 +1,9 @@
 /** The forces of a holding or a pushing pointer (architecture, sections 4.5 and 5). */
-import { closestOnRounded, heightOf, roundedTop } from '../geometry';
+import { closestOnRounded, roundedTop } from '../geometry';
 import { clamp } from '../math';
-import { CELL, GRAVITY } from '../model';
-import type { Ball, Grip, Pusher, Scene, Settings, Surface } from '../model';
-import { columnAt, columnTop, columnX, heightsOf } from '../snow/field';
-import { soleOf } from './shape';
+import { CELL } from '../model';
+import type { Ball, Grip, Pusher, Scene, Settings } from '../model';
+import { topAt } from '../snow/field';
 
 const GRIP_STIFFNESS = 3600; // 1/s² for a tiny ball; with GRIP_RADIUS it gives the measured follow times
 const GRIP_RADIUS = 8.6; // px; the radius at which weight has halved the stiffness
@@ -12,14 +11,14 @@ const GRIP_RADIUS = 8.6; // px; the radius at which weight has halved the stiffn
 // SCRAPE_REACH px. In between it moves no more than 1.4 px for each px of the hand, so it never snaps down.
 const SCRAPE_TOUCH = 6;
 const SCRAPE_REACH = 24;
-const SHALLOW = 32; // px of snow a held ball can always be pulled right through, leaving the surface bare
-const RIDING_SINK = 0.6; // of its radius a held ball sinks into snow too deep for that
-const BESIDE = 9; // px beyond the ball's outline where the snow it has not yet touched is looked at
-const SETTLING_SPEED = 60; // px/s under which a held ball starts to settle onto what is under it
 const SPIN_FADE = 5; // 1/s at which a lifted ball stops spinning
 const PUSH_SPEED = 600; // px/s, the fastest a shove can send a ball
-export const PUSH_STRENGTH = 3 * GRAVITY; // px/s²
-// A fast pointer touches a ball too briefly for the push to build up, so a swipe strikes it instead.
+// A pushed ball has taken on the pointer's speed once the pointer has come one radius of the ball further: the harder
+// the blow, the harder the push, and the heavier the ball, the longer it takes. A pointer slower than this pushes as
+// hard as one at this speed, or it would not get a ball rolling at all.
+const LEAST_BLOW = 300; // px/s
+const ROLLING_MASS = 1.4; // of its mass: what it takes to set a solid ball rolling and not only moving
+// Stacked balls are only struck by a fast pointer that has passed right through them.
 const SWIPE_SHARE = 0.1; // of the pointer's speed: enough to topple a snowman, too little to fire a ball away
 
 /** Pulls the held ball towards the pointer: a critically damped spring, which cannot overshoot or tremble. */
@@ -31,8 +30,8 @@ export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: numbe
   const divisor = 1 + h * damping + h * h * stiffness; // implicit, so no setting can make it oscillate
   ball.vx = (ball.vx + h * stiffness * (goal.x - ball.x)) / divisor;
   ball.vy = (ball.vy + h * stiffness * (goal.y - ball.y)) / divisor;
-  // Down on a surface it rolls under the hand; in the air its spin dies away.
-  ball.spin = goal.scraping ? ball.vx / ball.radius : ball.spin * (1 - SPIN_FADE * h);
+  // Down on a surface or in its snow it rolls under the hand; in the air its spin dies away.
+  ball.spin = goal.rolling ? ball.vx / ball.radius : ball.spin * (1 - SPIN_FADE * h);
 }
 
 /** How hard the hand pulls, 1/s²: the less, the heavier the ball. */
@@ -41,14 +40,14 @@ export function gripStiffness(radius: number, settings: Settings): number {
 }
 
 /**
- * The pointer minus the grab offset, moved out of anything solid first, so the hand never pulls into it. Close above
- * a surface it goes right down, which leaves a bare track behind the ball.
+ * The pointer minus the grab offset, moved out of anything solid first, so the hand never pulls into it. Snow never
+ * holds it up: the ball goes where the hand is. Close above a surface it goes right down, which leaves a bare track.
  */
-export function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number; scraping: boolean } {
+export function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number; rolling: boolean } {
   const { radius } = grip.ball;
   let x = grip.goalX;
   let y = grip.goalY;
-  let scraping = false;
+  let rolling = false;
   for (const surface of scene.surfaces) {
     if (!surface.active) continue;
     const { normalX, normalY, distance } = closestOnRounded(surface, surface.radius, x, y);
@@ -58,86 +57,16 @@ export function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number;
     }
     if (!surface.field || x < surface.x || x > surface.x + surface.width) continue;
     const face = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
-    const floor = lowest(surface, grip);
-    if (y > floor && y - radius < face) {
-      y = floor;
-      scraping = true;
-    }
+    const beside = Math.min(topAt(surface, x - radius - CELL), topAt(surface, x + radius + CELL));
+    if (y - radius < face && y + radius > beside) rolling = true;
     const clearance = face - (y + radius);
     if (clearance > -0.5 && clearance < SCRAPE_REACH) {
       const drawn = Math.max(0, clearance - SCRAPE_TOUCH) * (SCRAPE_REACH / (SCRAPE_REACH - SCRAPE_TOUCH));
       y = face - radius - drawn;
-      scraping = true;
+      rolling = true;
     }
   }
-  return { x: Math.min(Math.max(x, radius), scene.width - radius), y, scraping };
-}
-
-/**
- * As low as it rides in the snow the hand met. A ball held still goes further if there is air under it, as there is
- * once it has soaked up the snow it stood on; one on the move does not, or it would sink into the cut of its own
- * front and never climb anything.
- */
-function lowest(surface: Surface, grip: Grip): number {
-  const riding = ridingHeight(surface, grip);
-  const still = 1 - clamp(Math.abs(grip.ball.vx) / SETTLING_SPEED, 0, 1);
-  return riding + still * Math.max(0, restingHeight(surface, grip.ball) - riding);
-}
-
-/**
- * The lowest a held ball goes in this surface's snow. In deep snow it rides on top, where it can be seen; going by
- * the snow just beside it, which it has not cut yet, it climbs hills and follows them down. On an element that is the
- * snow as the hand first found it: the heap the ball pushes is not a hill, and it is pulled through to a bare track
- * as measured. The ground is wide and deep, and there a ball climbs whatever has piled up in front of it.
- */
-function ridingHeight(surface: Surface, grip: Grip): number {
-  const { ball } = grip;
-  const { radius } = ball;
-  const field = surface.field!;
-  const met = surface.kind === 'ground' ? null : metDepths(surface, grip);
-  const base = field.base;
-  let top = Infinity;
-  let depth = 0;
-  for (let across = radius; across <= radius + BESIDE; across += CELL) {
-    for (let side = -1; side <= 1; side += 2) {
-      const column = columnAt(surface, ball.x + side * across);
-      if (column < 0) continue;
-      const height = met ? met[column]! : heightOf(field, column);
-      const here = surface.y + base[column]! - height;
-      if (here >= top) continue;
-      top = here;
-      depth = height;
-    }
-  }
-  const sink = Math.max(RIDING_SINK * radius, Math.min(depth, 2 * SHALLOW - depth));
-  return top + sink - radius;
-}
-
-/** How high the snow of a surface stood as the hand first found it, during this hold. */
-export function metDepths(surface: Surface, grip: Grip): Float64Array {
-  grip.met ??= new Map();
-  let depths = grip.met.get(surface.id);
-  if (depths?.length !== surface.field!.columns) {
-    depths = heightsOf(surface.field!);
-    grip.met.set(surface.id, depths);
-  }
-  return depths;
-}
-
-/** Where the ball would touch the snow that is under it now. */
-export function restingHeight(surface: Surface, ball: Ball): number {
-  const { radius } = ball;
-  const sole = soleOf(ball);
-  let height = Infinity;
-  for (let x = ball.x - radius; x <= ball.x + radius; x += CELL) {
-    const column = columnAt(surface, x);
-    if (column < 0) continue;
-    const across = columnX(surface, column) - ball.x;
-    if (Math.abs(across) >= radius) continue;
-    const below = Math.min(Math.sqrt(radius * radius - across * across), sole);
-    height = Math.min(height, columnTop(surface, column) - below);
-  }
-  return height === Infinity ? -Infinity : height;
+  return { x: Math.min(Math.max(x, radius), scene.width - radius), y, rolling };
 }
 
 export interface Point {
@@ -147,32 +76,46 @@ export interface Point {
 
 /**
  * A moving pointer shoves the balls it runs into, and never pulls or bounces them. `trail` holds where it was in the
- * steps before, oldest first. `mostPush` tells how hard a ball may be pushed, px/s², with the pointer this share of
- * the way into it. A stack only leans away from a push and falls to a swipe: a hand has to be able to come near a
+ * steps before, oldest first, and `along` how much of its way since the last of them it has made by now. `onStack`
+ * tells how hard a ball of a stack may be pushed, px/s², with the pointer this share of the way into it, and is null
+ * for a ball on its own. A stack only leans away from a push and falls to a swipe: a hand has to be able to come near a
  * snowman to pick it up.
  */
 export function applyPusher(
   balls: readonly Ball[],
-  mostPush: (ball: Ball, into: number) => number,
+  onStack: (ball: Ball, into: number) => number | null,
   pusher: Pusher,
   trail: readonly Point[],
+  along: number,
   h: number,
 ): void {
   const { vx, vy } = pusher;
   const speed = Math.hypot(vx, vy);
   if (speed === 0) return;
+  const before = trail.at(-1) ?? pusher;
+  const x = before.x + (pusher.x - before.x) * along;
+  const y = before.y + (pusher.y - before.y) * along;
   const onBall = balls.some((ball) => distanceTo(ball, pusher, pusher) <= ball.radius + pusher.radius);
   for (const ball of balls) {
     if (ball.held) continue;
-    const dx = ball.x - pusher.x;
-    const dy = ball.y - pusher.y;
+    const dx = ball.x - x;
+    const dy = ball.y - y;
     const distance = Math.hypot(dx, dy);
     const into = 1 - distance / (ball.radius + pusher.radius);
-    if (distance > 0 && into >= 0) shove(ball, dx / distance, dy / distance, vx, vy, mostPush(ball, into) * h);
-    if (!onBall && isSwiped(ball, trail, pusher)) {
+    const touched = distance > 0 && into >= 0;
+    const swiped = !onBall && isSwiped(ball, trail, pusher);
+    if (!touched && !swiped) continue;
+    const gentle = onStack(ball, into);
+    if (touched) shove(ball, dx / distance, dy / distance, vx, vy, (gentle ?? blowOn(ball, speed)) * h);
+    if (swiped && gentle !== null) {
       shove(ball, vx / speed, vy / speed, vx * SWIPE_SHARE, vy * SWIPE_SHARE, PUSH_SPEED);
     }
   }
+}
+
+/** How hard a pointer at this speed pushes a ball on its own, px/s². */
+function blowOn(ball: Ball, speed: number): number {
+  return Math.max(LEAST_BLOW, speed) ** 2 * (ROLLING_MASS / (2 * ball.radius));
 }
 
 /** Speeds the ball up along a direction towards what the pointer asks, by at most `most` px/s. */

@@ -27,7 +27,7 @@ function depthsBetween(world: World, index: number, from: number, to: number): n
 const breaks = (world: World) => world.events.filter((event) => event.type === 'break').length;
 
 describe('a held ball dragged through deep snow', () => {
-  it('grows up to the largest size, stays on top, and survives the drag and the release', () => {
+  it('grows up to the largest size, stays at the hand, and survives the drag and the release', () => {
     const world = makeWorld({ amount: 0 });
     world.pile(16);
     const mouse = hand(world);
@@ -45,12 +45,9 @@ describe('a held ball dragged through deep snow', () => {
       }
       const { ball } = world.balls.grip!;
       radii.push(ball.radius);
-      const beside = Math.min(
-        snowTop(world, GROUND, ball.x - ball.radius - 6),
-        snowTop(world, GROUND, ball.x + ball.radius + 6),
-      );
-      // Its top half is above the snow next to it.
-      expect(ball.y).toBeLessThan(beside + 1);
+      // Where the hand is, unless that is nearer to the bare ground than the ball is thick.
+      const { goalY } = world.balls.grip!;
+      expect(Math.abs(ball.y - Math.min(goalY, 900 - ball.radius))).toBeLessThan(15);
     }
     expect(radii[0]!).toBeGreaterThan(12);
     expect(radii.at(-1)!).toBeGreaterThan(30);

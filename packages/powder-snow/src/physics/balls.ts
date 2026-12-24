@@ -19,17 +19,17 @@ import { bondLoad, crackBond, neckRim, prepareBond, solveBond, yieldBond } from 
 import { checkImpact, type Broken, type Hit } from './breaking';
 import { crumble, type Debris } from './burst';
 import { carryStack, solveWrist, takeUp, type Load } from './carry';
-import { crushSnow } from './crush';
+import { crushSnow, dentSnow } from './crush';
 import { findContacts } from './collide';
 import { dragFoot, isFooted, prepareFoot, pushOnStack, solveFoot, updateFeet } from './foot';
 import { rollUp, stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
-import { applyGrip, applyPusher, PUSH_STRENGTH, type Point } from './hand-forces';
+import { applyGrip, applyPusher, type Point } from './hand-forces';
 import { Joints, pairKey } from './joints';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
 import { setBallArea, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
-import { correctOverlap, solveContact, type Contact } from './solver';
+import { correctOverlap, liftOf, liftOutOfSnow, solveContact, type Contact } from './solver';
 import { joinedWith } from './stack';
 
 export { setBallArea };
@@ -62,6 +62,7 @@ export class BallSet {
   private readonly pusherTrail: Point[] = []; // where the pushing pointer was in the last steps, oldest first
   private readonly contacts: Contact[] = [];
   private contactCount = 0;
+  private readonly lifts = new Map<Ball, number>(); // px, of this substep
   private readonly lowestFirst: SettledBall[] = [];
   private readonly broken = new Map<Ball, Hit>(); // with the hardest hit on each
   private readonly markBroken: Broken = (ball, hit) => {
@@ -254,7 +255,7 @@ export class BallSet {
       ball.previousAngle = ball.angle;
     }
     for (let substep = 0; substep < SUBSTEPS; substep++) {
-      this.substep(dt / SUBSTEPS, scene, air, settings, spill, events);
+      this.substep(dt / SUBSTEPS, (substep + 1) / SUBSTEPS, scene, air, settings, spill, events);
     }
     this.rememberPusher();
     rollUp(this.list, scene, settings);
@@ -290,7 +291,16 @@ export class BallSet {
     if (this.pusherTrail.length > SWIPE_STEPS) this.pusherTrail.shift();
   }
 
-  private substep(h: number, scene: Scene, air: Air, settings: Settings, spill: Spill, events: WorldEvent[]): void {
+  /** `along` is how much of the step has passed when this part of it ends. */
+  private substep(
+    h: number,
+    along: number,
+    scene: Scene,
+    air: Air,
+    settings: Settings,
+    spill: Spill,
+    events: WorldEvent[],
+  ): void {
     for (const ball of this.settled()) {
       if (!ball.asleep && !ball.held) applyGravityAndAir(ball, air, settings, h, ball.sheltered);
     }
@@ -298,9 +308,8 @@ export class BallSet {
     else if (this.grip) applyGrip(this.grip, scene, settings, h);
     if (this.steady) this.stopSwaying(h);
     if (this.pusher) {
-      const mostPush = (ball: Ball, into: number) =>
-        this.isJoined(ball) ? into * pushOnStack(ball, this.bonds) : PUSH_STRENGTH;
-      applyPusher(this.list, mostPush, this.pusher, this.pusherTrail, h);
+      const onStack = (ball: Ball, into: number) => (this.isJoined(ball) ? into * pushOnStack(ball, this.bonds) : null);
+      applyPusher(this.list, onStack, this.pusher, this.pusherTrail, along, h);
       this.wakePushed();
     }
 
@@ -308,6 +317,7 @@ export class BallSet {
     this.findContacts(h, scene, settings);
     this.findBroken(h, scene, settings);
     this.leaveToFeet();
+    this.dentLandings(h, scene, settings);
     this.solve(h, scene, settings);
 
     for (const ball of this.list) {
@@ -319,14 +329,28 @@ export class BallSet {
       ball.y += ball.vy * h;
       ball.angle += ball.spin * h;
     }
-    const gravity = GRAVITY * settings.gravity;
-    for (let i = 0; i < this.contactCount; i++) {
-      if (!this.contacts[i]!.spare) correctOverlap(this.contacts[i]!, h, gravity);
-    }
+    this.partOverlapping(h, GRAVITY * settings.gravity);
 
     for (const [ball, hit] of this.broken) this.crumbleAway(ball, hit, 'impact', events);
     // Every substep, so that a rolling ball ploughs into loose snow before it can run up it like a ramp.
-    stampBalls(this.list, scene, settings, spill, this.grip);
+    stampBalls(this.list, scene, settings, spill, h, this.grip);
+  }
+
+  /** Snow lifts a ball by the most that any one of its contacts asks for: added up, they would raise it like a lift. */
+  private partOverlapping(h: number, gravity: number): void {
+    const lifts = this.lifts;
+    lifts.clear();
+    for (let i = 0; i < this.contactCount; i++) {
+      const contact = this.contacts[i]!;
+      if (contact.spare) continue;
+      if (!contact.soft) {
+        correctOverlap(contact, h);
+        continue;
+      }
+      const lift = liftOf(contact, h);
+      if (lift > (lifts.get(contact.a) ?? 0)) lifts.set(contact.a, lift);
+    }
+    for (const [ball, lift] of lifts) liftOutOfSnow(ball, lift, gravity);
   }
 
   /** Takes the speed out of whatever stands on a foot, so that it comes back without swinging past. */
@@ -414,6 +438,19 @@ export class BallSet {
     this.broken.clear();
     for (let i = 0; i < this.contactCount; i++) {
       checkImpact(this.contacts[i]!, h, scene, settings, this.markBroken);
+    }
+  }
+
+  /** Where the snow gives way under a landing ball, none of it stops that ball in this substep. */
+  private dentLandings(h: number, scene: Scene, settings: Settings): void {
+    for (let i = 0; i < this.contactCount; i++) {
+      const contact = this.contacts[i]!;
+      if (contact.spare || !contact.soft || this.broken.has(contact.a)) continue;
+      if (!dentSnow(contact, scene, settings, this.debris, this.random, h)) continue;
+      for (let j = 0; j < this.contactCount; j++) {
+        const other = this.contacts[j]!;
+        if (other.a === contact.a && other.soft) other.spare = true;
+      }
     }
   }
 

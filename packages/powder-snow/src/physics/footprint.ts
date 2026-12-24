@@ -2,7 +2,7 @@
  * Balls taking the snow inside them (architecture, section 4.4). What a ball stands on becomes pressed, so it cannot
  * dig itself down; the rest of what it covers stays as it was, so it never has to climb what it has just cut.
  */
-import { heightOf } from '../geometry';
+import { areaForRadius, heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, STEP, type Ball, type Grip, type Scene, type Settings, type Spill, type Surface } from '../model';
 import {
@@ -11,25 +11,40 @@ import {
   columnTop,
   columnX,
   firmHeight,
+  heightsOf,
   restingX,
-  supportAt,
   takeAbove,
   topAt,
 } from '../snow/field';
 import { pourBank } from '../snow/heap';
 import { bankHeight, spillOverEnd } from '../snow/plough';
-import { metDepths } from './hand-forces';
-import { growthOf, setBallArea, sinkOf, soleOf, type SettledBall } from './shape';
+import { growthOf, LANDING_SPEED, setBallArea, sinkOf, soleOf, type SettledBall } from './shape';
+import { bearingAt, bedOf, type Bed } from './snow-contacts';
 
 const STEEPEST = 1; // rise per px; a steeper reading is a wall beside the ball, not the ground under it
 const REACHED = 0.1; // px short of the support line that still counts as standing on it
 const NEGLIGIBLE = 0.01; // px² not worth moving
+// Px² that a ball pushes aside at once. Less stays with it: pushed off the end of an element speck by speck, snow that
+// creeps against a ball lying there would fall as a stream of hundreds of crumbs too small to see.
+const WORTH_PUSHING = 0.1;
 const STANDING = 5; // px/s under which a ball pushes its heap to both sides
 const BANK_ON_BALL = 0.25; // of a held ball's radius, which its bank stands higher than the pointer's
-// Rise per px of that bank under the ball's front: gentle enough that a ball let go on the move rides up it.
+// Rise per px of that bank under the ball's front, about the slope at which loose snow lies.
 const AGAINST_BALL = 1;
 const BANK_CROWN = 2; // and is steeper for its length, as so broad a face holds it up
 const BANK_FROM = 0.7; // of a held ball's radius ahead of its middle, where its bank begins, under its front
+// How much of the snow over a ball it can take in: as it moves, that in its way and half as much again, which falls in
+// from above; at rest, what trickles down. The rest stays lying over it, so that no shaft opens in deep snow.
+const SWEPT = 1.5; // of the ball's width times its way
+const PULLED_THROUGH = 60; // px of snow that even a small ball clears on its way, as deep as the settings ever lay it
+const TRICKLE = 400; // px²/s, into the hand
+// A ball drives a bank no taller than this, measured from its underside. Any more passes over it and stays behind.
+const TALLEST_BANK = 90; // px, about three times the radius of a full-grown ball
+// The work of packing loose snow, (px/s)² per share of the ball's own snow that it ploughs into. Chosen so that a ball
+// let go at 200 px/s, a calm hand, ploughs on for about its own radius; no measurement was found.
+const PACKING_WORK = 100_000;
+const MASS_PER_AREA = 1.5; // a ball's mass is the cube of its radius, so a share of snow weighs this much more
+const HEAP_AHEAD = 2; // radii, the half width of the heap before a ball: broad, as it slides on ahead of it
 const HEAP_SPREAD = 6; // px, the least half width of the heap pushed ahead
 const ROLL_LAYER = 4.7; // px of the track behind that sticks to a rolling ball that keeps all it touches
 const STEEP_CLIMB = 0.15; // rise per px: climbing anything steeper, a ball leaves its track alone
@@ -38,44 +53,72 @@ const ROLLING = 45; // px/s under which nothing sticks, or a ball rocking in pla
 // default, so that by default nothing is left lying in a rolling ball's way.
 const KEEPS_ALL = 0.75;
 
+/** What one ball takes out of one surface, px². */
+interface Taken {
+  area: number;
+  ploughed: number; // the part of it that stood in the ball's way
+}
+
+/** `h` is the time since the last call, s. */
 export function stampBalls(
   balls: readonly Ball[],
   scene: Scene,
   settings: Settings,
   spill: Spill,
+  h: number,
   grip: Grip | null = null,
 ): void {
   for (const surface of scene.surfaces) surface.field?.ceiling.fill(Infinity);
 
-  const pushed: { ball: Ball; surface: Surface; area: number }[] = [];
+  const pushed: { ball: Ball; surface: Surface; area: number; ahead: boolean }[] = [];
   for (const ball of balls) {
     for (const surface of scene.surfaces) {
       if (!surface.active || !isOver(ball, surface)) continue;
-      // Where snow compacts, a free ball packs what it meets instead of taking it (physics/crush.ts).
-      const packs = surface.field!.yields > 0 && !ball.held;
-      const taken = ball.asleep || packs ? 0 : takeLoose(ball, surface);
-      if (taken > 0) {
-        // A crumb too small to push stays with the ball: thrown away each time, it would add up.
-        const rest = taken - growthOf(ball, taken * keptShare(ball, settings), settings);
-        const worthPushing = rest > NEGLIGIBLE;
-        gather(ball, worthPushing ? taken - rest : taken);
-        if (worthPushing) pushed.push({ ball, surface, area: rest });
+      if (!ball.asleep) {
+        const { area, ploughed } = takeLoose(ball, surface, h);
+        if (area > 0) {
+          // A crumb too small to push stays with the ball: thrown away each time, it would add up.
+          const rest = area - growthOf(ball, area * keptShare(ball, ploughed / area, settings), settings);
+          const isFull = ball.area + area > areaForRadius(settings.maxRadius); // any more and it would burst
+          const worthPushing = rest > (isFull ? 0 : WORTH_PUSHING);
+          if (!ball.held) resist(ball, ploughed, rest);
+          gather(ball, worthPushing ? area - rest : area);
+          const ahead = (ball.held || ploughed > area / 2) && canCarry(ball, surface);
+          if (worthPushing) pushed.push({ ball, surface, area: rest, ahead });
+        }
       }
       limitDepth(ball, surface);
     }
   }
   // Only now that every ball has set its ceiling can the heaps go down without landing inside one.
-  for (const { ball, surface, area } of pushed) {
-    // On the ground the held ball climbs what it pushes, and the loose round heap ahead is what it can climb.
-    const shoves = grip?.ball === ball && surface.kind !== 'ground' && Math.abs(ball.vx) > STANDING;
+  for (const { ball, surface, area, ahead } of pushed) {
+    const shoves = ahead && grip?.ball === ball && surface.kind !== 'ground' && Math.abs(ball.vx) > STANDING;
     if (shoves) shoveAhead(grip, surface, area, settings, spill);
-    else pushAhead(ball, surface, area, settings.steepness, spill);
+    else pushAhead(ball, surface, area, ahead, settings.steepness, spill);
   }
 }
 
+/** Whether the bank before the ball can still grow. */
+function canCarry(ball: Ball, surface: Surface): boolean {
+  const front = columnUnder(surface, ball.x + Math.sign(ball.vx) * (ball.radius + CELL));
+  return columnTop(surface, front) > ball.y + ball.radius - TALLEST_BANK;
+}
+
+/** Loose snow in the way takes speed from a ball: the work of packing it, and the push that sets the `rest` moving. */
+function resist(ball: Ball, ploughed: number, rest: number): void {
+  if (ploughed <= 0) return;
+  const energy = ball.vx ** 2 + ball.vy ** 2;
+  if (energy === 0) return;
+  const left = Math.sqrt(Math.max(0, 1 - (2 * PACKING_WORK * (ploughed / ball.area)) / energy));
+  const kept = left / (1 + (MASS_PER_AREA * Math.min(rest, ploughed)) / ball.area);
+  ball.vx *= kept;
+  ball.vy *= kept;
+  ball.spin *= kept;
+}
+
 /** More of what a ball rolls over sticks to it than of what it shoves: a surplus left lying would be a bump. */
-function keptShare(ball: Ball, settings: Settings): number {
-  const rolls = !ball.held && Math.abs(ball.vx) >= ROLLING;
+function keptShare(ball: Ball, ploughed: number, settings: Settings): number {
+  const rolls = !ball.held && ploughed < 0.5 && Math.abs(ball.vx) >= ROLLING;
   return rolls ? Math.min(1, settings.pickup / KEEPS_ALL) : settings.pickup;
 }
 
@@ -143,55 +186,92 @@ export function isOver(ball: Ball, surface: Surface): boolean {
   return ball.y <= surface.y + field.base[column]!;
 }
 
-function takeLoose(ball: Ball, surface: Surface): number {
+/** Takes the loose snow inside the ball. A free ball presses what it stands on and ploughs what stands in its way. */
+function takeLoose(ball: Ball, surface: Surface, h: number): Taken {
   const field = surface.field!;
-  const patch = ball.held ? null : footing(ball, surface);
+  const taken: Taken = { area: 0, ploughed: 0 };
+  if (!reachesSnow(ball, surface)) return taken; // most balls in a storm are in the air
   const standing = ball.support === surface.id && ball.level === 1;
-  let area = 0;
+  const sink = sinkOf(ball.radius);
+  // Where snow compacts, a free ball packs what is under it instead (physics/crush.ts), and only ploughs.
+  const packs = field.yields > 0 && !ball.held;
+  const bed = bedOf(ball);
+  const patch = ball.held || packs ? null : footing(ball, bed, surface);
+  let share = -1; // worked out once something is found to take
   const [first, last] = columnsUnder(ball, surface);
   for (let column = first; column <= last; column++) {
     const x = columnX(surface, column);
     const across = x - ball.x;
     if (Math.abs(across) >= ball.radius) continue;
     const bare = surface.y + field.base[column]!;
-    const top = bare - heightOf(field, column);
+    const top = columnTop(surface, column);
+    const inPatch = patch !== null && Math.abs(x - patch.x) <= patch.halfWidth;
+    // A free ball only takes loose snow, and leaves the band it can still press into: cut any lower, the snow line
+    // would drop away under it. A held one is driven by the hand and scrapes everything.
+    let cut = outlineY(ball, across);
+    if (!ball.held) cut = Math.min(cut - sink, bare - firmHeight(field, column));
+    if (!inPatch && top >= cut) continue;
     const firm = field.firm[column]!;
-    const pressing = patch !== null && Math.abs(x - patch.x) <= patch.halfWidth;
+    const loose = heightOf(field, column) - firmHeight(field, column);
+    const line = top + Math.min(loose, sink);
+    const yields = !ball.held && bearingAt(ball, bed, surface, column) > (packs ? top : line);
 
-    if (pressing) {
+    if (inPatch && !yields) {
       // Pressed to the line that already holds the ball, or less: pressing never lowers it, so no digging down.
-      const line = top + Math.min(bare - top - firmHeight(field, column), sinkOf(ball.radius));
       const bottom = patch.y + patch.slope * (x - patch.x);
-      const reached = bottom >= line - REACHED;
+      // One coming down hard is still to be stopped there, or to knock a hollow, which pressed snow would not give it.
+      const reached = bottom >= line - (ball.vy > LANDING_SPEED ? 0 : REACHED);
       // Otherwise the ball is still on its way into the snow, unless it already stands here: then this is a
       // hollow under it, which is pressed as it is, or the track would be left full of holes.
       if (!reached && !standing) continue;
-      const cut = reached ? line : Math.max(bottom, top);
-      if (top < cut) area += takeAbove(surface, column, cut);
+      const pressed = reached ? line : Math.max(bottom, top);
+      if (top < pressed) taken.area += takeAbove(surface, column, pressed);
       // Nor may pressing raise it under a rolling ball: the columns just ahead would become a ramp that throws it into
       // the air. Under one at rest all is pressed, or the wind would blow its footing away and keep waking it.
       const below = Math.abs(ball.vx) >= ROLLING ? amountBelow(field, column, bare - line) : field.depth[column]!;
       field.firm[column] = Math.min(below, field.depth[column]!);
-    } else {
-      // A free ball only takes loose snow, and leaves the band it can still press into: cut any lower, the snow
-      // line would drop away under it. A held one is driven by the hand and scrapes everything.
-      let cut = outlineY(ball, across);
-      if (!ball.held) cut = Math.min(cut - sinkOf(ball.radius), bare - firmHeight(field, column));
+    } else if (!packs || yields) {
       if (top >= cut) continue;
-      area += takeAbove(surface, column, cut);
+      if (share < 0) share = shareTaken(ball, surface, h);
+      const area = takeAbove(surface, column, top + share * (cut - top));
+      taken.area += area;
+      if (yields) taken.ploughed += area;
       field.firm[column] = Math.min(firm, field.depth[column]!);
     }
   }
-  return area;
+  return taken;
+}
+
+/** Whether any snow stands as high as the ball: a diameter below its middle, no slope can bring the two together. */
+function reachesSnow(ball: Ball, surface: Surface): boolean {
+  const [first, last] = columnsUnder(ball, surface);
+  for (let column = first; column <= last; column++) {
+    if (columnTop(surface, column) < ball.y + 2 * ball.radius) return true;
+  }
+  return false;
+}
+
+/** The share of the snow over the ball that it can take in now: all of it, unless the snow is deep. */
+function shareTaken(ball: Ball, surface: Surface, h: number): number {
+  const height = Math.max(PULLED_THROUGH, SWEPT * 2 * ball.radius);
+  const most = height * Math.hypot(ball.vx, ball.vy) * h + (ball.held ? TRICKLE * h : 0);
+  const [first, last] = columnsUnder(ball, surface);
+  let inside = 0;
+  for (let column = first; column <= last; column++) {
+    const across = columnX(surface, column) - ball.x;
+    if (Math.abs(across) >= ball.radius) continue;
+    inside += Math.max(0, outlineY(ball, across) - columnTop(surface, column)) * CELL;
+  }
+  return inside > most ? most / inside : 1;
 }
 
 /** The flat patch a resting ball presses: where it is, which way it slopes and how wide it is. */
-function footing(ball: Ball, surface: Surface): { x: number; y: number; slope: number; halfWidth: number } {
+function footing(ball: Ball, bed: Bed, surface: Surface): { x: number; y: number; slope: number; halfWidth: number } {
   const sink = sinkOf(ball.radius);
   const sole = soleOf(ball);
   const reach = ball.radius / 2;
-  const left = supportAt(surface, columnUnder(surface, ball.x - reach), sink);
-  const right = supportAt(surface, columnUnder(surface, ball.x + reach), sink);
+  const left = bearingAt(ball, bed, surface, columnUnder(surface, ball.x - reach));
+  const right = bearingAt(ball, bed, surface, columnUnder(surface, ball.x + reach));
   const rise = left === Infinity || right === Infinity ? 0 : (right - left) / (2 * reach);
   const slope = clamp(rise, -STEEPEST, STEEPEST);
   const length = Math.hypot(1, slope);
@@ -235,6 +315,17 @@ function columnIndex(surface: Surface, x: number): number {
   return Math.floor((x - surface.x - surface.field!.start) / CELL);
 }
 
+/** How high the snow of a surface stood as the hand first found it, during this hold. */
+function metDepths(surface: Surface, grip: Grip): Float64Array {
+  grip.met ??= new Map();
+  let depths = grip.met.get(surface.id);
+  if (depths?.length !== surface.field!.columns) {
+    depths = heightsOf(surface.field!);
+    grip.met.set(surface.id, depths);
+  }
+  return depths;
+}
+
 /** A ball held on an element drives a bank before it, of the same shape as the one the pointer pushes. */
 function shoveAhead(grip: Grip, surface: Surface, area: number, settings: Settings, spill: Spill): void {
   const { ball } = grip;
@@ -261,16 +352,16 @@ function shoveAhead(grip: Grip, surface: Surface, area: number, settings: Settin
 }
 
 /**
- * What the ball did not keep lands as a loose heap, or falls over the edge: behind a rolling ball, out of its way,
- * and to both sides of one that stands or is held still.
+ * What the ball did not keep lands as a loose heap, or falls over the edge: ahead of a ball that ploughs, behind one
+ * that rolls, out of its way, and to both sides of one that stands or is held still.
  */
-function pushAhead(ball: Ball, surface: Surface, area: number, steepness: number, spill: Spill): void {
+function pushAhead(ball: Ball, surface: Surface, area: number, ahead: boolean, steepness: number, spill: Spill): void {
   const direction = Math.abs(ball.vx) > STANDING ? Math.sign(ball.vx) : 0;
-  const sides = direction === 0 ? [-1, 1] : [ball.held ? direction : -direction];
+  const sides = direction === 0 ? [-1, 1] : [ahead ? direction : -direction];
   for (const side of sides) {
     const share = area / sides.length;
     // As broad as the ball that pushes it, or a heap pushed slowly stands up as a nub.
-    const spread = Math.max(HEAP_SPREAD, ball.held ? ball.radius : 0, Math.sqrt(2 * share));
+    const spread = Math.max(HEAP_SPREAD, ahead ? HEAP_AHEAD * ball.radius : 0, Math.sqrt(2 * share));
     const x = restingX(surface, ball.x + side * (ball.radius + spread), steepness);
     const refused = addSnow(surface, x, share, spread);
     if (refused <= 0) continue;

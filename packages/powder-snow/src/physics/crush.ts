@@ -3,14 +3,17 @@
  * packed down under it instead: the same amount then stands lower. The snow resists the more the further it has
  * been packed, so a ball is braked over the depth of its crater and never thrown back.
  */
+import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY, type Ball, type Scene, type Settings, type SnowField, type Surface } from '../model';
-import { addSnow, columnTop, columnX, markChanged, trim } from '../snow/field';
+import { addSnow, columnTop, columnX, firmHeight, markChanged, takeAbove, trim } from '../snow/field';
 import { raiseDust } from './air/dust';
 import { sprayGrains } from './air/grains';
 import type { Debris } from './burst';
 import { isOver } from './footprint';
-import { soleOf } from './shape';
+import { LANDING_SPEED, soleOf } from './shape';
+import { bearingAt, bedOf, type Bed } from './snow-contacts';
+import type { Contact } from './solver';
 
 // How deep a ball lying still sinks, px: SINK + SINK_PER_RADIUS * radius. Chosen so that a 14 px ball, about 20 cm
 // across at 150 px to the metre, dents fresh snow by a couple of centimetres.
@@ -40,11 +43,17 @@ const MOST_AHEAD = 1.5;
 const SLOW = 100;
 const FAST = 600;
 const SHARE = 0.75;
+const STRAIGHT_DOWN = -0.9; // a contact this upright holds the ball from below
 const RIM_SPREAD = 5; // px each way
 const RIM_OUT = 8; // px past the edge of the ball
 const CLODS = { piece: 7, most: 5, slowest: 0.35, fastest: 1.2 }; // how the flying part breaks up
 const CLOD_LIFT = 0.2; // share of the landing speed with which it leaves upwards
 const PUFFS_FROM = 450; // px/s of landing that raises a puff of powder, a fall of some 7 cm
+// Where nothing compacts, a landing still knocks a hollow into loose snow, and what was there becomes its rim.
+const HOLLOW = 0.35; // of the ball's radius at FAST: a dent to see, that hides no more than the foot of the ball
+const THIN = 3; // px of loose snow under the ball with less than which nothing gives way: crumbs on a firm floor
+const LEFT_UNDER = 0.5; // of the loose snow stays under the ball
+const SINKING = 0.4; // of its speed a ball keeps as it goes down into the hollow
 
 export function crushSnow(
   balls: readonly Ball[],
@@ -63,6 +72,54 @@ export function crushSnow(
       }
     }
   }
+}
+
+/**
+ * A ball that survives landing on snow that does not compact knocks a hollow into it and goes on down. Call it once
+ * the blow has been judged: the hollow must not soften it, as how far a ball can fall is measured. Returns whether the
+ * snow gave way, so that this contact does not stop the ball.
+ */
+export function dentSnow(
+  contact: Contact,
+  scene: Scene,
+  settings: Settings,
+  debris: Debris,
+  random: () => number,
+  h: number,
+): boolean {
+  const { a: ball, closing, gap, normalY, soft } = contact;
+  if (closing <= LANDING_SPEED || !soft || ball.held || normalY > STRAIGHT_DOWN || gap > closing * h) return false;
+  const surface = scene.surfaces.find((candidate) => candidate.id === contact.surfaceId);
+  if (!surface?.field || surface.field.yields > 0) return false;
+  const under = middleColumn(ball, surface);
+  if (heightOf(surface.field, under) - firmHeight(surface.field, under) < THIN) return false;
+  const depth = HOLLOW * ball.radius * clamp((closing - LANDING_SPEED) / (FAST - LANDING_SPEED), 0, 1);
+  const floor = ball.y + soleOf(ball) + gap;
+  const thrown = hollowOut(ball, surface, floor + depth);
+  if (thrown <= 0) return false;
+  if (closing > PUFFS_FROM) raiseDust(debris.dust, ball.x, floor, ball.radius, 0, -1, closing, settings.spray, random);
+  throwOut(ball, surface, thrown, closing, settings.spray, debris, random);
+  ball.vy *= SINKING;
+  return true;
+}
+
+/** Cuts loose snow to the round of the ball, down to `bottom`. Returns the area taken. */
+function hollowOut(ball: Ball, surface: Surface, bottom: number): number {
+  const field = surface.field!;
+  const first = Math.max(0, Math.floor((ball.x - ball.radius - surface.x - field.start) / CELL));
+  const last = Math.min(field.columns - 1, Math.floor((ball.x + ball.radius - surface.x - field.start) / CELL));
+  let taken = 0;
+  for (let column = first; column <= last; column++) {
+    const across = columnX(surface, column) - ball.x;
+    if (Math.abs(across) >= ball.radius) continue;
+    const firm = field.firm[column]!;
+    const deepest =
+      columnTop(surface, column) + (heightOf(field, column) - firmHeight(field, column)) * (1 - LEFT_UNDER);
+    const round = bottom - ball.radius + Math.sqrt(ball.radius ** 2 - across ** 2);
+    taken += takeAbove(surface, column, Math.min(round, deepest));
+    field.firm[column] = Math.min(firm, field.depth[column]!); // takeAbove calls all it leaves firm
+  }
+  return taken;
 }
 
 function crush(
@@ -122,6 +179,7 @@ interface Aim {
   lying: boolean; // the ball is not falling: its weight alone presses
   sunk: number; // how far the snow under it is packed, as a share of the depth a lying ball sinks to
   floor: number; // world y of the snow under its middle
+  bed: Bed;
 }
 
 /** How far a ball lying still packs the snow under it, px. */
@@ -134,9 +192,18 @@ function aimOf(ball: Ball, surface: Surface, settings: Settings, h: number): Aim
   const sunk = packedUnder(ball, surface) / restingDepth(ball);
   const floor = columnTop(surface, middleColumn(ball, surface));
   const lying = ball.vy <= LANDING * settings.gravity;
-  if (!lying) return { y: nextY(ball, h), margin: PRESSED_IN, least: 0, lying, sunk, floor };
+  const bed = bedOf(ball);
+  if (!lying) return { y: nextY(ball, h), margin: PRESSED_IN, least: 0, lying, sunk, floor, bed };
   const settling = sunk < 1;
-  return { y: ball.y + (settling ? SETTLING * h : 0), margin: 0, least: settling ? 0 : OVERLAP, lying, sunk, floor };
+  return {
+    y: ball.y + (settling ? SETTLING * h : 0),
+    margin: 0,
+    least: settling ? 0 : OVERLAP,
+    lying,
+    sunk,
+    floor,
+    bed,
+  };
 }
 
 /** Where the ball's middle is about to be, and a step of its fall beyond. */
@@ -160,7 +227,11 @@ function penetration(ball: Ball, surface: Surface, column: number, x: number, ai
   const rise = aim.floor - top;
   const ahead = across * ball.vx > AHEAD && Math.abs(across) < ROLLER * ball.radius;
   if (aim.lying && ahead && rise > 0 && rise <= restingDepth(ball)) return rise;
-  return overlap > aim.least ? overlap + aim.margin : 0;
+  if (overlap <= aim.least) return 0;
+  // Loose snow higher than that is a bank, which a ball ploughs through (physics/footprint.ts): packed to its shape, it
+  // would be a firm ramp that throws the ball back.
+  if (aim.lying && bearingAt(ball, aim.bed, surface, column) > top) return 0;
+  return overlap + aim.margin;
 }
 
 /** The snow of a column that is neither pressed nor dense yet. */

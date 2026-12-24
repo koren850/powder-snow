@@ -41,17 +41,27 @@ function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Sur
     const depth = column >= 0 && column < field.columns ? heightOf(field, column) : 0;
     return depth < FOOTING_DEPTH ? null : surface.y + field.base[column]! - depth;
   };
-  const left = topAt(ball.x - half);
-  const right = topAt(ball.x + half);
-  if (left === null || right === null || topAt(ball.x) === null) return;
+  const leftTop = topAt(ball.x - half);
+  const rightTop = topAt(ball.x + half);
+  if (leftTop === null || rightTop === null || topAt(ball.x) === null) return;
+  // Snow standing higher beside the ball lies behind it: the mound ends at the ball's own outline.
+  const outline = ball.y + Math.sqrt(1 - FOOTING_WIDTH ** 2) * ball.radius;
+  const left = Math.max(leftTop, outline);
+  const right = Math.max(rightTop, outline);
   const height = FOOTING_HEIGHT * ball.radius * settled;
   // The top of the mound, from the snow on the left to the snow on the right.
   const top = new Path2D();
   top.moveTo(ball.x - half, left + 1);
-  top.quadraticCurveTo(ball.x - 0.6 * half, sole - height * 2, ball.x, sole - height * 0.5);
-  top.quadraticCurveTo(ball.x + 0.6 * half, sole - height * 1.6, ball.x + half, right + 1);
+  if (leftTop < outline && rightTop < outline) {
+    // Deep in snow, the ball is only parted from it by an even curve under it.
+    top.quadraticCurveTo(ball.x, 2 * sole - height - (left + right) / 2, ball.x + half, right + 1);
+  } else {
+    top.quadraticCurveTo(ball.x - 0.6 * half, sole - height * 2, ball.x, sole - height * 0.5);
+    top.quadraticCurveTo(ball.x + 0.6 * half, sole - height * 1.6, ball.x + half, right + 1);
+  }
   const mound = new Path2D(top);
-  mound.quadraticCurveTo(ball.x, sole + height * 2, ball.x - half, left + 1);
+  // Its underside passes just below the ball, however high the two ends are.
+  mound.quadraticCurveTo(ball.x, 2 * (sole + height) - (left + right) / 2, ball.x - half, left + 1);
   context.fillStyle = theme.snow;
   context.fill(mound);
   if (theme.rim <= 0) return;

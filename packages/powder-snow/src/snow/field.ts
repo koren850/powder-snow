@@ -12,6 +12,7 @@ const height = heightOf;
 export const LIP = 6; // px of snow that can hang past each end of an element
 const REPOSE = 0.9; // rise per px that snow coming down can lie on: 42 degrees
 const LONGEST_RUN = 200; // columns that it runs down at most, 600 px
+const ROOM = 0.5; // px under a ball with less than which a column counts as full
 const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
 
 export function createField(width: number, radius: number): SnowField {
@@ -161,6 +162,7 @@ export function restingX(surface: Surface, x: number, steepness: number): number
   let column = columnAt(surface, x);
   if (!field || column < 0) return x;
   const start = column;
+  column = openNear(field, column);
   for (let hop = 0; hop < LONGEST_RUN; hop++) {
     const left = stepDown(field, column, -1, steepness);
     const right = stepDown(field, column, 1, steepness);
@@ -172,10 +174,30 @@ export function restingX(surface: Surface, x: number, steepness: number): number
   return column === start ? x : columnX(surface, column);
 }
 
+/** Whether a ball leaves no room for more snow in this column. */
+function isFull(field: SnowField, column: number): boolean {
+  return column >= 0 && column < field.columns && height(field, column) > field.ceiling[column]! - ROOM;
+}
+
+/**
+ * The column itself, or under a ball the lower of the open ones to its left and right. Left to spread from where there
+ * is no room, snow would fill the gap between a ball and a wall to any height.
+ */
+function openNear(field: SnowField, column: number): number {
+  if (!isFull(field, column)) return column;
+  let left = column;
+  let right = column;
+  while (isFull(field, left)) left--;
+  while (isFull(field, right)) right++;
+  if (left < 0) return right < field.columns ? right : column;
+  if (right >= field.columns) return left;
+  return height(field, left) < height(field, right) ? left : right;
+}
+
 /** The next open column that way if the snow would run down to it, otherwise -1. */
 function stepDown(field: SnowField, column: number, side: -1 | 1, steepness: number): number {
   let next = column + side;
-  while (next >= 0 && next < field.columns && height(field, next) >= field.ceiling[next]!) next += side;
+  while (isFull(field, next)) next += side;
   if (next < 0 || next >= field.columns) return -1;
   return slopeTo(field, column, next) > REPOSE * steepness ? next : -1;
 }

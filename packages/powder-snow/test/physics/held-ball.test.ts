@@ -4,7 +4,7 @@ import { areaForRadius, closestOnRounded } from '../../src/geometry';
 import { STEP, type Ball } from '../../src/model';
 import type { World } from '../../src/world';
 import { hand, makeWorld, run, totalSnow } from '../helpers';
-import { ball, GROUND, speed, surface } from './scenes';
+import { ball, GROUND, laySnow, speed, surface } from './scenes';
 
 function take(world: World, held: Ball) {
   const mouse = hand(world);
@@ -206,5 +206,122 @@ describe('a held ball and ground snow', () => {
       fastest = Math.max(fastest, speed(held));
     }
     expect(fastest).toBeLessThan(30);
+  });
+});
+
+/** A ball pressed out of `depth` px of loose snow at `height` px above the bare surface. */
+function rolledUp(on: 'box' | 'ground', depth: number, height: number, hold = 0.2, compaction = 0) {
+  const world = makeWorld({ growth: 0, compaction });
+  const target = surface(world, on === 'box' ? 1 : 0);
+  target.field!.cap.fill(Infinity); // the setting lays no more than 60 px
+  laySnow(
+    world,
+    target.id,
+    () => depth,
+    () => 0,
+  );
+  const mouse = hand(world);
+  const y = target.y - height;
+  mouse.move(400, y, 0);
+  expect(mouse.press()).toBe(true);
+  run(world, hold);
+  return { world, mouse, held: world.balls.list[0]!, y, bare: target.y };
+}
+
+describe('a ball let go while it rolls in snow', () => {
+  const cases = [14, 24, 35, 60].flatMap((depth) =>
+    [200, 400, 650].map((pace) => ({ on: 'box' as const, depth, pace })),
+  );
+  const ground = [30, 60].flatMap((depth) => [200, 400].map((pace) => ({ on: 'ground' as const, depth, pace })));
+
+  it.each([...cases, ...ground])('ploughs on into its own bank: $depth px on the $on, $pace px/s', (given) => {
+    const { world, mouse, held, y, bare } = rolledUp(given.on, given.depth, given.depth / 2);
+    mouse.move(450, y, 0.4);
+    mouse.move(700, bare - 7, 250 / given.pace);
+    const from = held.x;
+    const thrown = held.vx;
+    mouse.release();
+    let slowest = 0;
+    let slowing = 0;
+    for (let step = 0; step < 180 && world.balls.list.length > 0; step++) {
+      world.step();
+      slowest = Math.min(slowest, held.vx);
+      if (held.vx > 0.1 * thrown) slowing++;
+    }
+    expect(slowing).toBeGreaterThanOrEqual(6);
+    expect(slowest).toBeGreaterThan(-10);
+    expect(held.x).toBeGreaterThan(from);
+    expect(world.events.filter(({ type }) => type === 'break')).toHaveLength(0);
+    expect(totalSnow(world)).toBeCloseTo(world.ledger.created - world.ledger.lost, 1);
+  });
+});
+
+it.each([24, 35, 60])('a ball let go in %i px of snow that compacts does not come back either', (depth) => {
+  const { world, mouse, held, y, bare } = rolledUp('box', depth, depth / 2, 0.2, 1);
+  mouse.move(450, y, 0.4);
+  mouse.move(700, bare - 7, 250 / 400);
+  const from = held.x;
+  mouse.release();
+  run(world, 3);
+  expect(held.x).toBeGreaterThan(from);
+});
+
+it.each([400, 650])('a full-grown ball let go in deep snow at %i px/s does not burst of what clings to it', (pace) => {
+  const world = makeWorld({ growth: 0 });
+  surface(world, 0).field!.cap.fill(Infinity);
+  const depth = () => 60;
+  const firm = () => 0;
+  laySnow(world, 0, depth, firm);
+  const mouse = hand(world);
+  mouse.move(300, GROUND - 30, 0);
+  mouse.press();
+  mouse.move(360, GROUND - 30, 0.5);
+  mouse.move(960, GROUND - 7, 600 / pace);
+  const held = world.balls.list[0]!;
+  expect(held.radius).toBeGreaterThan(31.9);
+  mouse.release();
+  run(world, 5);
+  expect(world.balls.list).toContain(held);
+});
+
+describe('a ball held deep in snow', () => {
+  it.each([40, 60, 120])('goes level with the hand through %i px of it, and never leaps out', (depth) => {
+    const { mouse, held, y } = rolledUp('ground', depth, 0.4 * depth, 0.6);
+    let furthest = 0;
+    let fastest = 0;
+    for (let step = 1; step <= 60; step++) {
+      const before = held.y;
+      mouse.move(400 + (200 * step) / 60, y, STEP);
+      fastest = Math.max(fastest, (before - held.y) / STEP);
+      furthest = Math.max(furthest, Math.abs(held.y - y));
+    }
+    expect(fastest).toBeLessThan(60);
+    expect(furthest).toBeLessThan(15);
+  });
+
+  it('grows no less in deeper snow, and is pulled through as much as lies on a box', () => {
+    let last = 0;
+    for (const depth of [32, 44, 59, 70, 80]) {
+      const { world, mouse, held, y } = rolledUp('box', depth, depth / 2);
+      mouse.move(600, y, 1.25);
+      expect(held.radius).toBeGreaterThan(last - 0.05);
+      last = held.radius;
+      if (depth !== 59) continue;
+      const box = surface(world, 1).field!;
+      const track = [...box.depth].slice(Math.floor((500 - 314) / 3), Math.floor((580 - 314) / 3));
+      expect(Math.max(...track)).toBeLessThan(8);
+    }
+  });
+
+  it('starts small there and grows by less than a px a step', () => {
+    const { world, held } = rolledUp('ground', 120, 50, 0);
+    let fastest = 0;
+    for (let step = 0; step < 60; step++) {
+      const before = held.radius;
+      world.step();
+      fastest = Math.max(fastest, held.radius - before);
+    }
+    expect(fastest).toBeLessThan(1);
+    expect(held.radius).toBeGreaterThan(8);
   });
 });

@@ -4,8 +4,9 @@
  * held ball swings from the wrist and comes to hang straight; what stands on it is held level.
  */
 import { closestOnRounded } from '../geometry';
-import { GRAVITY, type Ball, type Bond, type Grip, type Scene, type Settings } from '../model';
-import { gripStiffness, reachableGoal, restingHeight } from './hand-forces';
+import { CELL, GRAVITY, type Ball, type Bond, type Grip, type Scene, type Settings, type Surface } from '../model';
+import { columnAt, columnTop, columnX } from '../snow/field';
+import { gripStiffness, reachableGoal } from './hand-forces';
 import { soleOf, SUPPORTING_NORMAL, type SettledBall } from './shape';
 import { joinedWith, weigh, type Weight } from './stack';
 
@@ -92,4 +93,20 @@ export function solveWrist(ball: Ball, { wrist }: Load): void {
   const impulse = (wrist.bias - ball.spin - wrist.softness * wrist.impulse) / give;
   wrist.impulse += impulse;
   ball.spin += impulse / ball.inertia;
+}
+
+/** Where the ball would touch the snow that is under it now. */
+function restingHeight(surface: Surface, ball: Ball): number {
+  const { radius } = ball;
+  const sole = soleOf(ball);
+  let height = Infinity;
+  for (let x = ball.x - radius; x <= ball.x + radius; x += CELL) {
+    const column = columnAt(surface, x);
+    if (column < 0) continue;
+    const across = columnX(surface, column) - ball.x;
+    if (Math.abs(across) >= radius) continue;
+    const below = Math.min(Math.sqrt(radius * radius - across * across), sole);
+    height = Math.min(height, columnTop(surface, column) - below);
+  }
+  return height === Infinity ? -Infinity : height;
 }

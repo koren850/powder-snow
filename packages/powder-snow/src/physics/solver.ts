@@ -1,4 +1,5 @@
 /** One contact solved with accumulated impulses (architecture, section 4.3). */
+import { clamp } from '../math';
 import type { Ball } from '../model';
 
 export const BOUNCE_SPEED = 60; // px/s; slower hits do not bounce, so resting contacts stay quiet
@@ -114,22 +115,19 @@ function push(contact: Contact, x: number, y: number, massA: number, massB: numb
   b.vy -= y * massB;
 }
 
-/** Moves overlapping things apart. It never adds speed; `gravity` is what a lift out of snow is paid against. */
-export function correctOverlap(contact: Contact, h: number, gravity: number): void {
-  const { a, b, normalX, normalY } = contact;
+/** Px to move two overlapping things apart by in this substep. */
+function correctionOf(contact: Contact, h: number): number {
   const gap = contact.gap + separatingSpeed(contact) * h; // both have moved since it was found
-  const overlap = -gap - SLOP;
-  if (overlap <= 0) return;
-  const distance = Math.min(overlap * CORRECTION, MAX_LIFT * h);
+  return clamp((-gap - SLOP) * CORRECTION, 0, MAX_LIFT * h);
+}
 
-  if (contact.soft) {
-    liftOutOfSnow(a, distance / Math.max(0.5, -normalY), gravity);
-    return;
-  }
+/** Moves overlapping things apart. It never adds speed. */
+export function correctOverlap(contact: Contact, h: number): void {
+  const { a, b, normalX, normalY } = contact;
   const massA = a.asleep ? 0 : 1 / a.mass;
   const massB = b && !b.asleep ? 1 / b.mass : 0;
   if (massA + massB === 0) return;
-  const step = distance / (massA + massB);
+  const step = correctionOf(contact, h) / (massA + massB);
   a.x += normalX * step * massA;
   a.y += normalY * step * massA;
   if (!b) return;
@@ -137,8 +135,13 @@ export function correctOverlap(contact: Contact, h: number, gravity: number): vo
   b.y -= normalY * step * massB;
 }
 
+/** How far this contact with snow asks its ball to be lifted in this substep, px. */
+export function liftOf(contact: Contact, h: number): number {
+  return Math.min(correctionOf(contact, h) / Math.max(0.5, -contact.normalY), MAX_LIFT * h);
+}
+
 /** Snow only ever lifts straight up, and the height gained is paid for out of the ball's speed. */
-function liftOutOfSnow(ball: Ball, lift: number, gravity: number): void {
+export function liftOutOfSnow(ball: Ball, lift: number, gravity: number): void {
   if (ball.asleep) return;
   ball.y -= lift;
   const speedSquared = ball.vx * ball.vx + ball.vy * ball.vy;

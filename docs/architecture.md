@@ -309,7 +309,16 @@ already been pressed. The rest is `loose`.
 - Bumps crumble: a ball may move into snow as steeply as 0.1 (about 6°) without being stopped, and is then eased up by
   the overlap correction. Without this a bump of half a pixel throws a fast ball into the air.
 - Overlap with snow is corrected **straight up only**. If that lifts a ball by `d`, its speed is scaled by
-  `sqrt(max(0, v² - 2 g d) / v²)`: the height is paid for.
+  `sqrt(max(0, v² - 2 g d) / v²)`: the height is paid for. Of several contacts only the one that asks for most lifts,
+  at 120 px/s at most, or snow closing in from two sides would raise a ball like a lift.
+- **Loose snow carries, or gives way** (`bearingAt`). It carries a ball up the slope the ball is on (read over one and
+  over two radii behind it, the lesser) and up 0.1 per px more, about 6°. Snow standing higher than that, in front of a
+  ball or behind it, is a bank: the contacts do not see it above that line, so it neither lifts a ball nor pushes it
+  back. Pressed snow always carries.
+- **Ploughing:** the snow of a bank that is inside the ball is taken, and each px² of it costs speed: the push that sets
+  the part not kept moving, and the work of packing it, `v² -= 2 · 100000 · area / ball area`. A ball let go in its own
+  bank so goes on for about its own radius at 200 px/s and stays there. What it does not keep slides on ahead of it as
+  a heap two radii wide each way.
 - **Footprint:** a ball presses only the patch where it stands, down to the line that already holds it, and that
   snow becomes firm. Under a rolling ball pressing never raises the line it rests on. Elsewhere under its outline it takes loose snow but leaves a band `sink` deep (so up to about
   1.6 px of loose snow can be inside a ball). So a ball cannot dig itself down, and grows as it rolls. A held ball
@@ -317,14 +326,18 @@ already been pressed. The rest is `loose`.
 - **Ceiling:** a supported ball limits each column's depth to its outline. Growth, sliding and drifting never exceed
   it.
 - **Landing snow runs downhill** (`restingX`): on a face steeper than `0.9 · steepness` it goes on down to where it can
-  lie, at most 600 px, past columns that a ball has filled. Without this a ball that bursts at the side of the page, or
+  lie, at most 600 px, past columns that a ball has filled; what comes down where a ball leaves no room starts from
+  the lower of the two open columns beside it. Without this a ball that bursts at the side of the page, or
   snow caught between a ball and the side, would build a spike there.
 - The ball keeps the share `pickup`. A free ball rolling above 45 px/s keeps the share `pickup / 0.75`, at most all,
   so that by default it leaves no bumps in its own way. The rest becomes a loose, round heap, or falls over the edge:
-  ahead of a held ball, behind a free one. A ball held on an element and moving drives a bank before it that is
-  shorter and steeper than the pointer's, and not dense: at most `4 + 0.24 · sqrt(area) + r / 4` px high.
-  From 60 % of the largest ball's snow it keeps ever less, and at `maxRadius` nothing: a ball never grows until it
-  bursts.
+  ahead of a ball that is held or ploughs, behind one that rolls. No ball drives a bank that stands more than 90 px
+  above its underside: the rest passes over it and stays behind. A ball held on an element and moving drives a bank
+  before it that is shorter and steeper than the pointer's, and not dense: at most `4 + 0.24 · sqrt(area) + r / 4` px
+  high. From 60 % of the largest ball's snow it keeps ever less, and at `maxRadius` nothing: a ball never grows until
+  it bursts.
+- Less than 0.1 px² of rest stays with the ball, unless it is full-grown. Pushed off the end of an element speck by
+  speck, it would fall as a stream of crumbs.
 - A rolling ball also picks up a thin layer (up to `4.7 · pickup` px, coming in between 45 and 90 px/s) from the track
   it has just left, pressed or not, except where it climbs more steeply than 0.15. Every column its tail passes gives
   the same layer, once. Taken from behind, it cannot make the ball dig in.
@@ -340,12 +353,10 @@ A held ball ignores snow contacts and takes whatever snow is inside it, so nothi
 of the surface below, it goes right down to it (the bare track seen in the reference behaviour), and from 24 px it is
 drawn there, at most 1.4 px for each px of the hand, so that it never snaps down.
 
-In deep snow it rides on top, where it can be seen: it goes no lower than `max(0.6 r, min(d, 64 - d))` px into the
-snow beside it, `d` px deep. So it can always be pulled right through 32 px of snow, and in deeper snow it climbs
-hills and follows them down. On an element the snow meant here is the snow as the hand first found it in this hold,
-not the bank the ball has pushed up since; on the ground it is the snow as it is, so there a ball climbs what piles up
-in front of it. A ball held still goes down until it touches what is under it, so it does not hang over a hollow it
-has soaked up. Nothing breaks a ball in the hand, not even its size.
+Snow never holds it up or down: the ball is at the height of the hand, in snow of any depth, limited only by what is
+solid. It takes in all the snow above its underside as long as that is no more than lies in its way: 60 px high, or three
+radii where that is more, times the way it goes, and 400 px²/s besides. In deeper snow the rest stays lying over the ball
+and falls in behind it, so a press deep in snow starts a small ball that grows, and opens no shaft. Nothing breaks a ball in the hand, not even its size.
 
 The goal is the pointer minus the grab offset, **first moved out of elements and walls**, so the hand never pulls
 into something solid. The ball follows as a critically damped spring with
@@ -575,6 +586,11 @@ snow is handled. Above 0, a ball that is not held densifies and firms the loose 
   it landed and slide back; and it arrives loose, as pressed snow that slides has broken up.
 - Growth fills by height, so a track closes again as snow falls.
 
+**Without compaction** a landing still leaves its mark. Once the blow has been judged, so that a ball breaks from the
+measured height, a ball that survives it knocks a hollow into loose snow: up to 0.35 of its radius at 600 px/s and none
+under 100, never more than half the loose snow. Less than 3 px of it, crumbs on a firm floor, do not give way. It goes on down with 0.4 of its speed. The snow becomes a rim on both
+sides, and a landing over 450 px/s raises a puff.
+
 ## 5. Pointer
 
 The canvas receives no events. We listen on the target (the window for a page) and take a press only when it starts
@@ -627,11 +643,13 @@ video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an
   last movement by 0.05 s. A pointer that reappears over 40 px away after 0.25 s ploughs no line to get there.
 - **Carrying a stack:** see section 4.5. Joints take ten times more while their stack stands on the held ball and 25
   times more while it hangs from it, so that a brisk hand does not tear it apart. Let go, they are as weak as before.
-- **Push:** only while moving into the ball, at most 600 px/s and `3 · GRAVITY` of acceleration, no bounce, and only
-  sideways when the ball is resting on something. A pointer that enters a ball and leaves the
-  other side within 0.1 s is a swipe, and strikes it with a tenth of its speed. A stack only leans away from
-  a push, wherever it is touched: the push has, at most, the turning that would lift one end of its foot. It falls to
-  a swipe. So a hand can come near a snowman and pick it up.
+- **Push:** only while moving into the ball, at most 600 px/s, no bounce, and only sideways when the ball is resting on
+  something. The acceleration is `1.4 · v² / (2 · radius)`, with `v` at least 300 px/s: the ball has the pointer's speed
+  once the pointer has come one radius of the ball further, so a harder hit never sends it off more slowly and a heavy
+  ball takes longer to get going. The pointer is followed through the substeps, so that a fast one does not jump over a
+  ball. A stack only leans away from a push, wherever it is touched: the push has, at most, the turning that would lift
+  one end of its foot. It falls to a swipe: a pointer that enters one of its balls and leaves the other side within
+  0.1 s strikes that ball with a tenth of its speed. So a hand can come near a snowman and pick it up.
 - While holding, cancel `selectstart`, `dragstart` and `contextmenu`. After a drag over 4 px, swallow the next
   `click`, so a throw across a link does not follow it.
 - The cursor is `grab` over snow or a ball and `grabbing` while holding, set on the target and restored.
@@ -831,6 +849,8 @@ export function bankArea(surface: Surface, before: Float64Array, from: number, d
 // crush.ts (section 4.12)
 export function crushSnow(balls: readonly Ball[], scene: Scene, settings: Settings, debris: Debris,
   random: () => number, h: number): void;
+export function dentSnow(contact: Contact, scene: Scene, settings: Settings, debris: Debris,
+  random: () => number, h: number): boolean; // where nothing compacts
 // solver.ts
 export interface Contact {
   a: Ball;
@@ -849,7 +869,9 @@ export interface Contact {
   rollImpulse: number;
 }
 export function solveContact(contact: Contact, h: number): void;
-export function correctOverlap(contact: Contact, h: number, gravity: number): void;
+export function correctOverlap(contact: Contact, h: number): void; // of anything but snow
+export function liftOf(contact: Contact, h: number): number; // px that snow lifts its ball by
+export function liftOutOfSnow(ball: Ball, lift: number, gravity: number): void;
 // collide.ts
 export function findContacts(balls: readonly Ball[], scene: Scene, settings: Settings, pool: Contact[]): number;
 // bonds.ts
@@ -861,13 +883,15 @@ export function bondLoad(bond: Bond, h: number, stickiness: number): number; // 
 export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void;
 export function applyPusher(
   balls: readonly Ball[],
-  mostPush: (ball: Ball, into: number) => number, // px/s², with the pointer this share of the way into the ball
+  onStack: (ball: Ball, into: number) => number | null, // px/s², with the pointer this share of the way into it
   pusher: Pusher,
   trail: readonly Point[],
+  along: number, // share of the step passed, 0 to 1
   h: number,
 ): void;
 // footprint.ts
-export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Settings, spill: Spill): void;
+export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Settings, spill: Spill, h: number,
+  grip?: Grip | null): void;
 // balls.ts
 export class BallSet {
   readonly list: Ball[];

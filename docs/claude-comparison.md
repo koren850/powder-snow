@@ -36,8 +36,8 @@ numbers for powder-snow below come from running its simulation with a box of the
   one and a half times what was seen of the ball, and its lumps lie a few seconds before they slump.
 - **Shading** on lying snow has folds that look more regular. powder-snow also lights the flanks of heaps and furrows
   from the upper left and darkens what lies close under a ball; nothing of the kind was measured on claude.ai.
-- **A ball held in deep snow** rides on top of it, and dragging it back and forth many times digs a trench. On
-  an element it pushes a bank before it; how claude.ai's ball does that was not measured.
+- **A ball held in deep snow** goes where the hand is, ploughs a furrow and pushes a bank before it. Let go on the move,
+  it ploughs on into that bank and stays there. How claude.ai's ball does either was not measured.
 - **A pushed snowman** leans away and comes back, and topples in one piece when it is swiped or hit by a fast enough
   snowball. Picked up by its head it swings and hangs straight. A ball set down askew stays askew if it can balance,
   and one put on top of a full stack rolls off. On claude.ai none of this was measured, only that a stack stands

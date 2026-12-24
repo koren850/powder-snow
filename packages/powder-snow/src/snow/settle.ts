@@ -159,8 +159,10 @@ function roundCrest(
   if (field.hold > 0 && here - Math.min(left, right) <= holdOf(field, column)) return false;
   const half = Math.min((Math.min(excess, loose) / 4) * portion, most);
   let moved = 0;
-  if (left < here - SETTLED) moved += move(field, column, column - reach, half);
-  if (right < here - SETTLED) moved += move(field, column, column + reach, half);
+  // Never past level: a side raised above this column would hand the snow back, to and fro for ever.
+  if (left < here - SETTLED) moved += move(field, column, column - reach, Math.min(half, (here - left) / 2));
+  const lower = here - moved;
+  if (right < lower - SETTLED) moved += move(field, column, column + reach, Math.min(half, (lower - right) / 2));
   return moved > 0;
 }
 

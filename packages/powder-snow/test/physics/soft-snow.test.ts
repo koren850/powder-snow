@@ -177,3 +177,44 @@ describe('a rolling ball', () => {
     expect(GROUND - 14 - highest).toBeLessThan(5);
   });
 });
+
+describe('a ball landing on loose snow', () => {
+  it('sinks into a hollow with a rim and stays there, though the snow does not compact', () => {
+    const world = makeWorld(STILL);
+    laySnow(world, 0, () => 40, loose);
+    const landing = ball(world, 600, GROUND - 40 - 20 - 40, 20);
+    run(world, 2);
+    const depths = surface(world, 0).field!.depth;
+    const at = (x: number) => depths[Math.floor(x / 3)]!;
+    expect(at(600)).toBeLessThan(35);
+    expect(at(600)).toBeGreaterThan(25);
+    expect(at(565)).toBeGreaterThan(41);
+    expect(at(635)).toBeGreaterThan(41);
+    expect(landing.asleep).toBe(true);
+    expect(totalSnow(world)).toBeCloseTo(world.ledger.created - world.ledger.lost, 3);
+  });
+
+  // Where in a substep it arrives must not matter: some landings used to press the snow firm first, and left no mark.
+  it('leaves a hollow from whatever height it falls', () => {
+    const left = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60].map((drop) => {
+      const world = makeWorld(STILL);
+      laySnow(world, 0, () => 24, loose);
+      ball(world, 600, GROUND - 24 - 18 - drop, 18);
+      run(world, 1.5);
+      return surface(world, 0).field!.depth[200]!;
+    });
+    expect(Math.max(...left)).toBeLessThan(21.5); // lying there, it would leave 22.3
+    expect(left.at(-1)).toBeLessThan(17);
+  });
+});
+
+it('sheds no stream of specks from a ball that lies at the end of an element in a storm', () => {
+  const world = makeWorld({ storm: 1, amount: 1, startDepth: 20, toughness: 5, maxBalls: 60 });
+  for (let i = 0; i < 60; i++) world.addBall(40 + (i % 30) * 42, i < 30 ? 0 : 1, 6 + (i % 7), 0, 0);
+  let most = 0;
+  for (let step = 0; step < 60; step++) {
+    world.step();
+    most = Math.max(most, world.grains.count);
+  }
+  expect(most).toBeLessThan(40); // it was over 200
+});

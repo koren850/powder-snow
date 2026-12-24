@@ -102,6 +102,41 @@ describe('a quick swipe of the pointer', () => {
   }
 });
 
+describe('a pointer hitting a ball on the bare box', () => {
+  /** The fastest the ball goes, and the steps until it has 90 % of what the pointer gives it. */
+  function hit(radius: number, pace: number) {
+    const world = makeWorld({ growth: 0 });
+    const target = ball(world, 560, 400 - radius, radius);
+    run(world, 1);
+    const mouse = hand(world);
+    mouse.move(400, 400 - radius, 0);
+    let fastest = 0;
+    let gaining = 0;
+    const steps = Math.round((300 / pace) * 60);
+    for (let step = 1; step <= steps; step++) {
+      mouse.move(400 + (300 * step) / steps, 400 - radius, 1 / 60);
+      fastest = Math.max(fastest, target.vx);
+      if (target.vx > 1 && fastest < 0.9 * Math.min(600, pace)) gaining++;
+    }
+    return { fastest, gaining };
+  }
+
+  it.each([10, 16, 24, 32])('sends one of radius %i off no slower for a harder hit, up to 600 px/s', (radius) => {
+    let last = 0;
+    for (const pace of [250, 450, 600, 800, 1200, 2000, 3000]) {
+      const { fastest } = hit(radius, pace);
+      expect(fastest).toBeGreaterThan(last - 1);
+      expect(fastest).toBeLessThan(601);
+      last = fastest;
+    }
+    expect(last).toBeGreaterThan(550);
+  });
+
+  it('gets a heavy one going more slowly than a light one', () => {
+    expect(hit(32, 250).gaining).toBeGreaterThan(2 * hit(10, 250).gaining);
+  });
+});
+
 describe('a hand reaching for a snowman', () => {
   for (const seconds of [0.1, 0.3, 0.8]) {
     for (const from of [

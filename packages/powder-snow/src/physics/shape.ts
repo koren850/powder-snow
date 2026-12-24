@@ -8,6 +8,7 @@ export const SUPPORTING_NORMAL = -0.5; // a contact normal pointing at least thi
 export const NESTLE = 0.18; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
 export const TOUCHING = 0.6; // px of gap still counted as touching: the 0.25 px allowed overlap and some slack
 
+export const LANDING_SPEED = 100; // px/s down above which a ball knocks a hollow into loose snow
 export const FLATTEN_RATE = 0.35; // share of the radius per second, so a ball is fully settled within half a second
 
 const SINK_BASE = 1; // px that even the smallest ball presses into loose snow
