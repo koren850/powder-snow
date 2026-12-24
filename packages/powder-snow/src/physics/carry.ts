@@ -1,0 +1,95 @@
+/**
+ * A hand that carries a stack by one of its balls (architecture, section 4.6). It goes where the pointer goes,
+ * whatever hangs from it, only slower the heavier the whole is; the joints pull the rest along. What hangs below the
+ * held ball swings from the wrist and comes to hang straight; what stands on it is held level.
+ */
+import { closestOnRounded } from '../geometry';
+import { GRAVITY, type Ball, type Bond, type Grip, type Scene, type Settings } from '../model';
+import { gripStiffness, reachableGoal, restingHeight } from './hand-forces';
+import { soleOf, SUPPORTING_NORMAL, type SettledBall } from './shape';
+import { joinedWith, weigh, type Weight } from './stack';
+
+const LEVEL = Math.cos((60 * Math.PI) / 180); // weight within this of straight above the held ball stands on it
+// How many times firmer the wrist holds a hanging stack straight than its own weight does. With none it would swing
+// like a bell at every move, as this world's hand is quick for its gravity.
+const WRIST = 2;
+const WRIST_DAMPING = 0.6; // share of critical: it swings past once, a little, and hangs still
+const LEAST_GRAVITY = 0.1; // for the wrist, which holds a stack straight without any weight too
+const CARE = 0.5; // of the usual pull: a stack is carried with care
+
+/** The stack in the hand, worked out when it is taken and again when it loses a part. */
+export interface Load {
+  balls: Ball[]; // the held one included
+  wrist: { softness: number; bias: number; impulse: number };
+}
+
+/** What the hand has hold of besides the ball itself, or null for a ball on its own. */
+export function takeUp(grip: Grip, bonds: readonly Bond[]): Load | null {
+  const { ball } = grip;
+  const balls = [...joinedWith([ball], bonds)];
+  if (balls.length === 1) return null;
+  const { x, y } = weigh(balls);
+  (ball as SettledBall).swings = ball.y - y < LEVEL * Math.hypot(x - ball.x, y - ball.y);
+  return { balls, wrist: { softness: 0, bias: 0, impulse: 0 } };
+}
+
+/** Moves the held ball towards the pointer: a critically damped pull that has the weight of the whole to move. */
+export function carryStack(grip: Grip, load: Load, scene: Scene, settings: Settings, h: number): void {
+  const { ball } = grip;
+  const weight = weigh(load.balls);
+  const goal = clearOfThings(reachableGoal(grip, scene), load, ball, scene);
+  const stiffness = CARE * gripStiffness(Math.cbrt(weight.mass), settings);
+  const divisor = 1 + 2 * h * Math.sqrt(stiffness) + h * h * stiffness;
+  ball.vx = (ball.vx + h * stiffness * (goal.x - ball.x)) / divisor;
+  ball.vy = (ball.vy + h * stiffness * (goal.y - ball.y)) / divisor;
+  if ((ball as SettledBall).swings) prepareWrist(ball, load, weight, settings, h);
+  else ball.spin = 0;
+}
+
+/** Moves the goal so that no other ball of the stack is pressed into an element, or deeper into snow than it lies. */
+function clearOfThings(goal: { x: number; y: number }, load: Load, held: Ball, scene: Scene): { x: number; y: number } {
+  let { x, y } = goal;
+  for (const ball of load.balls) {
+    if (ball === held) continue;
+    const besideX = ball.x - held.x;
+    const besideY = ball.y - held.y;
+    for (const surface of scene.surfaces) {
+      if (!surface.active) continue;
+      const near = closestOnRounded(surface, surface.radius, x + besideX, y + besideY);
+      const reach = near.normalY < SUPPORTING_NORMAL ? soleOf(ball) : ball.radius;
+      const inside = Math.max(0, reach - near.distance);
+      x += near.normalX * inside;
+      y += near.normalY * inside;
+      if (!surface.field || ball.y > surface.y) continue;
+      const lying = restingHeight(surface, ball);
+      if (lying > -Infinity) y = Math.min(y, lying - besideY);
+    }
+    x = Math.min(Math.max(x, ball.radius - besideX), scene.width - ball.radius - besideX);
+  }
+  return { x, y };
+}
+
+/** A soft hold on the angle at which the stack hangs, solved together with the joints. */
+function prepareWrist(ball: Ball, load: Load, weight: Weight, settings: Settings, h: number): void {
+  const { mass, x, y } = weight;
+  const arm = Math.max(1, Math.hypot(x - ball.x, y - ball.y));
+  let inertia = 0;
+  for (const one of load.balls) {
+    inertia += one.inertia + one.mass * ((one.x - ball.x) ** 2 + (one.y - ball.y) ** 2);
+  }
+  const stiffness = WRIST * mass * GRAVITY * Math.max(LEAST_GRAVITY, settings.gravity) * arm;
+  const damping = 2 * WRIST_DAMPING * Math.sqrt((1 + 1 / WRIST) * stiffness * inertia);
+  const give = damping + h * stiffness;
+  const { wrist } = load;
+  wrist.softness = 1 / (h * give);
+  wrist.bias = (stiffness * Math.atan2(x - ball.x, y - ball.y)) / give;
+  ball.spin += wrist.impulse / ball.inertia;
+}
+
+export function solveWrist(ball: Ball, { wrist }: Load): void {
+  if (!(ball as SettledBall).swings) return;
+  const give = 1 / ball.inertia + wrist.softness;
+  const impulse = (wrist.bias - ball.spin - wrist.softness * wrist.impulse) / give;
+  wrist.impulse += impulse;
+  ball.spin += impulse / ball.inertia;
+}

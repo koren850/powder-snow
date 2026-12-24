@@ -3,13 +3,12 @@ import type { Air, Ball, Bond, Scene, Settings, Surface } from '../model';
 import { columnAt, supportAt } from '../snow/field';
 import { footingOf, isFooted, isSwaying } from './foot';
 import { windPush } from './forces';
-import { sinkOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
+import { FLATTEN_RATE, sinkOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
 import { GRAVITY } from '../model';
 import type { Contact } from './solver';
 
 const FLAT_ALONE = 0.08; // share of the radius a calm ball settles
 const FLAT_LOADED = 0.14; // the same with others on top: weight shows
-const FLATTEN_RATE = 0.35; // share per second, so a ball is fully settled within half a second
 const ROUNDING_RATE = 1.4; // share per second; a ball set rolling is round again at once
 const CALM_SPEED = 5; // px/s of travel and of rim speed under which a ball settles flat
 // Sleep is judged by how far a ball has got, not by its speed: one leaning on another on soft snow trembles for ever
@@ -48,6 +47,7 @@ export function findSupport(balls: readonly Ball[], contacts: readonly Contact[]
     const { a, b, gap, normalY, surfaceId } = contacts[i]!;
     if (!b && !a.held && surfaceId >= 0 && gap <= TOUCHING && normalY < SUPPORTING_NORMAL) a.support = surfaceId;
   }
+  findCradled(contacts, count);
   for (const ball of balls) {
     if (!ball.asleep && !ball.held) ball.support = footingOf(ball) ?? ball.support;
   }
@@ -59,6 +59,18 @@ export function findSupport(balls: readonly Ball[], contacts: readonly Contact[]
       ball.support = lower.support;
       ball.level = lower.level + 1;
     }
+  }
+}
+
+/** A ball in a groove touches only its two steep sides, and rests on them all the same. */
+function findCradled(contacts: readonly Contact[], count: number): void {
+  const sides = new Map<Ball, number>(); // which way the first side pushes
+  for (let i = 0; i < count; i++) {
+    const { a, b, gap, normalX, normalY, surfaceId } = contacts[i]!;
+    if (b || a.held || a.asleep || a.support >= 0 || surfaceId < 0 || gap > TOUCHING || normalY >= 0) continue;
+    const side = sides.get(a) ?? 0;
+    if (side * normalX < 0) a.support = surfaceId;
+    else sides.set(a, normalX);
   }
 }
 
@@ -79,8 +91,10 @@ export function settle(balls: readonly SettledBall[], links: readonly Link[], dt
 
     const resting = ball.support >= 0 && ball.level === 1;
     const goal = resting ? (links.some((link) => link.lower === ball) ? FLAT_LOADED : FLAT_ALONE) : 0;
-    if (still) ball.flat = Math.min(goal, ball.flat + FLATTEN_RATE * dt);
-    else if (!isFooted(ball)) ball.flat = Math.max(0, ball.flat - ROUNDING_RATE * dt);
+    // On its foot a ball is let down by the foot itself, and stays flat however it sways.
+    if (isFooted(ball)) ball.flatGoal = still ? Math.max(goal, ball.flat) : ball.flat;
+    else if (still) ball.flat = Math.min(goal, ball.flat + FLATTEN_RATE * dt);
+    else ball.flat = Math.max(0, ball.flat - ROUNDING_RATE * dt);
   }
 }
 

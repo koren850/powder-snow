@@ -5,13 +5,17 @@
  * goes slack, and parts if the load does not let up. Position and angle are solved together, or long chains of joints
  * would wobble.
  */
+import { clamp, wrapAngle } from '../math';
 import type { Ball, Bond } from '../model';
-import { NESTLE } from './shape';
+import { NESTLE, type SettledBall } from './shape';
 
 const NECK = 0.55; // width of the frozen neck as a share of the smaller radius
 const STRENGTH = 120000; // force per px² of neck; a hanging 9 px ball uses 40 % of its joint
 const FRESH_STRENGTH = 0.35; // share of the full strength when new
 const NESTLE_TIME = 0.4; // s for the upper ball to sink in, gently enough not to strain the fresh joint
+// As it sinks in, its weight and the hand that set it there press it a little further up as well. Only the hold moves,
+// and the two balls follow it, each pushed by the other. The rest of a lean stays: a snowman may be crooked.
+const SEAT = (4 * Math.PI) / 180;
 const FREEZE_RATE = 0.65; // share gained per second: full strength after one second
 const BENDING_REACH = 2.2; // how much better the neck takes bending than pulling
 // Weight resting on a neck has to be overcome before bending can pull any of it apart (a column under an off-centre
@@ -20,6 +24,7 @@ const WEIGHT_RELIEF = 1;
 // The turning spring of the neck, as moment per radian over strength times neck cubed (a beam's stiffness goes with
 // the cube of its width, like its bending strength). With the reach above it has turned about 7 degrees when it breaks.
 const NECK_STIFFNESS = 18;
+const SEATED = 0.01; // rad of bend at which the weight on a neck rests on one edge of it
 const NECK_DAMPING = 0.25; // share of critical: a head nods once or twice and is still
 const YIELD = 0.6; // share of the breaking turn past which the neck gives for good
 const CREEP = 12; // 1/s at which the turn beyond that becomes the new rest angle
@@ -42,6 +47,7 @@ interface Joint extends Bond {
   biasY: number;
   biasTurn: number;
   softness: number; // how far the angle gives per unit of turning impulse
+  sunk: number; // share of its nestling that the upper ball had done when they froze together
   crack: number; // 0 whole, 1 parted
   chipped: boolean; // it has shed its crumbs
 }
@@ -69,6 +75,8 @@ export function createBond(a: Ball, b: Ball): Bond {
     biasY: 0,
     biasTurn: 0,
     softness: 0,
+    // A pair that froze together before still lies in its hollow, and must not be pushed out of it.
+    sunk: clamp((a.radius + b.radius - Math.hypot(b.x - a.x, b.y - a.y)) / (NESTLE * a.radius), 0, 1),
     crack: 0,
     chipped: false,
   };
@@ -78,12 +86,16 @@ export function createBond(a: Ball, b: Ball): Bond {
 export function prepareBond(bond: Bond, h: number, stickiness: number): void {
   const joint = bond as Joint;
   const { a, b } = joint;
-  const reach = a.radius * (1 - NESTLE * Math.min(1, joint.age / NESTLE_TIME));
+  if (joint.age < NESTLE_TIME) seat(joint, h);
+  joint.age += h;
+  const time = Math.min(1, joint.age / NESTLE_TIME);
+  const eased = time * time * (3 - 2 * time); // it sets off and stops gently
+  const reach = a.radius * (1 - NESTLE * (joint.sunk + (1 - joint.sunk) * eased));
   joint.anchorAX = Math.cos(joint.dirA + a.angle) * reach;
   joint.anchorAY = Math.sin(joint.dirA + a.angle) * reach;
   joint.anchorBX = Math.cos(joint.dirB + b.angle) * b.radius;
   joint.anchorBY = Math.sin(joint.dirB + b.angle) * b.radius;
-  const stiffness = turnStiffness(joint, stickiness);
+  const stiffness = turnStiffness(joint, stickiness) + seatStiffness(joint, h);
   // An implicit spring and damper (Catto's soft constraint): stable however stiff the neck and short the step.
   const damping = 2 * NECK_DAMPING * Math.sqrt(stiffness * turnInertia(a, b));
   const give = h * (damping + h * stiffness);
@@ -102,9 +114,18 @@ export function prepareBond(bond: Bond, h: number, stickiness: number): void {
   applyImpulse(joint, joint.impulseX, joint.impulseY, joint.impulseTurn);
 }
 
+/** Moves the hold of a joint towards the top of the lower ball. */
+function seat(joint: Joint, h: number): void {
+  const off = wrapAngle(-Math.PI / 2 - joint.dirB - joint.b.angle);
+  const most = (SEAT * h) / NESTLE_TIME;
+  const turn = clamp(off, -most, most);
+  joint.dirA += turn;
+  joint.dirB += turn;
+}
+
 function invertSystem(joint: Joint): void {
   const { a, b, anchorAX: ax, anchorAY: ay, anchorBX: bx, anchorBY: by } = joint;
-  const mass = 1 / a.mass + 1 / b.mass;
+  const mass = moveGive(a) + moveGive(b);
   const turnA = turnGive(a);
   const turnB = turnGive(b);
   const xx = mass + ay * ay * turnA + by * by * turnB;
@@ -146,17 +167,22 @@ export function solveBond(bond: Bond): void {
 /** Pushes `a` with the impulse and `b` against it. */
 function applyImpulse(joint: Joint, x: number, y: number, turn: number): void {
   const { a, b } = joint;
-  a.vx += x / a.mass;
-  a.vy += y / a.mass;
+  a.vx += x * moveGive(a);
+  a.vy += y * moveGive(a);
   a.spin += (joint.anchorAX * y - joint.anchorAY * x + turn) * turnGive(a);
-  b.vx -= x / b.mass;
-  b.vy -= y / b.mass;
+  b.vx -= x * moveGive(b);
+  b.vy -= y * moveGive(b);
   b.spin -= (joint.anchorBX * y - joint.anchorBY * x + turn) * turnGive(b);
 }
 
-/** A hand does not let the ball turn in its grip, so a snowman lifted by one ball stays upright. */
+/** A held ball goes where the hand goes, whatever is frozen to it. */
+function moveGive(ball: Ball): number {
+  return ball.held ? 0 : 1 / ball.mass;
+}
+
+/** The hand holds a ball level that carries others, and lets one turn from which they hang. */
 function turnGive(ball: Ball): number {
-  return ball.held ? 0 : 1 / ball.inertia;
+  return ball.held && !(ball as SettledBall).swings ? 0 : 1 / ball.inertia;
 }
 
 function strengthOf(bond: Bond, stickiness: number): number {
@@ -170,6 +196,21 @@ function neckOf(bond: Bond): number {
 function turnStiffness(joint: Joint, stickiness: number): number {
   const whole = NECK_STIFFNESS * strengthOf(joint, stickiness) * neckOf(joint) ** 3;
   return whole * Math.max(SLACK, 1 - joint.crack);
+}
+
+/**
+ * The weight on a neck holds it straight besides: resting on the whole of its width, the ball has to be tipped on an
+ * edge first. Without this a tall stack would buckle under its own weight.
+ */
+function seatStiffness(joint: Joint, h: number): number {
+  const bend = Math.abs(joint.a.angle - joint.b.angle - joint.turn);
+  return (WEIGHT_RELIEF * pressOn(joint, h) * neckOf(joint)) / Math.max(SEATED, bend);
+}
+
+/** The force that presses the two together, as the last substep left it. */
+function pressOn(bond: Bond, h: number): number {
+  const direction = bond.dirB + bond.b.angle; // from b towards a
+  return Math.max(0, bond.impulseX * Math.cos(direction) + bond.impulseY * Math.sin(direction)) / h;
 }
 
 /** What the neck has to set turning: the two balls, each about the joint rather than its own centre. */
@@ -226,8 +267,7 @@ export function bondLoad(bond: Bond, h: number, stickiness: number): number {
   const pull = Math.max(0, -(bond.impulseX * upX + bond.impulseY * upY)) / h;
   const shear = Math.abs(bond.impulseY * upX - bond.impulseX * upY) / h;
   const neck = neckOf(bond);
-  const press = Math.max(0, bond.impulseX * upX + bond.impulseY * upY) / h;
-  const bending = Math.max(0, Math.abs(bond.impulseTurn) / h - WEIGHT_RELIEF * press * neck);
+  const bending = Math.max(0, Math.abs(bond.impulseTurn) / h - WEIGHT_RELIEF * pressOn(bond, h) * neck);
 
   const strength = strengthOf(bond, stickiness);
   const load = Math.max(pull, shear) / (neck ** 2 * strength) + bending / (BENDING_REACH * neck ** 3 * strength);

@@ -43,8 +43,10 @@ function joinedUnder(ball: Ball, bonds: readonly Bond[]): Ball | null {
 /** One entry per stack of two or more, found from its top ball. */
 export function findSnowmen(balls: readonly Ball[], bonds: readonly Bond[] = []): Snowman[] {
   const bodies = new Map<Ball, Ball>();
+  // A ball that only rolls over a finished snowman is not its head.
+  const loose = balls.filter((ball) => bonds.every(({ a, b }) => a !== ball && b !== ball));
   for (const ball of balls) {
-    const body = joinedUnder(ball, bonds) ?? restingOn(ball, balls);
+    const body = joinedUnder(ball, bonds) ?? restingOn(ball, loose);
     if (body) bodies.set(ball, body);
   }
   const carriers = new Set(bodies.values());

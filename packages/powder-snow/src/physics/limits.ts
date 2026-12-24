@@ -1,36 +1,37 @@
-/** How big, how many and how tall (architecture, section 4.6), and noticing that a snowman has been built. */
+/** How big and how many (architecture, section 4.6), and noticing that a snowman has been built. */
 import { areaForRadius } from '../geometry';
 import type { Ball, Bond, Settings, WorldEvent } from '../model';
 import type { BallSet } from './balls';
-import { isStill } from './rest';
+import { joinedWith } from './stack';
 
-const CALM_STACK = 0.2; // s of calm before a loose ball counts towards the height of a stack
 const SNOWMAN = 3; // balls that make a snowman
 const ROUNDING = 1; // px² over the largest size before it counts
 
-/** Breaks the balls that are one too many, too large, or too high in a stack. */
+/** Breaks the balls that are too large or one too many. */
 export function enforceLimits(balls: BallSet, settings: Settings, events: WorldEvent[]): void {
   const largest = areaForRadius(settings.maxRadius) + ROUNDING;
   // Backwards, because breaking removes from the list.
   for (let i = balls.list.length - 1; i >= 0; i--) {
     const ball = balls.list[i]!;
-    if (ball.held) continue; // nothing breaks in the hand
-    if (ball.area > largest) balls.breakApart(ball, 'size', events);
-    else if (ball.level > settings.maxStack && isStacked(ball, balls.bonds)) {
-      balls.breakApart(ball, 'stack', events);
-    }
+    if (!ball.held && ball.area > largest) balls.breakApart(ball, 'size', events); // nothing breaks in the hand
   }
   while (balls.list.length > settings.maxBalls) {
-    const oldest = balls.list.find((ball) => !ball.held);
-    if (!oldest) break;
-    balls.breakApart(oldest, 'limit', events);
+    const spare = findSpare(balls);
+    if (!spare) break;
+    balls.breakApart(spare, 'limit', events);
   }
 }
 
-/** A ball only flying past the top of a stack is not part of it. */
-function isStacked(ball: Ball, bonds: readonly Bond[]): boolean {
-  // One on its way off the top is not calm yet, however little way it has made.
-  return (ball.calmFor >= CALM_STACK && isStill(ball)) || bonds.some((bond) => bond.a === ball);
+/**
+ * The ball that is missed least: the oldest loose one, or else the top of the stack that has stood longest, so that
+ * no snowman loses its feet. The newest is kept, for it was only just asked for, and so is what the hand carries.
+ */
+function findSpare({ list, bonds, grip }: BallSet): Ball | undefined {
+  const inHand = grip ? joinedWith([grip.ball], bonds) : new Set<Ball>();
+  const free = list.filter((ball) => !inHand.has(ball));
+  const older = free.length > 1 ? free.slice(0, -1) : free;
+  const isLoose = (ball: Ball) => bonds.every(({ a, b }) => a !== ball && b !== ball);
+  return older.find(isLoose) ?? older.find((ball) => bonds.every(({ b }) => b !== ball)) ?? older[0];
 }
 
 export class SnowmanWatch {

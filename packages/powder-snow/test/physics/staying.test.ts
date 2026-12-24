@@ -29,6 +29,13 @@ function pile(seed: number, depth: number, changes: Partial<Settings> = {}): Wor
   return world;
 }
 
+/** Balls in the tallest chain of joints, each on the one below. */
+function tallest({ balls }: World): number {
+  const heightOf = (ball: Ball): number =>
+    1 + Math.max(0, ...balls.bonds.filter(({ a }) => a === ball).map(({ b }) => heightOf(b)));
+  return Math.max(...balls.list.map(heightOf));
+}
+
 /** A ball let go 10 px clear of a resting one, `degrees` from the top. */
 function setOn(degrees: number, depth: number): { world: World; low: Ball; up: Ball } {
   const world = makeWorld(STILL);
@@ -63,14 +70,16 @@ describe('a dumped pile', () => {
   // on each other, at most two of these five stay within the width.
   for (const depth of [0, 20]) {
     it(`mostly stays together on ${depth} px of snow, and always sleeps`, { timeout: 120_000 }, () => {
-      const piles = [1, 2, 3, 4, 5].map((seed) => pile(seed, depth).balls.list);
+      const worlds = [1, 2, 3, 4, 5].map((seed) => pile(seed, depth));
+      const piles = worlds.map((world) => world.balls.list);
       const widths = piles.map((balls) => {
         const xs = balls.map((one) => one.x);
         return Math.max(...xs) - Math.min(...xs);
       });
       expect(widths.filter((width) => width < 320).length).toBeGreaterThanOrEqual(4);
       expect(piles.filter((balls) => balls.length >= 10).length).toBeGreaterThanOrEqual(4);
-      expect(Math.max(...piles.flat().map((one) => one.level))).toBeLessThanOrEqual(3);
+      // Loose balls may lie higher; frozen together they are never more than three.
+      expect(Math.max(...worlds.map(tallest))).toBeLessThanOrEqual(3);
       expect(piles.flat().every((one) => one.asleep)).toBe(true);
     });
   }

@@ -61,7 +61,7 @@ export function placeSnowman(place: Placing, x: number, surfaceId: number | null
       const bond = createBond(ball, below);
       bond.age = FROZEN_AGE;
       place.balls.bonds.push(bond);
-    } else ball.flat = SNOWMAN_FLAT;
+    } else ball.flat = ball.flatGoal = SNOWMAN_FLAT;
     ball.support = spot.surface.id;
     below = ball;
   }

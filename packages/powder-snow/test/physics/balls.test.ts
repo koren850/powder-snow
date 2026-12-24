@@ -100,11 +100,12 @@ describe('a snowman', () => {
 });
 
 describe('a ball put on another', () => {
-  for (const degrees of [0, 10, 20]) {
-    it(`${degrees}° off the top ends upright`, () => {
+  for (const degrees of [0, 5, 10, 15, 20]) {
+    it(`${degrees}° off the top stays there, pressed up by a few degrees at most`, () => {
       const { world, lean } = placed(degrees);
       expect(world.balls.bonds).toHaveLength(1);
-      expect(lean).toBeLessThan(9);
+      expect(lean).toBeLessThan(degrees + 1);
+      expect(lean).toBeGreaterThan(degrees - 6);
     });
   }
 
@@ -116,16 +117,18 @@ describe('a ball put on another', () => {
     });
   }
 
-  it('beyond the highest allowed stack collapses', () => {
+  it('beyond the highest allowed stack rolls off it whole', () => {
     const world = makeWorld({ ...STILL, maxStack: 2 });
     flat(world);
     world.addSnowman(640, 1, 2, 1);
     run(world, 1);
     const [, head] = world.balls.list as [Ball, Ball];
-    ball(world, head.x, head.y - head.radius - 8, 8);
+    const extra = ball(world, head.x, head.y - head.radius - 8, 8);
     run(world, 3);
-    expect(world.balls.list).toHaveLength(2);
-    expect(world.events).toContainEqual(expect.objectContaining({ type: 'break', reason: 'stack' }));
+    expect(world.balls.list).toHaveLength(3);
+    expect(world.balls.bonds).toHaveLength(1);
+    expect(extra.y).toBeGreaterThan(head.y);
+    expect(world.events.filter((event) => event.type === 'break')).toHaveLength(0);
     conserved(world);
   });
 });

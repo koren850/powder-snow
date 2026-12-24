@@ -40,14 +40,14 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 | `bounce` | 0 to 0.9 (step 0.05) | `0` | How much speed a ball keeps when it hits something. Snow barely bounces, so the default is 0. Near 0.9 balls act like rubber; raise toughness too. |
 | `toughness` | 0.2 to 5 (step 0.1) × | `1` | How hard a hit it takes to break a ball. Low values make balls fall apart at a touch. High values let them survive being thrown. |
 | `maxRadius` | 10 to 60 (step 1) px | `32` | The size at which a ball stops growing. Measured as the radius. Lower it under the size of a ball and that ball falls apart, unless it is held. |
-| `maxBalls` | 1 to 100 (step 1) | `12` | How many balls can exist at once. Snowmen count too. Over the limit, the oldest ball that is not held falls apart. |
+| `maxBalls` | 1 to 100 (step 1) | `12` | How many balls can exist at once. Snowmen count too. Over the limit, the oldest loose ball falls apart, or the head of the oldest snowman if none lies loose. |
 
 ## Snowmen
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `stickiness` | 0 to 6 (step 0.1) × | `1` | How strongly snow clings to snow. A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and stacks only balance. Above 1× a broken ball leaves big lumps, and some of it stays on walls. |
-| `maxStack` | 1 to 12 (step 1) | `3` | How many balls can be stacked. A ball that ends up higher than this falls apart. At 1 nothing can be stacked, so there are no snowmen. |
+| `stickiness` | 0 to 6 (step 0.1) × | `1` | How strongly snow clings to snow. A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and every stack falls apart. Above 1× a broken ball leaves big lumps, and some of it stays on walls. |
+| `maxStack` | 1 to 12 (step 1) | `3` | How many balls can be stacked. A ball put on top of a full stack rolls off. At 1 nothing can be stacked, so there are no snowmen. |
 | `snowmanFace` | true or false | `true` | Stacked balls get eyes, a nose, arms and a scarf. Turn it off to keep stacks as plain balls. |
 | `scarfColor` | CSS colour | `"#c8493b"` | Color of the scarf. Seen on snowmen, when the face is on. |
 | `noseColor` | CSS colour | `"#dd7a50"` | Color of the carrot nose. Seen on snowmen, when the face is on. |

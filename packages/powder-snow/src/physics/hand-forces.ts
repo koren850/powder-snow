@@ -17,33 +17,34 @@ const RIDING_SINK = 0.6; // of its radius a held ball sinks into snow too deep f
 const BESIDE = 9; // px beyond the ball's outline where the snow it has not yet touched is looked at
 const SETTLING_SPEED = 60; // px/s under which a held ball starts to settle onto what is under it
 const SPIN_FADE = 5; // 1/s at which a lifted ball stops spinning
-const STACK_GRIP = 0.25; // of the usual stiffness when other balls are frozen to the held one: a stack is carried with care
 const PUSH_SPEED = 600; // px/s, the fastest a shove can send a ball
-const PUSH_STRENGTH = 3 * GRAVITY; // px/s²
+export const PUSH_STRENGTH = 3 * GRAVITY; // px/s²
 // A fast pointer touches a ball too briefly for the push to build up, so a swipe strikes it instead.
 const SWIPE_SHARE = 0.1; // of the pointer's speed: enough to topple a snowman, too little to fire a ball away
 
 /** Pulls the held ball towards the pointer: a critically damped spring, which cannot overshoot or tremble. */
-export function applyGrip(grip: Grip, joined: boolean, scene: Scene, settings: Settings, h: number): void {
+export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void {
   const { ball } = grip;
   const goal = reachableGoal(grip, scene);
-  const share = settings.gripStrength * (joined ? STACK_GRIP : 1);
-  const stiffness = (GRIP_STIFFNESS * share) / (1 + (ball.radius / GRIP_RADIUS) ** 2);
+  const stiffness = gripStiffness(ball.radius, settings);
   const damping = 2 * Math.sqrt(stiffness);
   const divisor = 1 + h * damping + h * h * stiffness; // implicit, so no setting can make it oscillate
   ball.vx = (ball.vx + h * stiffness * (goal.x - ball.x)) / divisor;
   ball.vy = (ball.vy + h * stiffness * (goal.y - ball.y)) / divisor;
-  // Down on a surface it rolls under the hand; in the air its spin dies away. With others frozen to it, it is only
-  // slid: rolling it would turn the whole stack over like a wheel.
-  if (joined) ball.spin = 0;
-  else ball.spin = goal.scraping ? ball.vx / ball.radius : ball.spin * (1 - SPIN_FADE * h);
+  // Down on a surface it rolls under the hand; in the air its spin dies away.
+  ball.spin = goal.scraping ? ball.vx / ball.radius : ball.spin * (1 - SPIN_FADE * h);
+}
+
+/** How hard the hand pulls, 1/s²: the less, the heavier the ball. */
+export function gripStiffness(radius: number, settings: Settings): number {
+  return (GRIP_STIFFNESS * settings.gripStrength) / (1 + (radius / GRIP_RADIUS) ** 2);
 }
 
 /**
  * The pointer minus the grab offset, moved out of anything solid first, so the hand never pulls into it. Close above
  * a surface it goes right down, which leaves a bare track behind the ball.
  */
-function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number; scraping: boolean } {
+export function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number; scraping: boolean } {
   const { radius } = grip.ball;
   let x = grip.goalX;
   let y = grip.goalY;
@@ -124,7 +125,7 @@ export function metDepths(surface: Surface, grip: Grip): Float64Array {
 }
 
 /** Where the ball would touch the snow that is under it now. */
-function restingHeight(surface: Surface, ball: Ball): number {
+export function restingHeight(surface: Surface, ball: Ball): number {
   const { radius } = ball;
   const sole = soleOf(ball);
   let height = Infinity;
@@ -146,12 +147,13 @@ export interface Point {
 
 /**
  * A moving pointer shoves the balls it runs into, and never pulls or bounces them. `trail` holds where it was in the
- * steps before, oldest first. Balls frozen into a stack only give way to a swipe: a hand has to be able to come near a
+ * steps before, oldest first. `mostPush` tells how hard a ball may be pushed, px/s², with the pointer this share of
+ * the way into it. A stack only leans away from a push and falls to a swipe: a hand has to be able to come near a
  * snowman to pick it up.
  */
 export function applyPusher(
   balls: readonly Ball[],
-  isJoined: (ball: Ball) => boolean,
+  mostPush: (ball: Ball, into: number) => number,
   pusher: Pusher,
   trail: readonly Point[],
   h: number,
@@ -165,9 +167,8 @@ export function applyPusher(
     const dx = ball.x - pusher.x;
     const dy = ball.y - pusher.y;
     const distance = Math.hypot(dx, dy);
-    if (distance > 0 && distance <= ball.radius + pusher.radius && !isJoined(ball)) {
-      shove(ball, dx / distance, dy / distance, vx, vy, PUSH_STRENGTH * h);
-    }
+    const into = 1 - distance / (ball.radius + pusher.radius);
+    if (distance > 0 && into >= 0) shove(ball, dx / distance, dy / distance, vx, vy, mostPush(ball, into) * h);
     if (!onBall && isSwiped(ball, trail, pusher)) {
       shove(ball, vx / speed, vy / speed, vx * SWIPE_SHARE, vy * SWIPE_SHARE, PUSH_SPEED);
     }

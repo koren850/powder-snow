@@ -8,6 +8,8 @@ export const SUPPORTING_NORMAL = -0.5; // a contact normal pointing at least thi
 export const NESTLE = 0.18; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
 export const TOUCHING = 0.6; // px of gap still counted as touching: the 0.25 px allowed overlap and some slack
 
+export const FLATTEN_RATE = 0.35; // share of the radius per second, so a ball is fully settled within half a second
+
 const SINK_BASE = 1; // px that even the smallest ball presses into loose snow
 const SINK_PER_RADIUS = 0.04; // bigger balls are heavier, so they press a little deeper
 
@@ -31,10 +33,12 @@ export interface SettledBall extends Ball {
   stillX: number; // where it was when it was last seen to move, and its angle there
   stillY: number;
   stillAngle: number;
+  flatGoal: number; // the flat its foot is letting it down to
   dent: number; // radians it has yet to turn to wear off a flat knocked onto it, which hampers its rolling
   foot: Foot | null; // the two points it stands on, while it carries others
   sheltered: boolean; // held by a foot, directly or through others, so the wind has less hold on it
-  toppled: boolean; // its stack has gone over, and nothing holds it as a foot until it is free of the others
+  balanced: boolean; // the weight frozen on it lies over its flat, so it can stand
+  swings: boolean; // in the hand, with what is frozen to it hanging below: it turns in the grip
 }
 
 /** How far a ball presses into loose snow before the snow holds it. */

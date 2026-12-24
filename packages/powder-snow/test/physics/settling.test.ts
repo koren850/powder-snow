@@ -2,8 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { createBond } from '../../src/physics/bonds';
 import { Joints } from '../../src/physics/joints';
-import { fallAsleep } from '../../src/physics/rest';
+import { fallAsleep, findSupport } from '../../src/physics/rest';
 import type { SettledBall } from '../../src/physics/shape';
+import type { Contact } from '../../src/physics/solver';
 import { makeWorld, run } from '../helpers';
 import { ball } from './scenes';
 
@@ -65,7 +66,18 @@ describe('a joint tipped right over', () => {
     upper.support = 0;
     const bonds = [createBond(upper, lower)];
     const joints = new Joints();
-    for (let step = 0; step < 12; step++) joints.age(bonds, 1 / 60);
+    for (let step = 0; step < 12; step++) joints.drop(bonds, 1 / 60);
     expect(bonds).toHaveLength(0);
   });
+});
+
+it('a ball cradled between two steep sides of a groove rests on them, and on one side alone does not', () => {
+  const world = makeWorld({ growth: 0 });
+  const one = ball(world, 100, 880, 14);
+  const side = (normalX: number) =>
+    ({ a: one, b: null, normalX, normalY: -0.4, gap: 0, surfaceId: 0 }) as unknown as Contact;
+  findSupport([one], [side(0.9)], 1, []);
+  expect(one.support).toBe(-1);
+  findSupport([one], [side(0.9), side(-0.9)], 2, []);
+  expect(one.support).toBe(0);
 });

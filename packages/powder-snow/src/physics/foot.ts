@@ -8,7 +8,8 @@ import { roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY, type Ball, type Bond, type Scene, type Settings, type Surface } from '../model';
 import { supportAt } from '../snow/field';
-import { sinkOf, soleOf, type SettledBall } from './shape';
+import { FLATTEN_RATE, sinkOf, soleOf, type SettledBall } from './shape';
+import { carriedBy, joinedWith, weigh } from './stack';
 
 const HALF_WIDTH = 0.5; // of the radius: the flat that a loaded ball settles to (rest.ts) is this wide each way
 // How many times stiffer the two points are against tipping than the weight above them is in tipping. Snow holding a
@@ -27,12 +28,23 @@ const BRIDGED = 0.3; // of the radius: how much further one end's snow may sink 
 const ADRIFT = 4; // px both points are off the ground before the stack counts as airborne
 const FALLEN = 1; // rad of turning from how it stood; further over, the flat is no longer underneath
 const SWAYING = 4; // px/s at the height of the weight, above which the stack is not yet calm
+const LEAN = 1; // share of the turning that would lift one end of the flat which a hand in the middle of a ball gives a stack
+const NUDGE = 0.5; // of a lying stack's weight
 
 interface FootPoint {
   side: -1 | 1;
   anchor: number; // x the point grips, from the surface's left edge
   level: number; // where it stood when planted, px below the surface's top edge
   reach: number; // share of the way out to the end of the flat that it bears at
+  // What the solver knows of it in the current substep.
+  bears: boolean;
+  slides: boolean;
+  armX: number; // from the ball's centre
+  armY: number;
+  biasX: number;
+  biasY: number;
+  load: number; // impulses, kept to start the next substep from
+  drag: number;
 }
 
 export interface Foot {
@@ -41,6 +53,8 @@ export interface Foot {
   points: [FootPoint, FootPoint];
   mass: number; // of everything it carries, itself included
   height: number; // of the weight above the underside
+  softness: number; // how far a point gives per unit of impulse
+  stretching: number; // 1/s: the speed at which a point makes good each px it is pressed or stretched
 }
 
 /** True while this ball stands on its two points, so that no other contact with what is below may hold it. */
@@ -68,14 +82,12 @@ export function updateFeet(balls: readonly SettledBall[], bonds: readonly Bond[]
       lift(ball);
       continue;
     }
-    if (ball.foot && hasFallen(ball, ball.foot, surface)) {
-      ball.foot = null;
-      ball.toppled = true;
-    }
+    if (ball.foot && hasFallen(ball, ball.foot, surface)) ball.foot = null;
+    const weight = weighStack(ball, bonds);
     if (ball.foot) {
-      weigh(ball.foot, ball, bonds);
+      Object.assign(ball.foot, weight);
       for (const point of ball.foot.points) findEdge(ball, ball.foot, point, surface);
-    } else if (ball.level === 1 && !ball.toppled && isCalm(ball)) plant(ball, surface, bonds);
+    } else if (ball.level === 1 && ball.balanced && isCalm(ball)) plant(ball, surface, weight);
     ball.flatTurn = ball.foot ? ball.angle - ball.foot.angle : 0;
   }
 }
@@ -88,21 +100,21 @@ function surfaceUnder(ball: SettledBall, scene: Scene): Surface | undefined {
 function lift(ball: SettledBall): void {
   ball.foot = null;
   ball.flatTurn = 0;
-  if (ball.held || !ball.carries) ball.toppled = false;
+  ball.balanced = true;
 }
 
 function isCalm(ball: Ball): boolean {
   return Math.hypot(ball.vx, ball.vy) < PLANT_SPEED && Math.abs(ball.spin) * ball.radius < PLANT_SPEED;
 }
 
-function plant(ball: SettledBall, surface: Surface, bonds: readonly Bond[]): void {
-  const at = (side: -1 | 1) => {
+function plant(ball: SettledBall, surface: Surface, weight: { mass: number; height: number }): void {
+  const at = (side: -1 | 1): FootPoint => {
     const anchor = ball.x + side * HALF_WIDTH * ball.radius - surface.x;
-    return { side, anchor, level: ball.y + soleOf(ball) - surface.y, reach: 1 };
+    const solving = { bears: false, slides: false, armX: 0, armY: 0, biasX: 0, biasY: 0, load: 0, drag: 0 };
+    return { side, anchor, level: ball.y + soleOf(ball) - surface.y, reach: 1, ...solving };
   };
-  const foot: Foot = { surfaceId: surface.id, angle: ball.angle, points: [at(-1), at(1)], mass: 0, height: 0 };
-  weigh(foot, ball, bonds);
-  ball.foot = foot;
+  const points: [FootPoint, FootPoint] = [at(-1), at(1)];
+  ball.foot = { surfaceId: surface.id, angle: ball.angle, points, ...weight, softness: 0, stretching: 0 };
 }
 
 /** Draws an end in to the outermost place that still has its snow under it, or leaves it out over the hole. */
@@ -122,31 +134,23 @@ function sunkUnder(ball: Ball, foot: Foot, point: FootPoint, surface: Surface): 
   return lineAt(surface, x, ball.radius) - surface.y - point.level;
 }
 
-/** The mass of the stack and how high its middle of mass is, from the balls joined on from below upwards. */
-function weigh(foot: Foot, base: Ball, bonds: readonly Bond[]): void {
-  const stack = new Set<Ball>([base]);
-  for (let size = 0; size !== stack.size;) {
-    size = stack.size;
-    for (const { a, b } of bonds) if (stack.has(b)) stack.add(a);
-  }
-  let mass = 0;
-  let moment = 0;
-  const underside = base.y + soleOf(base);
-  for (const ball of stack) {
-    (ball as SettledBall).sheltered = true;
-    mass += ball.mass;
-    moment += ball.mass * (underside - ball.y);
-  }
-  foot.mass = mass;
-  foot.height = Math.max(moment / mass, 1);
+/**
+ * Weighs a ball with all that is frozen on it, and tells whether that weight lies over its flat. Only then can it
+ * stand: a stack that has gone over has its weight beside its base.
+ */
+function weighStack(ball: SettledBall, bonds: readonly Bond[]): { mass: number; height: number } {
+  const stack = carriedBy(ball, bonds);
+  const { mass, x, y } = weigh(stack);
+  ball.balanced = y < ball.y && Math.abs(x - ball.x) < HALF_WIDTH * ball.radius;
+  if (ball.foot) for (const one of stack) (one as SettledBall).sheltered = true;
+  return { mass, height: Math.max(ball.y + soleOf(ball) - y, 1) };
 }
 
 function hasFallen(ball: Ball, foot: Foot, surface: Surface): boolean {
   if (Math.abs(ball.angle - foot.angle) > FALLEN) return true;
-  return foot.points.every((point) => {
-    const at = pointOf(ball, foot, point);
-    return groundUnder(ball, foot, surface)[point.side < 0 ? 0 : 1] - at.y > ADRIFT;
-  });
+  // Past the end of what it stood on there is no ground at all, which is infinitely far below.
+  const ground = groundUnder(ball, foot, surface);
+  return foot.points.every((point, end) => ground[end]! - pointOf(ball, foot, point).y > ADRIFT);
 }
 
 /** Where one end of the flat is now, from the ball's centre. */
@@ -164,54 +168,94 @@ function pointOf(ball: Ball, foot: Foot, point: FootPoint): { x: number; y: numb
   return { x: ball.x + arm.x, y: ball.y + arm.y };
 }
 
-/** Gives the lowest ball of a stack the push of its two points for one substep. */
-export function standOn(ball: SettledBall, scene: Scene, settings: Settings, h: number): void {
+/**
+ * Readies the two points for one substep. Each is an implicit spring and damper (as the neck of a joint is) solved
+ * together with the joints above, so that a light ball carries a heavy one without being shaken by it.
+ */
+export function prepareFoot(ball: SettledBall, scene: Scene, settings: Settings, h: number): void {
   const foot = ball.foot;
   const surface = foot && scene.surfaces.find((candidate) => candidate.id === foot.surfaceId);
   if (!foot || !surface) return;
 
+  // A little each substep: let down in whole steps, the stack would hop.
+  ball.flat = Math.min(Math.max(ball.flat, ball.flatGoal), ball.flat + FLATTEN_RATE * h);
   const gravity = GRAVITY * settings.gravity;
   const half = HALF_WIDTH * ball.radius;
   const sink = Math.max(LEAST_SINK, (half * half) / (STIFFNESS_MARGIN * foot.height));
   const stiffness = (foot.mass * gravity) / (2 * sink); // each point: the two carry the weight `sink` deep
   const damping = DAMPING * Math.sqrt(2 * stiffness * foot.mass);
-  // Both pushes are worked out before either acts, or one end would feel the other's and the stack would creep.
+  const give = damping + h * stiffness;
+  foot.softness = 1 / (h * give);
+  foot.stretching = stiffness / give;
   const ground = groundUnder(ball, foot, surface);
-  const pushes = foot.points.map((point, end) => {
-    const pressed = pointOf(ball, foot, point).y - ground[end]! + sink;
-    return push(ball, foot, point, surface, pressed, stiffness, damping, settings);
+  foot.points.forEach((point, end) => {
+    const { x, y } = armOf(ball, foot, point);
+    point.armX = x;
+    point.armY = y;
+    const pressed = ball.y + y - ground[end]! + sink;
+    point.bears = pressed > 0;
+    if (!point.bears) {
+      point.anchor = ball.x + x - surface.x; // in the air it grips nothing
+      point.load = point.drag = 0;
+      return;
+    }
+    point.biasY = foot.stretching * pressed;
+    point.biasX = foot.stretching * (ball.x + x - surface.x - point.anchor);
+    push(ball, point, point.drag, -point.load); // start from the last answer
   });
-  for (const { arm, x, y } of pushes) {
-    ball.vx += (x * h) / ball.mass;
-    ball.vy += (y * h) / ball.mass;
-    ball.spin += ((arm.x * y - arm.y * x) * h) / ball.inertia;
+}
+
+/** One pass of the solver over the two points. */
+export function solveFoot(ball: SettledBall, settings: Settings): void {
+  const foot = ball.foot!;
+  for (const point of foot.points) {
+    if (!point.bears) continue;
+    const { armX, armY } = point;
+    const down = ball.vy + ball.spin * armX;
+    const giveY = 1 / ball.mass + (armX * armX) / ball.inertia + foot.softness;
+    const load = Math.max(0, point.load + (down + point.biasY - foot.softness * point.load) / giveY);
+    push(ball, point, 0, point.load - load);
+    point.load = load;
+
+    const along = ball.vx - ball.spin * armY;
+    const giveX = 1 / ball.mass + (armY * armY) / ball.inertia + foot.softness;
+    const limit = GRIP * settings.friction * load;
+    const wanted = point.drag - (along + point.biasX + foot.softness * point.drag) / giveX;
+    const drag = clamp(wanted, -limit, limit);
+    push(ball, point, drag - point.drag, 0);
+    point.drag = drag;
+    point.slides = drag !== wanted;
   }
 }
 
-function push(
-  ball: Ball,
-  foot: Foot,
-  point: FootPoint,
-  surface: Surface,
-  pressed: number,
-  stiffness: number,
-  damping: number,
-  settings: Settings,
-): { arm: { x: number; y: number }; x: number; y: number } {
-  const arm = armOf(ball, foot, point);
-  const x = ball.x + arm.x;
-  if (pressed <= 0) {
-    point.anchor = x - surface.x; // in the air it grips nothing
-    return { arm, x: 0, y: 0 };
+/** A point that slid takes its grip along, so that the stack does not spring back to where it was. */
+export function dragFoot(ball: SettledBall): void {
+  const foot = ball.foot!;
+  for (const point of foot.points) {
+    if (!point.bears || !point.slides) continue;
+    const heldBy = (-foot.softness * point.drag) / foot.stretching; // px of stretch that the friction can hold
+    point.anchor += point.biasX / foot.stretching - heldBy;
   }
-  const load = Math.max(0, stiffness * pressed + damping * (ball.vy + ball.spin * arm.x));
-  const stretch = x - surface.x - point.anchor;
-  const wanted = -stiffness * stretch - damping * (ball.vx - ball.spin * arm.y);
-  const limit = GRIP * settings.friction * load;
-  const along = clamp(wanted, -limit, limit);
-  // It slides: what it grips follows, so that the stack does not spring back to where it was.
-  if (along !== wanted) point.anchor = x - surface.x + along / stiffness;
-  return { arm, x: along, y: -load };
+}
+
+/**
+ * How hard a passing hand may push a ball of a stack, px/s²: enough to make the stack lean on its foot, whichever
+ * ball is touched, and too little for one end to leave the ground. A stack that lies about is only nudged along.
+ */
+export function pushOnStack(ball: Ball, bonds: readonly Bond[]): number {
+  const stack = joinedWith([ball], bonds);
+  for (const base of stack as Set<SettledBall>) {
+    if (!base.foot) continue;
+    const lever = Math.max(base.y + soleOf(base) - ball.y, base.radius);
+    return (LEAN * GRAVITY * base.foot.mass * HALF_WIDTH * base.radius) / (lever * ball.mass);
+  }
+  return (NUDGE * GRAVITY * weigh(stack).mass) / ball.mass;
+}
+
+function push(ball: Ball, point: FootPoint, x: number, y: number): void {
+  ball.vx += x / ball.mass;
+  ball.vy += y / ball.mass;
+  ball.spin += (point.armX * y - point.armY * x) / ball.inertia;
 }
 
 /**
@@ -220,6 +264,7 @@ function push(
  */
 function groundUnder(ball: Ball, foot: Foot, surface: Surface): [number, number] {
   const [left, right] = foot.points.map((point) => sunkUnder(ball, foot, point, surface)) as [number, number];
+  if (left === Infinity && right === Infinity) return [Infinity, Infinity];
   const both = Math.max(0, Math.min(left, right));
   const under = (point: FootPoint, sunk: number) => {
     const alone = Math.max(0, sunk - both - BRIDGED * ball.radius);

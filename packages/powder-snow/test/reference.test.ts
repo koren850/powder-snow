@@ -528,9 +528,10 @@ describe('snowmen', () => {
     world.addSnowman(MIDDLE, 1, 3, 1);
     run(world, 2);
     const top = world.balls.list.at(-1)!;
-    addBall(world, top.x, top.y - top.radius - 14, 8);
+    const fourth = addBall(world, top.x, top.y - top.radius - 14, 8);
     run(world, 4);
-    expect(world.balls.list.length).toBeLessThanOrEqual(3);
+    expect(world.balls.bonds).toHaveLength(2);
+    expect(fourth.y).toBeGreaterThan(top.y); // it has rolled off
     expect(Math.max(...world.balls.list.map((ball) => ball.level))).toBeLessThanOrEqual(3);
   });
 

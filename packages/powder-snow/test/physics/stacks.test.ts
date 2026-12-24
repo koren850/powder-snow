@@ -1,0 +1,316 @@
+/** Stacks of every shape stand, get carried, and never vanish (architecture, sections 3.4 and 4.6). */
+import { describe, expect, it } from 'vitest';
+import type { Ball } from '../../src/model';
+import { PRESET_NAMES } from '../../src/settings/presets';
+import { resolveSettings } from '../../src/settings/resolve';
+import { World } from '../../src/world';
+import { hand, makeWorld, run } from '../helpers';
+import { ball, laySnow } from './scenes';
+
+const BOX = 1;
+const BOX_TOP = 400;
+const DEPTH = 14;
+
+function snowed(changes = {}): World {
+  const world = makeWorld({ growth: 0, ...changes });
+  laySnow(
+    world,
+    BOX,
+    () => DEPTH,
+    () => 0,
+  );
+  return world;
+}
+
+function standing(): { world: World; balls: [Ball, Ball, Ball] } {
+  const world = snowed();
+  world.addSnowman(640, BOX, 3, 1);
+  run(world, 2);
+  return { world, balls: [...world.balls.list] as [Ball, Ball, Ball] };
+}
+
+/** Degrees `upper` stands from straight above `lower`, clockwise. */
+function lean(upper: Ball, lower: Ball): number {
+  return (Math.atan2(upper.x - lower.x, lower.y - upper.y) * 180) / Math.PI;
+}
+
+const breaks = (world: World) => world.events.filter((event) => event.type === 'break');
+const snowIn = (balls: readonly Ball[]) => balls.reduce((sum, one) => sum + one.area, 0);
+
+/** Sets balls of these sizes on each other, one after another, and returns them half a second after they must sleep. */
+function build(radii: number[]): { world: World; balls: Ball[]; set: number } {
+  const world = snowed({ maxStack: 12 });
+  const balls: Ball[] = [];
+  let top = BOX_TOP - DEPTH;
+  for (const radius of radii) {
+    if (balls.length > 0) run(world, 1.2);
+    const under = balls.at(-1);
+    if (under) top = under.y - under.radius;
+    balls.push(ball(world, 640, top - radius - 1, radius));
+  }
+  const set = snowIn(balls);
+  run(world, 1.5);
+  return { world, balls, set };
+}
+
+describe('a stack set down ball by ball', () => {
+  it.each([
+    [8, 24],
+    [10, 20],
+    [14, 21],
+    [14, 28],
+    [18, 27],
+    [18, 31.5],
+  ])('of a %i px ball under one of %i px is soon asleep and sheds nothing', (low, up) => {
+    const { world, balls, set } = build([low, up]);
+    expect(world.balls.bonds).toHaveLength(1);
+    expect(balls.every((one) => one.asleep)).toBe(true);
+    expect(snowIn(balls)).toBeGreaterThan(0.999 * set);
+    expect(breaks(world)).toHaveLength(0);
+  });
+
+  it.each([4, 7, 12])('of %i equal balls is soon asleep and sheds nothing', (count) => {
+    const { world, balls, set } = build(Array.from({ length: count }, () => 14));
+    expect(world.balls.bonds).toHaveLength(count - 1);
+    expect(balls.every((one) => one.asleep)).toBe(true);
+    expect(snowIn(balls)).toBeGreaterThan(0.999 * set);
+    expect(breaks(world)).toHaveLength(0);
+  });
+});
+
+it.each([5, 10, 15, 20])('a ball set down %i degrees off the top is not drawn to it', (degrees) => {
+  const world = snowed();
+  const low = ball(world, 640, BOX_TOP - DEPTH - 18, 18);
+  run(world, 1.5);
+  const turned = low.angle;
+  const angle = (degrees * Math.PI) / 180;
+  const up = ball(world, low.x + Math.sin(angle) * 33, low.y - Math.cos(angle) * 33, 14);
+  let fastest = 0;
+  for (let step = 0; step < 180; step++) {
+    world.step();
+    if (world.balls.bonds.length > 0) fastest = Math.max(fastest, Math.abs(up.x - up.previousX) * 60);
+  }
+  expect(lean(up, low)).toBeGreaterThan(degrees - 5);
+  expect(lean(up, low)).toBeLessThan(degrees + 1);
+  expect(fastest).toBeLessThan(20);
+  expect(low.angle).toBeGreaterThan(turned); // it feels the weight on that side
+});
+
+describe('a page or box that gets narrower', () => {
+  function open(preset: (typeof PRESET_NAMES)[number]) {
+    const world = new World(resolveSettings(preset, { amount: 0 }), 1);
+    const fit = (width: number, box: number) => {
+      world.view = { x: 0, y: 0, width, height: 900 };
+      world.resize(width, 900, true);
+      const shape = { x: 320, y: BOX_TOP, width: box, height: 100, radius: 20 };
+      world.setSurfaces([{ id: BOX, kind: 'surface', active: true, ...shape }]);
+    };
+    fit(1300, 600);
+    return { world, fit };
+  }
+
+  function isSound(world: World): boolean {
+    return (
+      world.balls.list.every((one) => Number.isFinite(one.x + one.y + one.vx + one.vy + one.angle)) &&
+      world.scene.surfaces.every((surface) => !surface.field || surface.field.depth.every(Number.isFinite))
+    );
+  }
+
+  for (const preset of PRESET_NAMES) {
+    it(`pushes a snowman at its side back in, whole or in pieces (${preset})`, () => {
+      for (const past of [5, 20, 60, 150]) {
+        const { world, fit } = open(preset);
+        world.addSnowman(1140, 0, 3, 1);
+        run(world, 1);
+        const { lost } = world.ledger;
+        fit(1140 - past, 600);
+        run(world, 1);
+        expect(isSound(world)).toBe(true);
+        expect(world.balls.list).toHaveLength(3);
+        expect(world.balls.list.every((one) => one.x + one.radius < 1141 - past)).toBe(true);
+        expect(world.ledger.lost).toBe(lost);
+      }
+    });
+
+    it(`lets what stood past the end of a box fall (${preset})`, () => {
+      for (const past of [5, 60]) {
+        const { world, fit } = open(preset);
+        world.addSnowman(800, BOX, 3, 1);
+        run(world, 1);
+        const { lost } = world.ledger;
+        fit(1300, 480 - past);
+        run(world, 1);
+        expect(isSound(world)).toBe(true);
+        expect(world.balls.list.length + breaks(world).length).toBe(3);
+        expect(world.ledger.lost).toBe(lost);
+      }
+    });
+  }
+
+  it('moves two snowmen in without pushing one into the other', () => {
+    const { world, fit } = open('claude-style');
+    world.addSnowman(1200, 0, 3, 1);
+    world.addSnowman(1100, 0, 3, 1);
+    run(world, 1);
+    fit(1000, 600);
+    run(world, 2);
+    const [first, second] = [world.balls.list[0]!, world.balls.list[3]!];
+    expect(first.x - second.x).toBeGreaterThan(first.radius + second.radius - 1);
+    expect(world.balls.bonds).toHaveLength(4);
+  });
+});
+
+it('a snowman of snow that does not stick is three balls that fall apart', () => {
+  const world = makeWorld({ growth: 0, stickiness: 0, toughness: 5 });
+  world.addSnowman(640, 0, 3, 1);
+  run(world, 3);
+  expect(world.balls.list).toHaveLength(3);
+  expect(world.balls.bonds).toHaveLength(0);
+  expect(world.balls.list.every((one) => one.level === 1)).toBe(true);
+});
+
+describe('a snowman in the hand', () => {
+  for (const [index, name] of ['base', 'middle', 'head'].entries()) {
+    it(`held by its ${name} is where the pointer is, never overshoots, and hangs straight`, () => {
+      for (const seconds of [0, 0.15, 0.4]) {
+        const { world, balls } = standing();
+        const held = balls[index]!;
+        const mouse = hand(world);
+        mouse.move(held.x, held.y, 0);
+        expect(mouse.press()).toBe(true);
+        run(world, 0.2);
+        const [x, y] = [held.x, held.y - 120];
+        mouse.move(x, y, 0.5);
+        run(world, 1);
+        expect(Math.hypot(held.x - x, held.y - y)).toBeLessThan(3);
+
+        mouse.move(x + 100, y, seconds);
+        for (let step = 0; step < 120; step++) {
+          world.step();
+          expect(held.x - x - 100).toBeLessThan(3);
+        }
+        expect(Math.abs(lean(balls[1], balls[0]))).toBeLessThan(5);
+        expect(Math.abs(lean(balls[2], balls[1]))).toBeLessThan(5);
+
+        mouse.move(x + 100, y + 118, 0.8);
+        run(world, 0.3);
+        mouse.release();
+        run(world, 2);
+        expect(world.balls.bonds).toHaveLength(2);
+        expect(Math.abs(lean(balls[2], balls[0]))).toBeLessThan(5);
+        expect((balls[0] as Ball & { foot: unknown }).foot).not.toBeNull(); // it stands as a fresh one does
+      }
+    });
+  }
+
+  it('held by its head swings after a move', () => {
+    const { world, balls } = standing();
+    const mouse = hand(world);
+    mouse.move(balls[2].x, balls[2].y, 0);
+    mouse.press();
+    mouse.move(balls[2].x, balls[2].y - 120, 0.5);
+    run(world, 0.5);
+    mouse.move(balls[2].x + 150, balls[2].y, 0.4);
+    let furthest = 0;
+    for (let step = 0; step < 60; step++) {
+      world.step();
+      furthest = Math.min(furthest, lean(balls[2], balls[0]));
+    }
+    expect(furthest).toBeLessThan(-5);
+  });
+});
+
+describe('a pointer that passes through a snowman', () => {
+  for (const [index, name] of ['base', 'middle', 'head'].entries()) {
+    it(`at 150 px/s across its ${name} makes it lean and come back`, () => {
+      const { world, balls } = standing();
+      const { x, y } = balls[index]!;
+      const mouse = hand(world);
+      mouse.move(x - 150, y, 0);
+      run(world, 0.3);
+      let furthest = 0;
+      for (let step = 1; step <= 240; step++) {
+        if (step <= 120) mouse.move(x - 150 + 2.5 * step, y, 1 / 60);
+        else world.step();
+        furthest = Math.max(furthest, Math.abs(lean(balls[2], balls[0])));
+      }
+      expect(furthest).toBeGreaterThan(1);
+      expect(furthest).toBeLessThan(6);
+      expect(Math.abs(lean(balls[2], balls[0]))).toBeLessThan(1);
+    });
+  }
+
+  it('at 50 px/s does not topple it either', () => {
+    for (const index of [0, 1, 2]) {
+      const { world, balls } = standing();
+      const { x, y } = balls[index]!;
+      const mouse = hand(world);
+      mouse.move(x - 60, y, 0);
+      run(world, 0.3);
+      mouse.move(x + 60, y, 2.4);
+      run(world, 1);
+      expect(Math.abs(lean(balls[2], balls[0]))).toBeLessThan(2);
+    }
+  });
+});
+
+describe('one ball too many', () => {
+  function four(): World {
+    const world = snowed();
+    for (const x of [420, 520, 620, 720]) world.addSnowman(x, BOX, 3, 1);
+    run(world, 1);
+    return world;
+  }
+
+  it('takes the head of the oldest snowman when nothing lies loose, and keeps the new ball', () => {
+    const world = four();
+    const [, , head] = world.balls.list;
+    world.addBall(860, BOX, 14, 0, 0);
+    const added = world.balls.list.at(-1)!;
+    run(world, 0.5);
+    expect(world.balls.list).toHaveLength(12);
+    expect(world.balls.list).not.toContain(head);
+    expect(world.balls.list).toContain(added);
+  });
+
+  it('takes a loose ball when there is one', () => {
+    const world = snowed({ maxBalls: 4 });
+    world.addSnowman(640, BOX, 3, 1);
+    world.addBall(420, BOX, 14, 0, 0);
+    const loose = world.balls.list.at(-1)!;
+    world.addBall(860, BOX, 14, 0, 0);
+    run(world, 0.5);
+    expect(world.balls.list).not.toContain(loose);
+    expect(world.balls.bonds).toHaveLength(2);
+  });
+});
+
+it('no ball of a loose heap breaks for lying high', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    let state = seed * 97;
+    const next = () => (state = (state * 16807) % 2147483647) / 2147483647;
+    const world = snowed();
+    for (let i = 0; i < 12; i++) ball(world, 610 + next() * 60, 340 - i * 22, 8 + next() * 8);
+    run(world, 8);
+    expect(breaks(world).filter((event) => event.type === 'break' && event.reason !== 'impact')).toHaveLength(0);
+  }
+});
+
+it('a ball exactly on top of a full stack rolls off', () => {
+  const { world, balls } = standing();
+  const extra = ball(world, balls[2].x, balls[2].y - balls[2].radius - 15, 14);
+  run(world, 2);
+  expect(world.balls.list).toContain(extra);
+  expect(extra.y).toBeGreaterThan(balls[1].y);
+  expect(world.balls.bonds).toHaveLength(2);
+});
+
+it('a lower limit for stacks takes the top off without breaking it', () => {
+  const { world, balls } = standing();
+  world.setSettings({ ...world.settings, maxStack: 2 });
+  run(world, 3);
+  expect(world.balls.list).toHaveLength(3);
+  expect(world.balls.bonds).toHaveLength(1);
+  expect(balls[2].y).toBeGreaterThan(balls[1].y);
+  expect(breaks(world)).toHaveLength(0);
+});

@@ -40,3 +40,8 @@ export function noise(seed: number, x: number): number {
   const to = valueAt(seed, index + 1);
   return from + (to - from) * smoothstep(0, 1, x - index);
 }
+
+/** The same angle between -π and π. */
+export function wrapAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}

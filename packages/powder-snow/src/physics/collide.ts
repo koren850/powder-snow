@@ -30,6 +30,8 @@ const CRUSH_ARM = 0.3; // lever of the crushed patch while the blow lasts, as a 
 // Such a blow also knocks a flat onto a ball, which holds it back until it has turned far enough to wear it off.
 const DENT_ARM = 0.1; // half-width of that flat as a share of the radius
 const DENT_TURN = 4; // radians
+// A snowball is not quite round, so one that cannot freeze to the ball under it never balances there.
+const LUMPY = 0.06; // rad the outline is out of true: a little more than friction between two balls holds
 const FOOT_SPEED = 20; // px/s above which a stack is under way and rolls
 const LOADED_FLAT = 0.09; // only a ball with others on top is flattened more than this
 
@@ -63,6 +65,10 @@ class ContactList {
     private readonly pool: Contact[],
     private readonly settings: Settings,
   ) {}
+
+  canFreeze(a: Ball, b: Ball): boolean {
+    return this.settings.stickiness > 0 && !onFullStack(a, b, this.settings);
+  }
 
   add(a: Ball, b: Ball | null, material: Material, normalX: number, normalY: number, gap: number, surfaceId: number) {
     const contact = (this.pool[this.count] ??= { a } as Contact);
@@ -135,7 +141,7 @@ function ballArm(a: Ball, b: Ball, settings: Settings): number {
 
 /** One that has another frozen on it stands firm from that moment, long before it has flattened. */
 function isLoadedFoot(ball: SettledBall): boolean {
-  return ball.carries && !ball.toppled && Math.hypot(ball.vx, ball.vy) < FOOT_SPEED;
+  return ball.carries && ball.balanced && Math.hypot(ball.vx, ball.vy) < FOOT_SPEED;
 }
 
 function isResting(ball: Ball): boolean {
@@ -181,7 +187,13 @@ function findPairContact(a: Ball, b: Ball, list: ContactList): void {
   if (dx * dx + dy * dy >= reach * reach) return;
   const distance = Math.hypot(dx, dy);
   // Two balls in one place are parted upwards, which is always free.
-  const normalX = distance > 0 ? dx / distance : 0;
-  const normalY = distance > 0 ? dy / distance : -1;
+  let normalX = distance > 0 ? dx / distance : 0;
+  let normalY = distance > 0 ? dy / distance : -1;
+  if (Math.abs(normalX) < LUMPY && !list.canFreeze(a, b)) {
+    const upper = a.y < b.y ? a : b;
+    const side = normalX === 0 ? Math.sign(upper.seed - 0.5) : Math.sign(normalX);
+    normalX = LUMPY * side;
+    normalY = Math.sign(normalY) * Math.sqrt(1 - LUMPY * LUMPY);
+  }
   list.add(a, b, BALL, normalX, normalY, distance - a.radius - b.radius, -1);
 }

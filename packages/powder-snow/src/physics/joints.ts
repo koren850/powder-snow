@@ -1,4 +1,5 @@
-/** When joints form, how a fresh one settles upright, and when a leaning one lets go (architecture, section 4.6). */
+/** When joints form, and when a leaning one lets go (architecture, section 4.6). */
+import { wrapAngle } from '../math';
 import type { Ball, Bond, Settings } from '../model';
 import { createBond } from './bonds';
 import { TOUCHING, type SettledBall } from './shape';
@@ -8,9 +9,6 @@ const FORM_ANGLE = (32 * Math.PI) / 180; // from straight up; further out a ball
 const FORM_SPEED = 40; // px/s between the two; faster is still a collision
 const FORM_TIME = 0.05; // s of touching before they freeze together: wet grains sinter at once
 const REFORM_TIME = 0.25; // the same for a pair that has been torn apart, so that it settles first
-const FRESH_TIME = 0.8; // s during which the upper ball can still be pressed into place
-const PRESS_RATE = 6; // 1/s towards the top
-const CALM_LOWER = 20; // px/s; a rolling lower ball does not press anything into place
 // A whole stack going over keeps its joints until it is nearly down; only a head far round the side of what still
 // stands lets go.
 const LEAN_LIMIT = (70 * Math.PI) / 180;
@@ -74,14 +72,13 @@ export class Joints {
     }
   }
 
-  /** Ages every joint, presses fresh ones upright and drops those that lean too far. */
-  age(bonds: Bond[], dt: number): void {
+  /** Drops the joints that lean too far, or hold a stack higher than allowed. */
+  drop(bonds: Bond[], dt: number, maxStack = Infinity): void {
     for (let i = bonds.length - 1; i >= 0; i--) {
       const bond = bonds[i]!;
       if (bond.a.asleep && bond.b.asleep) continue;
-      bond.age += dt;
-      pressUpright(bond, dt);
-      if (this.hasLeantTooLong(bond, dt)) bonds.splice(i, 1);
+      const tooHigh = !bond.a.held && bond.b.level >= maxStack;
+      if (this.hasLeantTooLong(bond, dt) || tooHigh) bonds.splice(i, 1);
     }
   }
 
@@ -108,25 +105,6 @@ function findWedged(contacts: readonly Contact[], count: number): Set<Ball> {
   return wedged;
 }
 
-function pressUpright(bond: Bond, dt: number): void {
-  const { a, b } = bond;
-  if (bond.age > FRESH_TIME || a.held || b.held || Math.hypot(b.vx, b.vy) > CALM_LOWER) return;
-  // One far round the side has tipped over, not just landed askew.
-  if (angleFromUp(bond.dirB + b.angle) > LEAN_LIMIT) return;
-  // The ball is moved as well as the joint, so that pressing never strains what it is pressing together.
-  const turn = wrap(-Math.PI / 2 - (bond.dirB + b.angle)) * Math.min(1, PRESS_RATE * dt);
-  bond.dirA += turn;
-  bond.dirB += turn;
-  const x = a.x - b.x;
-  const y = a.y - b.y;
-  a.x = b.x + x * Math.cos(turn) - y * Math.sin(turn);
-  a.y = b.y + x * Math.sin(turn) + y * Math.cos(turn);
-}
-
 function angleFromUp(direction: number): number {
-  return Math.abs(wrap(direction + Math.PI / 2));
-}
-
-function wrap(angle: number): number {
-  return Math.atan2(Math.sin(angle), Math.cos(angle));
+  return Math.abs(wrapAngle(direction + Math.PI / 2));
 }

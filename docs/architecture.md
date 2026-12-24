@@ -196,6 +196,8 @@ and moving elements are read every frame. All reads happen before any write.
   Its speed does not change. Surfaces have no speed in the physics, so a layout jump never flings or breaks anything.
 - **Overlap after a move:** the ball is eased out at no more than 120 px/s and cannot break from it.
 - **Width change:** the field is resampled by fraction of width, then scaled so the total area is unchanged.
+- **A narrower page** pushes the balls past its new side back in, each stack in one piece, and what is in their way
+  along with them (`physics/keep-inside.ts`). What stood past the new end of an element falls.
 
 ## 4. Physics
 
@@ -350,8 +352,13 @@ into something solid. The ball follows as a critically damped spring with
 setting can make it oscillate. This matches the measured 31 rad/s at 14 px and 24 rad/s at 20 px. Gravity does not apply. A held ball never breaks from the hand's own pull, though it can break a joint by jerking. On release it
 keeps its speed: that is the throw.
 
-A ball with others joined to it is slid, not rolled, so that the stack does not turn over like a wheel. Let go slower
-than 120 px/s, the stack is put down and stops; faster, it is thrown.
+**A stack in the hand** (`physics/carry.ts`). The held ball goes where the hand goes and the joints pull the rest along,
+so it is as true to the pointer as a ball on its own. The pull is that of one ball with the mass of the whole, halved,
+and critically damped, so a stack follows slower and never overshoots. The goal is moved so that no other ball of the
+stack is pressed into an element, or deeper into snow than it would lie. A held ball with the rest standing on it is
+held level and slid, not rolled. One from which the rest hangs turns in the grip: a wrist of twice the stiffness of the
+stack's own weight, at 0.6 of critical damping, lets it swing and come to hang straight. Let go slower than 120 px/s, the
+stack is put down and stops; faster, it is thrown.
 
 ### 4.6 Bonds
 
@@ -362,30 +369,35 @@ there, and are never put on a tumbling ball.
 Two balls get a bond when they touch, one within 32° of straight above the other, with relative speed under 40 px/s
 for 0.05 s: wet grains freeze together at once. A pair whose joint has broken under load waits 0.25 s, unless the upper
 ball carries nothing and nothing presses from the side. No bond forms on the highest ball a stack may have. It is one joint that holds position and angle. Over 0.4 s the upper ball sinks 18 % of its radius into the lower one,
-so a snowman reads as one body and not as beads. A held ball does not turn inside a joint.
+so a snowman reads as one body and not as beads, and is pressed up to 4° closer to upright. Only the joint's hold moves;
+the balls follow it, each pushed by the other. The rest of a lean stays, so a ball set down askew stays askew, and one
+whose weight the base cannot balance tips over with it. With `stickiness` 0 there are no joints at all.
 
 The angle is held by a turning spring (`18 · S · neck³` per radian, a quarter of critical damping), so a neck flexes and
-springs back. Turned further than 0.6 of what would break it (about 4°), it gives, and keeps the bend.
+springs back. Turned further than 0.6 of what would break it (about 4°), it gives, and keeps the bend, unless it is carried. The weight on a neck holds it straight besides: bending it takes up
+to `push · neck` before the ball tips on the edge of the neck, reached within 0.01 rad. Without that a tall stack would
+buckle.
 
 `load = max(pull, shear) / (neck² S) + max(0, |bending| - push · neck) / (2.2 · neck³ S)`, with
 `neck = 0.55 · min(r1, r2)` and `S = 120000 · stickiness · min(1, 0.35 + 0.65 · age)`: weight resting on a neck has to
 be overcome before bending can pull it open. Compression never breaks it, and it strengthens over one second, as
 freezing does. Above 1 the neck cracks: it goes slack, sheds a few crumbs out of its sides (3 % of the smaller ball's
 snow, taken from both balls; with `spray` 0, none) and parts after 0.06 s more of that load, or at once at 2.5; a crack that is let be
-freezes again. While it is fresh (0.8 s) and the lower ball is calm, the upper ball slides towards the top, as if
-pressed into place, so stacks stand upright. A ball put on more than 32° off the top gets no bond and rolls off, and a
+freezes again. A ball put on more than 32° off the top gets no bond and rolls off, and a
 bond on a standing stack that leans more than 70° for 0.12 s lets go. A pair wedged from the side in a heap waits four
 times longer for each joint between them that broke under load, so that a heap can come to rest. With these numbers a
 hanging 9 px ball uses 40 % of its joint.
 
 **The foot** (`physics/foot.ts`). The lowest ball of a stack, once calm on snow or an element, stands on two points:
 the ends of a flat half its radius to each side. Each is a damped spring which only pushes, with a friction of 1 that
-drags its grip along when it slides. Their stiffness gives the stack 7 times what its own weight needs to stay up.
+drags its grip along when it slides. Their stiffness gives the stack 7 times what its own weight needs to stay up. They are implicit, and solved in turn
+with the joints, so that a light ball carries one of 27 times its mass without being shaken.
 Sway, rocking about one edge and toppling follow: with three balls it rights itself from 17° and falls from further.
 The contacts under such a ball still say what it rests on and whether it breaks, but carry nothing. A foot keeps to the
 line it packed when it was planted, and follows the snow down only where both ends have lost it, or one end has been
 dug out from under; that end then bears at the edge of what is left. It is taken away when the ball is held, carries
-nothing, leaves the ground or has turned a radian. A stack on its foot sits in the slow wind near the ground and feels
+nothing, leaves the ground or has turned a radian, and only planted where the weight of the stack lies over the flat:
+one that has gone over has its weight beside its base. A stack on its foot sits in the slow wind near the ground and feels
 0.7 of its speed, so a gale leans a snowman about 2°. For a visitor who asks for less motion, what stands on a foot
 loses its speed at 20 a second and comes back without swinging past.
 
@@ -395,9 +407,12 @@ flat there. A rolling or held ball is round.
 **Broken balls leave soft mounds.** Fresh crumbs slump: no peak sharper than 1 px of height difference between
 neighbouring columns 6 px apart may remain a second after landing.
 
-A joint that lets go emits no event; the `'bond'` break reason is reserved.
+A joint that lets go emits no event; the `'bond'` and `'stack'` break reasons are reserved.
 
-A stack higher than `maxStack` collapses. Above `maxBalls` the oldest ball breaks. A ball stops growing at
+No joint forms above `maxStack` balls, and one that is there because the setting was lowered lets go. Snowballs are not
+quite round, so a ball that cannot freeze to the one under it never balances on it: contacts between such two are at
+least 0.06 rad off upright. Above `maxBalls` the oldest loose ball breaks, or the top of the oldest stack if none lies
+loose; never the newest ball, nor what the hand carries. A ball stops growing at
 `maxRadius`; one left above it, because the setting was lowered, collapses, unless it is held.
 
 ### 4.7 Sleeping
@@ -600,12 +615,13 @@ video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an
 - A hovering mouse or pen reaches snow `6 + 9 · ploughSize` px below it, since its own plough has just cut there.
 - Gathering stops at `maxRadius`. A just-released ball is not pushed until the pointer leaves it. A push outlasts the
   last movement by 0.05 s. A pointer that reappears over 40 px away after 0.25 s ploughs no line to get there.
-- **Carrying a stack:** the hand pulls a joined ball with a quarter of the usual stiffness, and joints take ten times
-  more while their stack is held, so that a brisk hand does not tear off the base. Let go, they are as weak as before.
+- **Carrying a stack:** see section 4.5. Joints take ten times more while their stack stands on the held ball and 25
+  times more while it hangs from it, so that a brisk hand does not tear it apart. Let go, they are as weak as before.
 - **Push:** only while moving into the ball, at most 600 px/s and `3 · GRAVITY` of acceleration, no bounce, and only
   sideways when the ball is resting on something. A pointer that enters a ball and leaves the
-  other side within 0.1 s is a swipe, and strikes it with a tenth of its speed. Balls frozen into a stack ignore the
-  push and only give way to a swipe, so that a hand can come near a snowman and pick it up.
+  other side within 0.1 s is a swipe, and strikes it with a tenth of its speed. A stack only leans away from
+  a push, wherever it is touched: the push has, at most, the turning that would lift one end of its foot. It falls to
+  a swipe. So a hand can come near a snowman and pick it up.
 - While holding, cancel `selectstart`, `dragstart` and `contextmenu`. After a drag over 4 px, swallow the next
   `click`, so a throw across a link does not follow it.
 - The cursor is `grab` over snow or a ball and `grabbing` while holding, set on the target and restored.
@@ -825,14 +841,14 @@ export function correctOverlap(contact: Contact, h: number, gravity: number): vo
 export function findContacts(balls: readonly Ball[], scene: Scene, settings: Settings, pool: Contact[]): number;
 // bonds.ts
 export function createBond(a: Ball, b: Ball): Bond;
-export function prepareBond(bond: Bond, h: number): void;
+export function prepareBond(bond: Bond, h: number, stickiness: number): void;
 export function solveBond(bond: Bond): void;
 export function bondLoad(bond: Bond, h: number, stickiness: number): number; // above 1 it breaks
 // hand-forces.ts
-export function applyGrip(grip: Grip, joined: boolean, scene: Scene, settings: Settings, h: number): void;
+export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void;
 export function applyPusher(
   balls: readonly Ball[],
-  isJoined: (ball: Ball) => boolean,
+  mostPush: (ball: Ball, into: number) => number, // px/s², with the pointer this share of the way into the ball
   pusher: Pusher,
   trail: readonly Point[],
   h: number,
@@ -909,7 +925,7 @@ export function stepGrains(
 ): void; // lands with addSnow; glances off balls
 ```
 
-Further files in `physics/`: `snow-contacts`, `joints`, `forces`, `rest`, `breaking`, `burst`, `limits`, `placing`,
+Further files in `physics/`: `foot`, `carry`, `stack`, `keep-inside`, `snow-contacts`, `joints`, `forces`, `rest`, `breaking`, `burst`, `limits`, `placing`,
 `surfaces`, `shape`.
 
 When the crumb store is full, new area is added to an existing crumb, so none is lost.

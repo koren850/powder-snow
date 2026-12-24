@@ -17,6 +17,11 @@ First version.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.
 - A snowman sways, rocks and topples in one piece; its necks bend, crack and shed crumbs, and each face stays on its
   own ball.
+- Any ball stands on any other it can balance on: a big head on a small body stays there, a ball set down askew stays
+  askew, and a stack that cannot stand tips over in one piece.
+- A snowman picked up by any of its balls stays at the pointer, swings and hangs straight, stands again when put down,
+  and leans away from a pointer that brushes it.
+- Balls are never lost when the page or a box gets narrower, and one ball too many never costs a snowman its base.
 - Snow that gives way (`compaction`): balls leave craters with rims and grooves, and deep powder saves a falling ball.
   Off in `claude-style`.
 - Snow that freezes together (`cling`): cut walls stand crisp, narrow things wear tall loaves, and heavy lips break

@@ -108,8 +108,8 @@ snow.addSnowman({ x: 300 });
 // off() stops listening
 ```
 
-`snowman` fires when a stack of three or more balls first forms. `reason` is `'impact'`, `'size'`, `'limit'` (too many
-balls) or `'stack'` (too tall). Positions are CSS pixels inside the target (for a page: document coordinates).
+`snowman` fires when a stack of three or more balls first forms. `reason` is `'impact'`, `'size'` or `'limit'`
+(too many balls). Positions are CSS pixels inside the target (for a page: document coordinates).
 
 ## React
 

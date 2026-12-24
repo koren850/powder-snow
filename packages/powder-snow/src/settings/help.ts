@@ -170,7 +170,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   maxBalls: {
     label: 'Most balls',
     short: 'How many balls can exist at once.',
-    more: 'Snowmen count too. Over the limit, the oldest ball that is not held falls apart.',
+    more: 'Snowmen count too. Over the limit, the oldest loose ball falls apart, or the head of the oldest snowman if none lies loose.',
     low: 3,
     high: 40,
   },
@@ -178,14 +178,14 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   stickiness: {
     label: 'Stickiness',
     short: 'How strongly snow clings to snow.',
-    more: 'A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and stacks only balance. Above 1× a broken ball leaves big lumps, and some of it stays on walls.',
+    more: 'A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and every stack falls apart. Above 1× a broken ball leaves big lumps, and some of it stays on walls.',
     low: 0.1,
     high: 5,
   },
   maxStack: {
     label: 'Tallest stack',
     short: 'How many balls can be stacked.',
-    more: 'A ball that ends up higher than this falls apart. At 1 nothing can be stacked, so there are no snowmen.',
+    more: 'A ball put on top of a full stack rolls off. At 1 nothing can be stacked, so there are no snowmen.',
     low: 2,
     high: 8,
   },

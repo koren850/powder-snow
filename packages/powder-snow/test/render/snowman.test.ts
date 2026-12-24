@@ -35,6 +35,12 @@ describe('who wears the face', () => {
     expect(findSnowmen([a, b], [{ a, b } as Bond])).toEqual([]);
   });
 
+  it('stays with a joined stack while a loose ball rolls over its top', () => {
+    const [body, head, passing] = [ball(100, 100, 20, 1), ball(100, 68, 14, 2), ball(104, 42, 12, 3)];
+    const bonds = [{ a: head, b: body } as Bond];
+    expect(findSnowmen([body, head, passing], bonds)).toEqual([{ head, body, balls: 2 }]);
+  });
+
   it('keeps two snowmen apart', () => {
     const balls = [ball(100, 100, 20, 1), ball(100, 68, 14, 2), ball(300, 100, 20, 1), ball(300, 68, 14, 2)];
     expect(findSnowmen(balls).map((snowman) => snowman.body.x)).toEqual([100, 300]);

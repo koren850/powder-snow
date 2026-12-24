@@ -4,6 +4,7 @@ import { CELL, type Ledger, type Scene, type Settings, type Spill, type Surface,
 import { applyStartDepth, setCapacity } from '../snow/capacity';
 import { createField, layoutField, totalArea } from '../snow/field';
 import type { BallSet } from './balls';
+import { keepInside } from './keep-inside';
 
 const GROUND_ID = 0;
 const GROUND_THICKNESS = 1000; // px below the content; thick enough that nothing gets past it
@@ -43,6 +44,7 @@ export function fitGround(world: SurfaceWorld, width: number, height: number, gr
     if (old.width !== width) layoutField(old.field!, width, 0);
     old.width = width;
   }
+  keepInside(balls.list, balls.bonds, width);
   refreshCapacity(world);
 }
 
