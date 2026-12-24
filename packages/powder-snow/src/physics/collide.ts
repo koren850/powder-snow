@@ -80,6 +80,7 @@ class ContactList {
     const quiet = contact.closing <= GRAVITY * this.settings.gravity * QUIET_FALL;
     contact.bounce = quiet ? 0 : this.settings.bounce;
     contact.blow = false;
+    contact.spare = false;
     if (b && gap <= TOUCHING) (a as SettledBall).tumbled = (b as SettledBall).tumbled = true;
     if (onFullStack(a, b, this.settings)) {
       // Nothing clings on top of the highest stack allowed, or it would stay there only to break.
@@ -92,6 +93,8 @@ class ContactList {
       contact.friction = Math.max(contact.friction, CRUSH_FRICTION * this.settings.friction);
       contact.rollArm = Math.max(contact.rollArm, CRUSH_ARM * Math.min(a.radius, b?.radius ?? a.radius));
     }
+    // The hand bears a carried stack: what it brushes on the way down must not catch its lowest ball.
+    if (a.held && (a as SettledBall).carries) contact.friction = contact.rollArm = 0;
     contact.normalImpulse = 0;
     contact.tangentImpulse = 0;
     contact.rollImpulse = 0;
@@ -132,7 +135,7 @@ function ballArm(a: Ball, b: Ball, settings: Settings): number {
 
 /** One that has another frozen on it stands firm from that moment, long before it has flattened. */
 function isLoadedFoot(ball: SettledBall): boolean {
-  return ball.carries && Math.hypot(ball.vx, ball.vy) < FOOT_SPEED;
+  return ball.carries && !ball.toppled && Math.hypot(ball.vx, ball.vy) < FOOT_SPEED;
 }
 
 function isResting(ball: Ball): boolean {

@@ -95,6 +95,8 @@ describe('a quick swipe of the pointer', () => {
     it(`knocks a snowman apart at ${pace} px/s`, () => {
       const world = standing(550, 3);
       swipe(world, 1, pace);
+      // It may go over as one and burst where it lands, which takes it a second.
+      run(world, 1);
       expect(world.balls.bonds.length).toBeLessThan(2);
     });
   }

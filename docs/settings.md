@@ -72,7 +72,7 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 | `airDrag` | 0 to 20 (step 0.5) × | `1` | How strongly air slows balls and wind pushes balls and crumbs. Small balls feel it more than big ones. At 0 balls and crumbs fly as in empty space and ignore the wind. |
 | `timeScale` | 0 to 4 (step 0.1) × | `1` | Speed of the whole scene. Below 1× is slow motion, good for watching a ball break. At 0 nothing moves, not even what you drag. |
 | `theme` | auto, dark, light | `"auto"` | Snow colors for a dark or a light page. "auto" looks at the background behind the snow. "dark" gives off-white snow, "light" a bluish one. |
-| `reducedMotion` | respect, ignore | `"respect"` | What to do for visitors who ask for less motion. "respect" hides falling flakes, gusts and spray for them. Lying snow still shows and responds to touch. |
+| `reducedMotion` | respect, ignore | `"respect"` | What to do for visitors who ask for less motion. "respect" hides falling flakes, gusts and spray for them. Lying snow still shows and responds to touch, and a nudged snowman settles without swaying. |
 
 ## Presets
 

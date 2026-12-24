@@ -22,6 +22,7 @@ export interface Contact {
   surfaceId: number; // -1 for a ball or a side wall
   soft: boolean; // snow, corrected straight up
   blow: boolean; // a landing that crushes the snow where the two meet
+  spare: boolean; // found, but something else holds the ball: not solved
   closing: number; // px/s towards each other when found
   normalImpulse: number;
   tangentImpulse: number;

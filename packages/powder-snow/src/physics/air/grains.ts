@@ -179,10 +179,11 @@ function outsideOne(surface: Surface, x: number, y: number): { x: number; y: num
  */
 function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: number, fromY: number): void {
   for (const ball of balls) {
-    const startX = fromX - ball.x;
-    const startY = fromY - ball.y;
-    const moveX = grains.x[i]! - fromX;
-    const moveY = grains.y[i]! - fromY;
+    // Seen from the ball: one that sways or falls into a crumb meets it as surely as the other way round.
+    const startX = fromX - ball.previousX;
+    const startY = fromY - ball.previousY;
+    const moveX = grains.x[i]! - ball.x - startX;
+    const moveY = grains.y[i]! - ball.y - startY;
     const radius = ball.radius;
     // Most balls are nowhere near, which is cheap to tell.
     if (Math.abs(startX) > radius + Math.abs(moveX) || Math.abs(startY) > radius + Math.abs(moveY)) continue;

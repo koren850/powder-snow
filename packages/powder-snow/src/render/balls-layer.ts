@@ -3,13 +3,15 @@ import { CELL, type Ball, type Bond, type Settings, type Surface } from '../mode
 import { createContactShadows, gapBelow, type Contact } from './ball-contact';
 import { flatLine } from './ball-shape';
 import { createBallSprites } from './ball-sprites';
-import { findSnowmen, type Snowman } from './snowman-layout';
+import { findSnowmen } from './snowman-layout';
 import { drawArms, drawFace, drawScarf, isWaving, waveAngle } from './snowman-features';
 import type { Theme } from './theme';
+import { uprightOf, Wardrobe, type Worn } from './worn';
 
 const FOOTING_WIDTH = 0.85; // half the width of the snow over a resting ball's foot, in radii
 const FOOTING_HEIGHT = 0.15; // how far up the ball it reaches, in radii
 const FOOTING_DEPTH = 2; // px of snow under which there is nothing to sit in
+const TILT_SEEN = 0.03; // rad of rocking under which the flat is drawn level
 const SETTLED_FLAT = 0.08; // the flatness of a ball that has fully settled
 
 /** Where the ball is between its last two steps. */
@@ -76,13 +78,27 @@ export function createBallPainter(): {
   let sprites: ReturnType<typeof createBallSprites> | null = null;
   let spriteTheme: Theme | null = null;
   let drawShadows: ReturnType<typeof createContactShadows> | null = null;
-  // When each head's face appeared. It outlasts the time a snowman waits out of sight, or it would wave at every return.
-  const appeared = new WeakMap<Ball, number>();
+  const wardrobe = new Wardrobe();
   let waving = false;
 
   function drawBall(context: CanvasRenderingContext2D, ball: Ball, settings: Settings, alpha: number): void {
     const { x, y, angle } = between(ball, alpha);
     const sprite = sprites!.spriteFor(ball, angle, context.getTransform().a, settings.shading);
+    // A stack that rocks takes the flat under it along: the cut turns about the ball's middle.
+    const tilted = Math.abs(ball.flatTurn) > TILT_SEEN && ball.flat > 0;
+    if (tilted) {
+      context.save();
+      context.translate(x, y);
+      context.rotate(ball.flatTurn);
+      const below = flatLine(ball) * ball.radius;
+      const clip = new Path2D();
+      clip.rect(-sprite.half, -sprite.half, 2 * sprite.half, sprite.half + below);
+      context.clip(clip);
+      context.rotate(-ball.flatTurn);
+      context.drawImage(sprite.canvas, -sprite.half, -sprite.half, 2 * sprite.half, 2 * sprite.half);
+      context.restore();
+      return;
+    }
     // Cutting the picture off below is what makes a resting ball flat.
     const shown = Math.min(1, (sprite.half + flatLine(ball) * ball.radius) / (2 * sprite.half));
     const size = 2 * sprite.half;
@@ -99,31 +115,26 @@ export function createBallPainter(): {
     );
   }
 
-  function drawSnowman(
+  function drawWorn(
     context: CanvasRenderingContext2D,
-    snowman: Snowman,
+    worn: Worn,
     theme: Theme,
     alpha: number,
     time: number | undefined,
   ): void {
-    const head = between(snowman.head, alpha);
-    const body = between(snowman.body, alpha);
-    const tilt = Math.atan2(head.x - body.x, body.y - head.y);
-    if (time !== undefined && !appeared.has(snowman.head)) appeared.set(snowman.head, time);
-    const age = time === undefined ? Infinity : time - appeared.get(snowman.head)!;
-    waving ||= isWaving(age);
-
+    const { x, y } = between(worn.ball, alpha);
+    const age = time === undefined ? Infinity : time - worn.appeared;
     context.save();
-    context.translate(body.x, body.y);
-    context.rotate(tilt);
-    drawArms(context, snowman.body.radius, waveAngle(age));
-    context.restore();
-
-    context.save();
-    context.translate(head.x, head.y);
-    context.rotate(tilt);
-    if (snowman.balls >= 3) drawScarf(context, snowman.head.radius, theme);
-    drawFace(context, snowman.head.radius, theme);
+    context.globalAlpha = worn.opacity;
+    context.translate(x, y);
+    context.rotate(uprightOf(worn));
+    if (worn.part === 'arms') {
+      waving ||= isWaving(age);
+      drawArms(context, worn.ball.radius, waveAngle(age));
+    } else {
+      if (worn.scarf) drawScarf(context, worn.ball.radius, theme);
+      drawFace(context, worn.ball.radius, theme);
+    }
     context.restore();
   }
 
@@ -135,7 +146,7 @@ export function createBallPainter(): {
         spriteTheme = theme;
       }
       waving = false;
-      const snowmen = findSnowmen(balls, bonds);
+      const worn = settings.snowmanFace ? wardrobe.dress(findSnowmen(balls, bonds), balls, bonds ?? [], time) : [];
       // Lower balls first, so that a head lies over its body.
       const ordered = [...balls].sort((a, b) => a.level - b.level);
       let contacts: Contact[] = [];
@@ -151,9 +162,11 @@ export function createBallPainter(): {
           contacts = [];
         }
       }
-      if (settings.snowmanFace) {
-        for (const snowman of snowmen) drawSnowman(context, snowman, theme, alpha, time);
+      // All the arms first, so that a face is never behind one.
+      for (const part of ['arms', 'face'] as const) {
+        for (const one of worn) if (one.part === part) drawWorn(context, one, theme, alpha, time);
       }
+      waving ||= settings.snowmanFace && wardrobe.changing;
       sprites.forget(new Set(balls.map((ball) => ball.id)));
     },
     get waving() {

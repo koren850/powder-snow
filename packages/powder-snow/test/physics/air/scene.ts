@@ -36,6 +36,6 @@ export function ground(): Surface {
 
 export function ball(x: number, y: number, radius: number, vx = 0): Ball {
   const still = { angle: 0, vy: 0, spin: 0, previousX: x, previousY: y, previousAngle: 0 };
-  const state = { support: 0, level: 1, held: false, asleep: false, calmFor: 0, seed: 0, flat: 0 };
+  const state = { support: 0, level: 1, held: false, asleep: false, calmFor: 0, seed: 0, flat: 0, flatTurn: 0 };
   return { id: 1, x, y, vx, radius, area: areaForRadius(radius), mass: radius ** 3, inertia: 1, ...still, ...state };
 }

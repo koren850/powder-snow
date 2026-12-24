@@ -217,6 +217,7 @@ export class World implements HandContext {
 
   private applySettings(): void {
     this.settings = this.isQuiet() ? { ...this.chosen, gustiness: 0, spray: 0 } : this.chosen;
+    this.balls.steady = this.isQuiet();
   }
 
   private moveLyingSnow(): void {

@@ -290,7 +290,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   reducedMotion: {
     label: 'Reduced motion',
     short: 'What to do for visitors who ask for less motion.',
-    more: '"respect" hides falling flakes, gusts and spray for them. Lying snow still shows and responds to touch.',
+    more: '"respect" hides falling flakes, gusts and spray for them. Lying snow still shows and responds to touch, and a nudged snowman settles without swaying.',
   },
 };
 

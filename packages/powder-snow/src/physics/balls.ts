@@ -1,27 +1,46 @@
 /** All balls and their joints, and one step of their lives (architecture, section 4.2, steps 3 to 5). */
-import { GRAVITY } from '../model';
-import type { Air, Ball, Bond, BreakReason, Grip, Ledger, Pusher, Scene, Settings, Spill, WorldEvent } from '../model';
-import { bondLoad, prepareBond, solveBond } from './bonds';
+import type {
+  Air,
+  Ball,
+  Bond,
+  BreakReason,
+  Grains,
+  Grip,
+  Ledger,
+  Pusher,
+  Scene,
+  Settings,
+  Spill,
+  WorldEvent,
+} from '../model';
+import { GRAIN, GRAVITY } from '../model';
+import { emitGrain } from './air/grains';
+import { bondLoad, crackBond, neckRim, prepareBond, solveBond, yieldBond } from './bonds';
 import { checkImpact, type Broken, type Hit } from './breaking';
 import { crumble, type Debris } from './burst';
 import { findContacts } from './collide';
+import { isFooted, standOn, updateFeet } from './foot';
 import { rollUp, stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
 import { applyGrip, applyPusher, type Point } from './hand-forces';
 import { Joints, pairKey } from './joints';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
-import { setBallArea, TOUCHING, type SettledBall } from './shape';
+import { setBallArea, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
 import { correctOverlap, solveContact, type Contact } from './solver';
 
 export { setBallArea };
 
 const SUBSTEPS = 8;
 const HELD_STRENGTH = 10; // times what a joint takes while its stack is carried, or a brisk hand would tear off the base
+const STEADYING = 20; // 1/s of a footed stack's speed taken away for less motion: close to critical for its rock
 const SWIPE_STEPS = 6; // 0.1 s; a pointer that takes longer to cross a ball is pushing it, not swiping
 const ITERATIONS = 8; // passes of the solver per substep; enough for a stack of twelve to stand
 const UNDISTURBING_SPEED = 5; // px/s; anything faster wakes a sleeping ball it touches
 const SET_DOWN_SPEED = 120; // px/s; a stack let go slower than this is put down, faster it is thrown
+const CHIPPED = 0.03; // share of the smaller ball's snow that a crack or a break sheds
+const CHIPS = 8;
+const CHIP_SPEED = 90; // px/s
 
 export class BallSet {
   readonly list: Ball[] = [];
@@ -29,6 +48,7 @@ export class BallSet {
   readonly waiting = new Map<number, { balls: Ball[]; bonds: Bond[] }>(); // by the hidden surface they rest on
   grip: Grip | null = null;
   pusher: Pusher | null = null;
+  steady = false; // for a visitor who asks for less motion: a stack comes back without swaying to and fro
 
   private readonly random: () => number;
   private readonly joints = new Joints();
@@ -76,6 +96,7 @@ export class BallSet {
       calmFor: 0,
       seed: this.random(),
       flat: 0,
+      flatTurn: 0,
       group: 0,
       restLine: 0,
       tailX: 0,
@@ -85,6 +106,9 @@ export class BallSet {
       stillY: y,
       stillAngle: 0,
       dent: 0,
+      foot: null,
+      sheltered: false,
+      toppled: false,
     };
     setBallArea(ball, area);
     this.list.push(ball);
@@ -125,6 +149,8 @@ export class BallSet {
     wake(ball, this.settled());
     this.joints.forgive(ball);
     ball.held = true;
+    (ball as SettledBall).foot = null;
+    (ball as SettledBall).toppled = false;
     ball.support = -1;
     ball.level = 1;
     (ball as SettledBall).dent = 0; // the hand packs it round again
@@ -236,6 +262,7 @@ export class BallSet {
     this.joints.form(this.contacts, this.contactCount, this.bonds, settings, dt);
     this.joints.age(this.bonds, dt);
     this.markCarriers();
+    updateFeet(this.settled(), this.bonds, scene, settings);
     enforceLimits(this, settings, events);
     this.snowmen.announce(this.list, this.bonds, events);
     fallAsleep(this.settled(), links, scene);
@@ -260,10 +287,12 @@ export class BallSet {
   }
 
   private substep(h: number, scene: Scene, air: Air, settings: Settings, spill: Spill, events: WorldEvent[]): void {
-    for (const ball of this.list) {
-      if (!ball.asleep && !ball.held) applyGravityAndAir(ball, air, settings, h);
+    for (const ball of this.settled()) {
+      if (!ball.asleep && !ball.held) applyGravityAndAir(ball, air, settings, h, ball.sheltered);
     }
     if (this.grip) applyGrip(this.grip, this.isJoined(this.grip.ball), scene, settings, h);
+    if (this.steady) this.stopSwaying(h);
+    for (const ball of this.settled()) if (!ball.asleep) standOn(ball, scene, settings, h);
     if (this.pusher) {
       applyPusher(this.list, (ball) => this.isJoined(ball), this.pusher, this.pusherTrail, h);
       this.wakePushed();
@@ -271,6 +300,7 @@ export class BallSet {
 
     this.findContacts(h, scene, settings);
     this.findBroken(h, scene, settings);
+    this.leaveToFeet();
     this.solve(h, settings);
 
     for (const ball of this.list) {
@@ -283,11 +313,23 @@ export class BallSet {
       ball.angle += ball.spin * h;
     }
     const gravity = GRAVITY * settings.gravity;
-    for (let i = 0; i < this.contactCount; i++) correctOverlap(this.contacts[i]!, h, gravity);
+    for (let i = 0; i < this.contactCount; i++) {
+      if (!this.contacts[i]!.spare) correctOverlap(this.contacts[i]!, h, gravity);
+    }
 
     for (const [ball, hit] of this.broken) this.crumbleAway(ball, hit, 'impact', events);
     // Every substep, so that a rolling ball ploughs into loose snow before it can run up it like a ramp.
     stampBalls(this.list, scene, settings, spill, this.grip);
+  }
+
+  /** Takes the speed out of whatever stands on a foot, so that it comes back without swinging past. */
+  private stopSwaying(h: number): void {
+    const keep = 1 - STEADYING * h;
+    for (const ball of this.settled()) {
+      if (ball.asleep || !ball.sheltered) continue;
+      ball.vx *= keep;
+      ball.spin *= keep;
+    }
   }
 
   private isJoined(ball: Ball): boolean {
@@ -341,6 +383,17 @@ export class BallSet {
     return kept;
   }
 
+  /**
+   * A ball on its feet is held up by them alone. The contacts under it have done their other work, saying what holds
+   * it and how hard it was hit, and take no part in the solving.
+   */
+  private leaveToFeet(): void {
+    for (let i = 0; i < this.contactCount; i++) {
+      const contact = this.contacts[i]!;
+      contact.spare = !contact.b && contact.normalY < SUPPORTING_NORMAL && isFooted(contact.a);
+    }
+  }
+
   /** Notes the balls this substep's hits will break, before the hits are solved. */
   private findBroken(h: number, scene: Scene, settings: Settings): void {
     this.broken.clear();
@@ -353,18 +406,27 @@ export class BallSet {
     const bonds = this.awakeBonds;
     bonds.length = 0;
     for (const bond of this.bonds) if (!bond.a.asleep || !bond.b.asleep) bonds.push(bond);
-    for (const bond of bonds) prepareBond(bond, h);
+    const carried = this.grip && bonds.length > 0 ? this.withJoined([this.grip.ball]) : null;
+    const strengthOf = (bond: Bond) => settings.stickiness * (carried?.has(bond.a) ? HELD_STRENGTH : 1);
+    // A carried stack is held firm in its bending too, or it would sag as it is lifted.
+    for (const bond of bonds) prepareBond(bond, h, strengthOf(bond));
     for (let iteration = 0; iteration < ITERATIONS; iteration++) {
       for (const bond of bonds) solveBond(bond);
-      for (let i = 0; i < this.contactCount; i++) solveContact(this.contacts[i]!, h);
+      for (let i = 0; i < this.contactCount; i++) {
+        if (!this.contacts[i]!.spare) solveContact(this.contacts[i]!, h);
+      }
     }
-    const carried = this.grip && bonds.length > 0 ? this.withJoined([this.grip.ball]) : null;
-    for (const bond of bonds) {
-      const strength = settings.stickiness * (carried?.has(bond.a) ? HELD_STRENGTH : 1);
-      if (bondLoad(bond, h, strength) <= 1) continue;
-      this.joints.tear(bond);
-      this.bonds.splice(this.bonds.indexOf(bond), 1);
-    }
+    for (const bond of bonds) this.strain(bond, h, strengthOf(bond));
+  }
+
+  private strain(bond: Bond, h: number, strength: number): void {
+    yieldBond(bond, h);
+    const { chips, parted } = crackBond(bond, bondLoad(bond, h, strength), h);
+    // With no spray asked for, a neck cracks without throwing anything, and keeps its snow.
+    if (chips && this.around.settings.spray > 0) chip(bond, this.debris.grains, this.random);
+    if (!parted) return;
+    this.joints.tear(bond);
+    this.bonds.splice(this.bonds.indexOf(bond), 1);
   }
 
   private rest(dt: number): Link[] {
@@ -394,6 +456,21 @@ export class BallSet {
     events.push({ type: 'break', x: ball.x, y: ball.y, radius: ball.radius, reason });
     crumble(ball, hit, this.debris, this.around.scene, this.around.settings, this.random);
     this.remove(ball);
+  }
+}
+
+/** A cracking neck spits a few crumbs out of both sides, taken from the two balls it joined. */
+function chip(bond: Bond, grains: Grains, random: () => number): void {
+  const { a, b } = bond;
+  const area = CHIPPED * Math.min(a.area, b.area);
+  for (const ball of [a, b]) setBallArea(ball, ball.area - area / 2);
+  for (let crumb = 0; crumb < CHIPS; crumb++) {
+    const { x, y, outX, outY } = neckRim(bond, crumb % 2 === 0 ? -1 : 1);
+    const speed = CHIP_SPEED * (0.3 + 0.7 * random());
+    const vx = (a.vx + b.vx) / 2 + outX * speed;
+    const vy = (a.vy + b.vy) / 2 + outY * speed - random() * CHIP_SPEED * 0.5;
+    // Just clear of both outlines, so that they glance off the balls and do not fly through them.
+    emitGrain(grains, x + outX, y + outY, vx, vy, area / CHIPS, GRAIN.fine);
   }
 }
 

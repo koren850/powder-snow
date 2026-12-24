@@ -11,7 +11,9 @@ const REFORM_TIME = 0.25; // the same for a pair that has been torn apart, so th
 const FRESH_TIME = 0.8; // s during which the upper ball can still be pressed into place
 const PRESS_RATE = 6; // 1/s towards the top
 const CALM_LOWER = 20; // px/s; a rolling lower ball does not press anything into place
-const LEAN_LIMIT = (40 * Math.PI) / 180;
+// A whole stack going over keeps its joints until it is nearly down; only a head far round the side of what still
+// stands lets go.
+const LEAN_LIMIT = (70 * Math.PI) / 180;
 const LEAN_TIME = 0.12; // s beyond the limit, so that a single jolt does not count
 // Wedged in a heap, a pair can freeze, be torn apart by its neighbours and freeze again for minutes, never resting.
 const PATIENCE = 4; // times longer a wedged pair must lie together for each joint between them that broke under load
@@ -109,6 +111,8 @@ function findWedged(contacts: readonly Contact[], count: number): Set<Ball> {
 function pressUpright(bond: Bond, dt: number): void {
   const { a, b } = bond;
   if (bond.age > FRESH_TIME || a.held || b.held || Math.hypot(b.vx, b.vy) > CALM_LOWER) return;
+  // One far round the side has tipped over, not just landed askew.
+  if (angleFromUp(bond.dirB + b.angle) > LEAN_LIMIT) return;
   // The ball is moved as well as the joint, so that pressing never strains what it is pressing together.
   const turn = wrap(-Math.PI / 2 - (bond.dirB + b.angle)) * Math.min(1, PRESS_RATE * dt);
   bond.dirA += turn;

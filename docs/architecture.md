@@ -246,7 +246,7 @@ Contacts are solved with accumulated impulses.
 Two balls under 40 px/s of each other cling while `stickiness > 0` (rolling arm `0.65 r`), so that one set on
 another does not roll off before a joint forms; moving faster, `c` is 0.04. A base has a rolling arm of its whole
 radius once it is flattened more than 9 %, or from the moment another ball is joined on top of it while it moves at
-under 20 px/s, so a snowman stands from the first and through a gusty wind. A ball resting on the highest ball a stack
+under 20 px/s; a base that then stands on its foot (4.6) is held by that instead. A ball resting on the highest ball a stack
 may have gets neither friction nor rolling arm from it, and slides off.
 
 **A blow crushes.** Snow that meets hard packs and locks where it met. A contact closing at over 90 px/s, and at over
@@ -341,20 +341,38 @@ than 120 px/s, the stack is put down and stops; faster, it is thrown.
 ### 4.6 Bonds
 
 A ball counts as standing on another only within 60° of straight above it; further to the side it leans against it,
-adds no height to a stack and wears no face.
+adds no height to a stack and wears no face. A face and arms belong to the ball they appeared on: they fade in and out
+there, and are never put on a tumbling ball.
 
 Two balls get a bond when they touch, one within 32° of straight above the other, with relative speed under 40 px/s
 for 0.05 s: wet grains freeze together at once. A pair whose joint has broken under load waits 0.25 s, unless the upper
 ball carries nothing and nothing presses from the side. No bond forms on the highest ball a stack may have. It is one joint that holds position and angle. Over 0.4 s the upper ball sinks 18 % of its radius into the lower one,
 so a snowman reads as one body and not as beads. A held ball does not turn inside a joint.
 
-`load = max(pull, shear) / (neck² S) + bending / (1.6 · neck³ S)`, with `neck = 0.55 · min(r1, r2)` and
-`S = 120000 · stickiness · min(1, 0.35 + 0.65 · age)`. Above 1 it breaks. Compression never breaks it, and it
-strengthens over one second, as freezing does. While it is fresh (0.8 s) and the lower ball is calm, the upper ball slides
-towards the top, as if pressed into place, so stacks stand upright. A ball put on more than 32° off the top gets no
-bond and rolls off, and a bond on a standing stack that leans more than 40° for 0.12 s lets go. A pair wedged from
-the side in a heap waits four times longer for each joint between them that broke under load, so that a heap can come
-to rest. With these numbers a hanging 9 px ball uses 40 % of its joint.
+The angle is held by a turning spring (`18 · S · neck³` per radian, a quarter of critical damping), so a neck flexes and
+springs back. Turned further than 0.6 of what would break it (about 4°), it gives, and keeps the bend.
+
+`load = max(pull, shear) / (neck² S) + max(0, |bending| - push · neck) / (2.2 · neck³ S)`, with
+`neck = 0.55 · min(r1, r2)` and `S = 120000 · stickiness · min(1, 0.35 + 0.65 · age)`: weight resting on a neck has to
+be overcome before bending can pull it open. Compression never breaks it, and it strengthens over one second, as
+freezing does. Above 1 the neck cracks: it goes slack, sheds a few crumbs out of its sides (3 % of the smaller ball's
+snow, taken from both balls; with `spray` 0, none) and parts after 0.06 s more of that load, or at once at 2.5; a crack that is let be
+freezes again. While it is fresh (0.8 s) and the lower ball is calm, the upper ball slides towards the top, as if
+pressed into place, so stacks stand upright. A ball put on more than 32° off the top gets no bond and rolls off, and a
+bond on a standing stack that leans more than 70° for 0.12 s lets go. A pair wedged from the side in a heap waits four
+times longer for each joint between them that broke under load, so that a heap can come to rest. With these numbers a
+hanging 9 px ball uses 40 % of its joint.
+
+**The foot** (`physics/foot.ts`). The lowest ball of a stack, once calm on snow or an element, stands on two points:
+the ends of a flat half its radius to each side. Each is a damped spring which only pushes, with a friction of 1 that
+drags its grip along when it slides. Their stiffness gives the stack 7 times what its own weight needs to stay up.
+Sway, rocking about one edge and toppling follow: with three balls it rights itself from 17° and falls from further.
+The contacts under such a ball still say what it rests on and whether it breaks, but carry nothing. A foot keeps to the
+line it packed when it was planted, and follows the snow down only where both ends have lost it, or one end has been
+dug out from under; that end then bears at the edge of what is left. It is taken away when the ball is held, carries
+nothing, leaves the ground or has turned a radian. A stack on its foot sits in the slow wind near the ground and feels
+0.7 of its speed, so a gale leans a snowman about 2°. For a visitor who asks for less motion, what stands on a foot
+loses its speed at 20 a second and comes back without swinging past.
 
 **Weight shows.** A calm ball on snow or an element settles 8 % of its radius, 14 % with others on top, and its outline is
 flat there. A rolling or held ball is round.
@@ -370,7 +388,8 @@ A stack higher than `maxStack` collapses. Above `maxBalls` the oldest ball break
 ### 4.7 Sleeping
 
 Balls joined by contacts or bonds form a group, which rests on whatever any of them rests on. It sleeps when every member has stayed within 2 px of one place, and
-turned less than 2 px at its rim, for 0.5 s. Distance, not speed: a ball leaning on another on soft snow can tremble at
+turned less than 2 px at its rim, for 0.5 s. A foot whose stack still moves at 4 px/s or more at the height of its
+weight is not calm. Distance, not speed: a ball leaning on another on soft snow can tremble at
 several px/s for ever without going anywhere. It wakes on a moving ball or the pointer touching it, its surface moving or going, the snow under it
 dropping by 0.5 px, wind above its resting resistance, or a settings change.
 
@@ -599,6 +618,7 @@ export interface Ball {
   held: boolean; asleep: boolean; calmFor: number;
   seed: number;               // outline irregularity, drawing only
   flat: number;               // share of the radius flattened underneath once settled
+  flatTurn: number;           // rad that flat has turned from level, as a stack rocks on it
 }
 export interface Bond { a: Ball; b: Ball; age: number; load: number; dirA: number; dirB: number; turn: number;
   impulseX: number; impulseY: number; impulseTurn: number }
@@ -1014,7 +1034,7 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 41 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 43 kB today, so that check fails. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings
@@ -1042,7 +1062,7 @@ Every setting with its range, step and default is listed in [settings.md](settin
 definitions. `×` means a multiplier where 1 is the measured behaviour. `basic` marks what a panel shows first.
 
 With `reducedMotion: 'respect'`, a visitor who asks for less motion gets no falling flakes, gusts or spray. Lying
-snow still shows and can be touched.
+snow still shows and can be touched, and a snowman does not sway back and forth (section 4.6).
 
 ## 9. Presets
 

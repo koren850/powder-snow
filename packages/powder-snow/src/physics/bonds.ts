@@ -1,6 +1,9 @@
 /**
  * The frozen joint between stacked balls (architecture, section 4.6). It holds one spot of ball `a` on one spot of
- * ball `b`, and the angle between them. Position and angle are solved together, or long chains of joints would wobble.
+ * ball `b` firmly, and the angle between them as a stiff, damped spring: a neck of snow gives a little and springs
+ * back, so a stack flexes as it sways. Bent further it yields and stays bent; loaded past its strength it cracks,
+ * goes slack, and parts if the load does not let up. Position and angle are solved together, or long chains of joints
+ * would wobble.
  */
 import type { Ball, Bond } from '../model';
 import { NESTLE } from './shape';
@@ -10,7 +13,20 @@ const STRENGTH = 120000; // force per px² of neck; a hanging 9 px ball uses 40 
 const FRESH_STRENGTH = 0.35; // share of the full strength when new
 const NESTLE_TIME = 0.4; // s for the upper ball to sink in, gently enough not to strain the fresh joint
 const FREEZE_RATE = 0.65; // share gained per second: full strength after one second
-const BENDING_REACH = 1.6; // how much better the neck takes bending than pulling
+const BENDING_REACH = 2.2; // how much better the neck takes bending than pulling
+// Weight resting on a neck has to be overcome before bending can pull any of it apart (a column under an off-centre
+// load stays in compression throughout until the load leaves its core). Share of weight times neck that it cancels.
+const WEIGHT_RELIEF = 1;
+// The turning spring of the neck, as moment per radian over strength times neck cubed (a beam's stiffness goes with
+// the cube of its width, like its bending strength). With the reach above it has turned about 7 degrees when it breaks.
+const NECK_STIFFNESS = 18;
+const NECK_DAMPING = 0.25; // share of critical: a head nods once or twice and is still
+const YIELD = 0.6; // share of the breaking turn past which the neck gives for good
+const CREEP = 12; // 1/s at which the turn beyond that becomes the new rest angle
+const BREAK_TIME = 0.06; // s of load just past strength that a crack takes to run through
+const HEAL_TIME = 0.6; // s of rest in which a crack that did not go through freezes again
+const SHATTER_LOAD = 2.5; // times its strength: past this it goes at once
+const SLACK = 0.1; // share of the turning spring a neck cracked almost through still has
 const LOAD_SMOOTHING = 0.02; // s; a single hard substep is solver noise, not a jerk
 const CORRECTION = 0.12; // share of the drift put right per substep
 const CORRECTION_SPEED = 60; // px/s; so that mending a joint never flings anything
@@ -25,6 +41,9 @@ interface Joint extends Bond {
   biasX: number;
   biasY: number;
   biasTurn: number;
+  softness: number; // how far the angle gives per unit of turning impulse
+  crack: number; // 0 whole, 1 parted
+  chipped: boolean; // it has shed its crumbs
 }
 
 /** `a` is the upper ball. */
@@ -49,11 +68,14 @@ export function createBond(a: Ball, b: Ball): Bond {
     biasX: 0,
     biasY: 0,
     biasTurn: 0,
+    softness: 0,
+    crack: 0,
+    chipped: false,
   };
   return joint;
 }
 
-export function prepareBond(bond: Bond, h: number): void {
+export function prepareBond(bond: Bond, h: number, stickiness: number): void {
   const joint = bond as Joint;
   const { a, b } = joint;
   const reach = a.radius * (1 - NESTLE * Math.min(1, joint.age / NESTLE_TIME));
@@ -61,6 +83,11 @@ export function prepareBond(bond: Bond, h: number): void {
   joint.anchorAY = Math.sin(joint.dirA + a.angle) * reach;
   joint.anchorBX = Math.cos(joint.dirB + b.angle) * b.radius;
   joint.anchorBY = Math.sin(joint.dirB + b.angle) * b.radius;
+  const stiffness = turnStiffness(joint, stickiness);
+  // An implicit spring and damper (Catto's soft constraint): stable however stiff the neck and short the step.
+  const damping = 2 * NECK_DAMPING * Math.sqrt(stiffness * turnInertia(a, b));
+  const give = h * (damping + h * stiffness);
+  joint.softness = 1 / give;
   invertSystem(joint);
 
   const errorX = a.x + joint.anchorAX - b.x - joint.anchorBX;
@@ -69,7 +96,7 @@ export function prepareBond(bond: Bond, h: number): void {
   const rate = length > 0 ? Math.min(CORRECTION / h, CORRECTION_SPEED / length) : 0;
   joint.biasX = errorX * rate;
   joint.biasY = errorY * rate;
-  joint.biasTurn = ((a.angle - b.angle - joint.turn) * CORRECTION) / h;
+  joint.biasTurn = ((a.angle - b.angle - joint.turn) * h * stiffness) / give;
 
   // Start from the last answer: a tall stack carries its weight at once instead of sagging.
   applyImpulse(joint, joint.impulseX, joint.impulseY, joint.impulseTurn);
@@ -85,7 +112,7 @@ function invertSystem(joint: Joint): void {
   const xt = -ay * turnA - by * turnB;
   const yy = mass + ax * ax * turnA + bx * bx * turnB;
   const yt = ax * turnA + bx * turnB;
-  const tt = turnA + turnB;
+  const tt = turnA + turnB + joint.softness;
 
   const cofactorXX = yy * tt - yt * yt;
   const cofactorXY = xt * yt - xy * tt;
@@ -105,7 +132,7 @@ export function solveBond(bond: Bond): void {
   const { a, b, inverse } = joint;
   const x = -(a.vx - a.spin * joint.anchorAY - b.vx + b.spin * joint.anchorBY + joint.biasX);
   const y = -(a.vy + a.spin * joint.anchorAX - b.vy - b.spin * joint.anchorBX + joint.biasY);
-  const turn = -(a.spin - b.spin + joint.biasTurn);
+  const turn = -(a.spin - b.spin + joint.biasTurn + joint.softness * joint.impulseTurn);
 
   const impulseX = inverse[0]! * x + inverse[1]! * y + inverse[2]! * turn;
   const impulseY = inverse[1]! * x + inverse[3]! * y + inverse[4]! * turn;
@@ -132,17 +159,77 @@ function turnGive(ball: Ball): number {
   return ball.held ? 0 : 1 / ball.inertia;
 }
 
+function strengthOf(bond: Bond, stickiness: number): number {
+  return STRENGTH * stickiness * Math.min(1, FRESH_STRENGTH + FREEZE_RATE * bond.age);
+}
+
+function neckOf(bond: Bond): number {
+  return NECK * Math.min(bond.a.radius, bond.b.radius);
+}
+
+function turnStiffness(joint: Joint, stickiness: number): number {
+  const whole = NECK_STIFFNESS * strengthOf(joint, stickiness) * neckOf(joint) ** 3;
+  return whole * Math.max(SLACK, 1 - joint.crack);
+}
+
+/** What the neck has to set turning: the two balls, each about the joint rather than its own centre. */
+function turnInertia(a: Ball, b: Ball): number {
+  const aboutNeck = (ball: Ball) => ball.inertia + ball.mass * ball.radius ** 2;
+  return 1 / (1 / aboutNeck(a) + 1 / aboutNeck(b));
+}
+
+/** Turned further than it can spring back from, the neck keeps part of the bend. */
+export function yieldBond(bond: Bond, h: number): void {
+  const { a, b } = bond;
+  const bend = a.angle - b.angle - bond.turn;
+  const elastic = (YIELD * BENDING_REACH) / NECK_STIFFNESS;
+  if (Math.abs(bend) <= elastic) return;
+  bond.turn += (bend - Math.sign(bend) * elastic) * Math.min(1, CREEP * h);
+}
+
+export interface Strain {
+  chips: boolean; // it has cracked for the first time, or parted uncracked: snow comes off it
+  parted: boolean;
+}
+
+const HOLDS: Strain = { chips: false, parted: false };
+
+/** Runs a crack on, or lets it freeze again, by this substep's load. */
+export function crackBond(bond: Bond, load: number, h: number): Strain {
+  const joint = bond as Joint;
+  if (load > 1) joint.crack += h / BREAK_TIME;
+  else if (joint.crack === 0) return HOLDS;
+  else joint.crack = Math.max(0, joint.crack - h / HEAL_TIME);
+  const chips = !joint.chipped && joint.crack > 0;
+  joint.chipped ||= chips;
+  return { chips, parted: joint.crack >= 1 || load >= SHATTER_LOAD };
+}
+
+/** Where the two outlines meet on one side of the neck (-1 or 1), and the way out from there. */
+export function neckRim(bond: Bond, side: number): { x: number; y: number; outX: number; outY: number } {
+  const { a, b } = bond;
+  const upX = Math.cos(bond.dirB + b.angle);
+  const upY = Math.sin(bond.dirB + b.angle);
+  const apart = b.radius + a.radius * (1 - NESTLE);
+  const along = (apart ** 2 + b.radius ** 2 - a.radius ** 2) / (2 * apart);
+  const across = Math.sqrt(Math.max(0, b.radius ** 2 - along ** 2));
+  const outX = -upY * side;
+  const outY = upX * side;
+  return { x: b.x + upX * along + outX * across, y: b.y + upY * along + outY * across, outX, outY };
+}
+
 /** The smoothed load as a share of what the joint can take; above 1 it breaks. Pressing together never breaks it. */
 export function bondLoad(bond: Bond, h: number, stickiness: number): number {
-  const { a, b } = bond;
+  const { b } = bond;
   const upX = Math.cos(bond.dirB + b.angle); // from b towards a
   const upY = Math.sin(bond.dirB + b.angle);
   const pull = Math.max(0, -(bond.impulseX * upX + bond.impulseY * upY)) / h;
   const shear = Math.abs(bond.impulseY * upX - bond.impulseX * upY) / h;
-  const bending = Math.abs(bond.impulseTurn) / h;
+  const neck = neckOf(bond);
+  const press = Math.max(0, bond.impulseX * upX + bond.impulseY * upY) / h;
+  const bending = Math.max(0, Math.abs(bond.impulseTurn) / h - WEIGHT_RELIEF * press * neck);
 
-  const neck = NECK * Math.min(a.radius, b.radius);
-  const strength = STRENGTH * stickiness * Math.min(1, FRESH_STRENGTH + FREEZE_RATE * bond.age);
+  const strength = strengthOf(bond, stickiness);
   const load = Math.max(pull, shear) / (neck ** 2 * strength) + bending / (BENDING_REACH * neck ** 3 * strength);
   bond.load += (load - bond.load) * Math.min(1, h / LOAD_SMOOTHING);
   return bond.load;

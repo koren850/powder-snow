@@ -1,6 +1,7 @@
 /** Which balls are held up by what, how a settled ball flattens, and sleeping (architecture, sections 4.6, 4.7). */
 import type { Air, Ball, Bond, Scene, Settings, Surface } from '../model';
 import { columnAt, supportAt } from '../snow/field';
+import { footingOf, isFooted, isSwaying } from './foot';
 import { windPush } from './forces';
 import { sinkOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
 import { GRAVITY } from '../model';
@@ -48,6 +49,9 @@ export function findSupport(balls: readonly Ball[], contacts: readonly Contact[]
     if (!b && !a.held && surfaceId >= 0 && gap <= TOUCHING && normalY < SUPPORTING_NORMAL) a.support = surfaceId;
   }
   for (const ball of balls) {
+    if (!ball.asleep && !ball.held) ball.support = footingOf(ball) ?? ball.support;
+  }
+  for (const ball of balls) {
     if (ball.asleep || ball.held || ball.support >= 0) continue;
     for (const { upper, lower } of links) {
       // The ball below has been done already, because it is lower.
@@ -66,7 +70,7 @@ function isOnTop(upper: Ball, lower: Ball): boolean {
 export function settle(balls: readonly SettledBall[], links: readonly Link[], dt: number): void {
   for (const ball of balls) {
     if (ball.asleep) continue;
-    if (!ball.held && hasStayed(ball)) ball.calmFor += dt;
+    if (!ball.held && !isSwaying(ball) && hasStayed(ball)) ball.calmFor += dt;
     else startCalm(ball);
 
     ball.dent = Math.max(0, ball.dent - Math.abs(ball.spin) * dt);
@@ -76,7 +80,7 @@ export function settle(balls: readonly SettledBall[], links: readonly Link[], dt
     const resting = ball.support >= 0 && ball.level === 1;
     const goal = resting ? (links.some((link) => link.lower === ball) ? FLAT_LOADED : FLAT_ALONE) : 0;
     if (still) ball.flat = Math.min(goal, ball.flat + FLATTEN_RATE * dt);
-    else ball.flat = Math.max(0, ball.flat - ROUNDING_RATE * dt);
+    else if (!isFooted(ball)) ball.flat = Math.max(0, ball.flat - ROUNDING_RATE * dt);
   }
 }
 

@@ -75,6 +75,7 @@ export interface Ball {
   calmFor: number; // seconds it has been still
   seed: number; // outline irregularity, drawing only
   flat: number; // share of the radius flattened off its underside once it has settled
+  flatTurn: number; // rad the flat has turned from level, as a stack rocks on it
 }
 
 /** One joint between two balls. Only physics/bonds.ts reads the solver values. */

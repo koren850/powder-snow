@@ -2,6 +2,7 @@
 import { areaForRadius, radiusForArea } from '../geometry';
 import { clamp } from '../math';
 import type { Ball, Settings } from '../model';
+import type { Foot } from './foot';
 
 export const SUPPORTING_NORMAL = -0.5; // a contact normal pointing at least this far up carries weight
 export const NESTLE = 0.18; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
@@ -31,6 +32,9 @@ export interface SettledBall extends Ball {
   stillY: number;
   stillAngle: number;
   dent: number; // radians it has yet to turn to wear off a flat knocked onto it, which hampers its rolling
+  foot: Foot | null; // the two points it stands on, while it carries others
+  sheltered: boolean; // held by a foot, directly or through others, so the wind has less hold on it
+  toppled: boolean; // its stack has gone over, and nothing holds it as a foot until it is free of the others
 }
 
 /** How far a ball presses into loose snow before the snow holds it. */
