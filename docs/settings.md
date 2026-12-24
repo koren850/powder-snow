@@ -57,7 +57,7 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 | `interactive` | true or false | `true` | Whether visitors can push the snow and make balls. Turn it off for snow that is only decoration. The page then gets no pointer listeners. |
 | `ploughSize` | 0 to 4 (step 0.1) × | `1` | How wide and deep the pointer digs. At 0 the pointer no longer digs. You can still pick up snow and balls. |
 | `gripStrength` | 0.1 to 4 (step 0.1) × | `1` | How firmly the pointer holds a ball. A weak hand lags behind, more so with heavy balls. A strong one follows at once and throws harder. |
-| `spray` | 0 to 6 (step 0.1) × | `1` | How much snow flies up when you dig. At 0 all dug snow stays where it is pushed. At 6× nearly all of it flies, and lands again further on. |
+| `spray` | 0 to 6 (step 0.1) × | `1` | How much snow flies up when you dig. At 0 all dug snow stays where it is pushed. A faster swipe throws more; at 6× a quick one throws nearly all of it. |
 | `mouseWind` | 0 to 4 (step 0.1) × | `1` | How hard a fast pointer blows the flakes around. A quick swipe leaves a short gust that fades in under a second. At 0 flakes ignore the pointer. |
 
 ## World

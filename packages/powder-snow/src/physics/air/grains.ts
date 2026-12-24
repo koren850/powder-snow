@@ -15,6 +15,7 @@ const RESPONSE_TIME = 0.6; // s to take up the air's speed: a crumb is heavier t
 const FINE_AREA = 10; // px²; a grain of this size takes RESPONSE_TIME, a finer one follows the air sooner
 const ROUNDING_REST = 1e-6; // px²; what addSnow can leave over from rounding, not from lack of room
 const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and not a spike
+const INTO_A_FACE = 6; // px below the top of the snow it meets: it came from the side, not from above
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
@@ -133,8 +134,13 @@ function touch(
   if (surface.field) {
     const top = topAt(surface, x);
     if (fromAbove && grains.vy[i]! >= 0 && y >= top - liftOf(grains, i)) {
+      // Spray that flies into the face of a bank drops at its foot; laid where it struck, it would build a knob.
+      const intoFace = grains.kind[i] === GRAIN.spray && fromY > top + INTO_A_FACE && columnAt(surface, fromX) >= 0;
+      if (intoFace) grains.x[i] = fromX;
       if (full(surface, i)) return true;
-      if (grains.kind[i] !== GRAIN.lump || !landLump(grains, i, surface, STEP)) land(grains, i, surface, top);
+      if (grains.kind[i] !== GRAIN.lump || !landLump(grains, i, surface, STEP)) {
+        land(grains, i, surface, intoFace ? topAt(surface, fromX) : top);
+      }
       return true;
     }
   }

@@ -26,14 +26,15 @@ numbers for powder-snow below come from running its simulation with a box of the
 
 ## Known differences
 
-- **Ploughing leaves a taller heap.** A pass through 24 px of snow builds a heap about 55 px high; on claude.ai it was
-  39 px.
+- **A long push leaves a taller heap.** A 100 px pass through 24 px of snow builds a heap about 41 px high (39 px on
+  claude.ai); a 280 px pass builds one about 55 px high.
 - **The ends of a pile** taper to a small rounded point, and a thick heap pushed to the end can trail a short tail
   round the corner.
 - **A broken ball** comes apart into lumps up to 10 px across and crumbs, with a faint puff of powder. On claude.ai it
   breaks into crumbs; whether it also leaves lumps or a puff was not measured.
 - **Shading** on lying snow has folds that look more regular.
-- **A ball held in deep snow** rides on top of it, and dragging it back and forth many times digs a trench.
+- **A ball held in deep snow** rides on top of it, and dragging it back and forth many times digs a trench. On
+  an element it pushes a bank before it; how claude.ai's ball does that was not measured.
 - **A scarf.** powder-snow gives snowmen a scarf. What claude.ai puts on a snowman of three balls was not measured.
 - **Largest ball.** powder-snow stops a ball at 64 px across. No limit was measured on claude.ai.
 - **Light pages.** Falling flakes have a thin blue-grey ring, so that they show on white. The light theme of claude.ai was not measured, so

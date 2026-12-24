@@ -40,12 +40,14 @@ export function scoop({ scene, balls }: HandContext, x: number, y: number, reach
 export function gather({ scene, settings }: HandContext, ball: Ball, dt: number): void {
   // Holding still must never make a ball so big that it collapses.
   let wanted = Math.min(GATHER_RATE * dt, areaForRadius(settings.maxRadius) - ball.area);
-  const reach = ball.radius + GATHER_REACH;
+  // From beside the ball, not from under it, or one held still would dig the snow out below itself and hang there.
+  const beside = ball.radius + GATHER_REACH / 2;
   let gathered = 0;
   for (const surface of scene.surfaces) {
     if (wanted <= 0) break;
     if (!isNear(surface, ball)) continue;
-    const taken = takeNear(surface, ball.x, reach, wanted);
+    let taken = takeNear(surface, ball.x - beside, GATHER_REACH, wanted / 2);
+    taken += takeNear(surface, ball.x + beside, GATHER_REACH, wanted - taken);
     wanted -= taken;
     gathered += taken;
   }

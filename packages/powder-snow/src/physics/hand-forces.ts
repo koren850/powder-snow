@@ -3,14 +3,19 @@ import { closestOnRounded, roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY } from '../model';
 import type { Ball, Grip, Pusher, Scene, Settings, Surface } from '../model';
-import { columnAt, columnTop } from '../snow/field';
+import { columnAt, columnTop, columnX } from '../snow/field';
+import { soleOf } from './shape';
 
 const GRIP_STIFFNESS = 3600; // 1/s² for a tiny ball; with GRIP_RADIUS it gives the measured follow times
 const GRIP_RADIUS = 8.6; // px; the radius at which weight has halved the stiffness
-const SCRAPE_REACH = 6; // px above a surface within which a held ball scrapes down to it
+// Within SCRAPE_TOUCH px above a surface a held ball goes right down to it, and it starts to be drawn there from
+// SCRAPE_REACH px. In between it moves no more than 1.4 px for each px of the hand, so it never snaps down.
+const SCRAPE_TOUCH = 6;
+const SCRAPE_REACH = 24;
 const SHALLOW = 32; // px of snow a held ball can always be pulled right through, leaving the surface bare
 const RIDING_SINK = 0.6; // of its radius a held ball sinks into snow too deep for that
 const BESIDE = 9; // px beyond the ball's outline where the snow it has not yet touched is looked at
+const SETTLING_SPEED = 60; // px/s under which a held ball starts to settle onto what is under it
 const SPIN_FADE = 5; // 1/s at which a lifted ball stops spinning
 const STACK_GRIP = 0.25; // of the usual stiffness when other balls are frozen to the held one: a stack is carried with care
 const PUSH_SPEED = 600; // px/s, the fastest a shove can send a ball
@@ -52,14 +57,15 @@ function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number; scrapi
     }
     if (!surface.field || x < surface.x || x > surface.x + surface.width) continue;
     const face = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
-    const afloat = ridingHeight(surface, grip.ball);
-    if (y > afloat && y - radius < face) {
-      y = afloat;
+    const floor = lowest(surface, grip);
+    if (y > floor && y - radius < face) {
+      y = floor;
       scraping = true;
     }
     const clearance = face - (y + radius);
     if (clearance > -0.5 && clearance < SCRAPE_REACH) {
-      y = face - radius;
+      const drawn = Math.max(0, clearance - SCRAPE_TOUCH) * (SCRAPE_REACH / (SCRAPE_REACH - SCRAPE_TOUCH));
+      y = face - radius - drawn;
       scraping = true;
     }
   }
@@ -67,25 +73,68 @@ function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number; scrapi
 }
 
 /**
- * The lowest a held ball goes in this surface's snow. In deep snow it rides on top, where it can be seen; going by
- * the snow just beside it, which it has not cut yet, it climbs hills and follows them down.
+ * As low as it rides in the snow the hand met. A ball held still goes further if there is air under it, as there is
+ * once it has soaked up the snow it stood on; one on the move does not, or it would sink into the cut of its own
+ * front and never climb anything.
  */
-function ridingHeight(surface: Surface, ball: Ball): number {
+function lowest(surface: Surface, grip: Grip): number {
+  const riding = ridingHeight(surface, grip);
+  const still = 1 - clamp(Math.abs(grip.ball.vx) / SETTLING_SPEED, 0, 1);
+  return riding + still * Math.max(0, restingHeight(surface, grip.ball) - riding);
+}
+
+/**
+ * The lowest a held ball goes in this surface's snow. In deep snow it rides on top, where it can be seen; going by
+ * the snow just beside it, which it has not cut yet, it climbs hills and follows them down. On an element that is the
+ * snow as the hand first found it: the heap the ball pushes is not a hill, and it is pulled through to a bare track
+ * as measured. The ground is wide and deep, and there a ball climbs whatever has piled up in front of it.
+ */
+function ridingHeight(surface: Surface, grip: Grip): number {
+  const { ball } = grip;
   const { radius } = ball;
+  const depths = surface.kind === 'ground' ? surface.field!.depth : metDepths(surface, grip);
+  const base = surface.field!.base;
   let top = Infinity;
   let depth = 0;
   for (let across = radius; across <= radius + BESIDE; across += CELL) {
     for (let side = -1; side <= 1; side += 2) {
       const column = columnAt(surface, ball.x + side * across);
       if (column < 0) continue;
-      const here = columnTop(surface, column);
+      const here = surface.y + base[column]! - depths[column]!;
       if (here >= top) continue;
       top = here;
-      depth = surface.field!.depth[column]!;
+      depth = depths[column]!;
     }
   }
   const sink = Math.max(RIDING_SINK * radius, Math.min(depth, 2 * SHALLOW - depth));
   return top + sink - radius;
+}
+
+/** The depths of a surface as the hand first found them, during this hold. */
+export function metDepths(surface: Surface, grip: Grip): Float64Array {
+  grip.met ??= new Map();
+  let depths = grip.met.get(surface.id);
+  if (depths?.length !== surface.field!.columns) {
+    depths = surface.field!.depth.slice();
+    grip.met.set(surface.id, depths);
+  }
+  return depths;
+}
+
+/** Where the ball would touch the snow that is under it now. */
+function restingHeight(surface: Surface, ball: Ball): number {
+  const { radius } = ball;
+  const sole = soleOf(ball);
+  let height = Infinity;
+  for (let x = ball.x - radius; x <= ball.x + radius; x += CELL) {
+    const column = columnAt(surface, x);
+    if (column < 0) continue;
+    const across = columnX(surface, column) - ball.x;
+    if (Math.abs(across) >= radius) continue;
+    const below = Math.min(Math.sqrt(radius * radius - across * across), sole);
+    height = Math.min(height, columnTop(surface, column) - below);
+  }
+  return height === Infinity ? -Infinity : height;
 }
 
 export interface Point {

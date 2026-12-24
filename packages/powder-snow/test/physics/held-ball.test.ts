@@ -1,7 +1,7 @@
 /** The ball in the hand: quick, never overshooting, and never trembling (architecture, section 4.5). */
 import { describe, expect, it } from 'vitest';
-import { closestOnRounded } from '../../src/geometry';
-import type { Ball } from '../../src/model';
+import { areaForRadius, closestOnRounded } from '../../src/geometry';
+import { STEP, type Ball } from '../../src/model';
 import type { World } from '../../src/world';
 import { hand, makeWorld, run, totalSnow } from '../helpers';
 import { ball, GROUND, speed, surface } from './scenes';
@@ -136,5 +136,75 @@ describe('a held ball following the pointer', () => {
       expect(across).toBeLessThan(to);
       expect(totalSnow(world)).toBeCloseTo(world.ledger.created - world.ledger.lost, 1);
     }
+  });
+});
+
+describe('a held ball and the snow', () => {
+  /** A box under `depth` px of snow, and a mouse that has pressed into it 30 px from its left end. */
+  function pressed(depth: number) {
+    const world = makeWorld({ growth: 0, startDepth: depth });
+    run(world, 0.1);
+    const mouse = hand(world);
+    mouse.move(350, 400 - depth + 3, 0);
+    run(world, 0.1);
+    expect(mouse.press()).toBe(true);
+    return { world, mouse, held: world.balls.list[0]!, box: surface(world, 1).field! };
+  }
+
+  it.each([24, 30])('is pulled right through %i px of snow, not up onto the bank it pushes', (depth) => {
+    const { mouse, box } = pressed(depth);
+    mouse.move(350, 394, 0.2);
+    mouse.move(780, 394, 430 / 300);
+    const track = [...box.depth].slice(
+      Math.floor((400 - 320 - box.start) / 3),
+      Math.floor((720 - 320 - box.start) / 3),
+    );
+    expect(Math.max(...track)).toBeLessThan(2);
+  });
+
+  it('comes down onto the box without a snap', () => {
+    const { world, mouse, held } = pressed(24);
+    mouse.move(500, 340, 0.3);
+    run(world, 1);
+    let fastest = 0;
+    for (let step = 1; step <= 240; step++) {
+      const { y } = held;
+      mouse.move(500, 340 + step / 3, 1 / 60);
+      fastest = Math.max(fastest, Math.abs(held.y - y) * 60);
+    }
+    expect(fastest).toBeLessThan(30);
+  });
+});
+
+describe('a held ball and ground snow', () => {
+  /** `cover` px of snow on the ground, which stays as it is. */
+  function covered(cover: number) {
+    const world = makeWorld({ growth: 0 });
+    const field = surface(world, 0).field!;
+    field.depth.fill(cover);
+    return { world, field, depthAt: (x: number) => field.depth[Math.floor((x - field.start) / 3)]! };
+  }
+
+  it('does not dig the snow out from under itself when held still', () => {
+    const { world, depthAt } = covered(112);
+    const mouse = hand(world);
+    mouse.move(600, GROUND - 100, 0);
+    mouse.press();
+    run(world, 3);
+    const { ball: held } = world.balls.grip!;
+    expect(GROUND - depthAt(held.x) - (held.y + held.radius)).toBeLessThan(3);
+  });
+
+  it.each([0, 24])('is set down on %i px of it without a jump', (cover) => {
+    const { world } = covered(cover);
+    const from = GROUND - cover - 80;
+    const held = world.balls.add(200, from, areaForRadius(16));
+    const mouse = take(world, held);
+    let fastest = 0;
+    for (let step = 1; step <= 360; step++) {
+      mouse.move(200, from + (20 * step) / 60, STEP);
+      fastest = Math.max(fastest, speed(held));
+    }
+    expect(fastest).toBeLessThan(30);
   });
 });

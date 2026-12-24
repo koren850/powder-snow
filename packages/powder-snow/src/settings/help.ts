@@ -219,7 +219,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   spray: {
     label: 'Spray',
     short: 'How much snow flies up when you dig.',
-    more: 'At 0 all dug snow stays where it is pushed. At 6× nearly all of it flies, and lands again further on.',
+    more: 'At 0 all dug snow stays where it is pushed. A faster swipe throws more; at 6× a quick one throws nearly all of it.',
     low: 0,
     high: 6,
   },

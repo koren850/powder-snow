@@ -98,6 +98,7 @@ export interface Grip {
   goalY: number;
   offsetX: number; // from the ball's centre to where it was taken
   offsetY: number;
+  met?: Map<number, Float64Array>; // by surface id, the depths the hand first found there
 }
 
 /** A moving pointer that shoves balls. */

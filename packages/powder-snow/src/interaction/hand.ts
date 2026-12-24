@@ -15,7 +15,7 @@ import {
 import { sprayGrains } from '../physics/air/grains';
 import type { Wind } from '../physics/air/wind';
 import type { BallSet } from '../physics/balls';
-import { plough } from '../snow/plough';
+import { endStroke, plough } from '../snow/plough';
 import { gather, scoop, snowAt, SNOW_REACH } from './snow-grab';
 
 const PLOUGH_RADIUS = 9; // px at ploughSize 1: about the tip of a mouse arrow
@@ -26,8 +26,13 @@ const PUSH_LINGER = 0.05; // s a push outlasts the last movement: a slow screen 
 const PAUSE = 0.25; // s, and
 const JUMP = 40; // px: a pointer that reappears this far away after a pause did not sweep the way there
 const SHORTEST_SAMPLE_TIME = 1 / 240; // s: keeps the speed finite when two samples share a time
-const POWDER = { piece: 3, most: 8, lift: 70, slowest: 1.4, fastest: 2.4 }; // what the pointer throws up: fine, some far
+const POWDER = { piece: 3, most: 8, slowest: 1.1, fastest: 2.4 }; // what the pointer throws up: fine, some far
+// Upwards speed of thrown snow, px/s, as a share of the pointer's: a blade turns part of its motion upwards.
+const LIFT_SHARE = 0.25;
+const LEAST_LIFT = 30;
+const MOST_LIFT = 150; // px/s; higher, and a flick rains snow over the text above
 const FASTEST_SPRAY = 400; // px/s: a flick of the mouse must not shoot snow across the page
+const UPRIGHT = 0.25; // sideways movement per px up or down, under which a stroke counts as straight down
 const CRUMB_SEED = 1; // any number; a fixed one makes the spray repeat exactly
 
 export interface HandContext {
@@ -46,7 +51,8 @@ export class Hand {
   private readonly spill: Spill = (x, y, area, vx) => {
     // Thrown at least as fast as the pointer goes, or the crumbs would land in the track it has just cleared.
     const carried = Math.sign(vx) * clamp(Math.abs(this.velocityX), Math.abs(vx), FASTEST_SPRAY);
-    sprayGrains(this.context.grains, this.random, x, y, area, carried, POWDER);
+    const lift = clamp(LIFT_SHARE * Math.abs(this.velocityX), LEAST_LIFT, MOST_LIFT);
+    sprayGrains(this.context.grains, this.random, x, y, area, carried, { ...POWDER, lift });
   };
 
   private pointer: PointerSample | null = null;
@@ -54,8 +60,10 @@ export class Hand {
   private velocityY = 0;
   private sweptX = 0; // how far the plough has come
   private sweptY = 0;
-  private direction: -1 | 1 = 1;
   private sinceSwept = 0; // s
+  // The side a stab straight down pushes to: the way the hand is going, and neither once it has rested.
+  private heading: -1 | 0 | 1 = 1;
+  private hasSwept = false;
   private restX = 0; // where the pointer last came to rest, and for how long
   private restY = 0;
   private stillFor = 0;
@@ -82,6 +90,7 @@ export class Hand {
     const { balls } = this.context;
     if (balls.grip) return false;
     this.sweep();
+    this.endStrokes(); // what the ball does to the snow, the next push has to find
 
     const existing = balls.under(sample.x, sample.y, BALL_REACH);
     const ball = existing ?? scoop(this.context, sample.x, sample.y, this.snowReach());
@@ -157,14 +166,27 @@ export class Hand {
     const grip = this.context.balls.grip;
     if (!grip) {
       this.sinceSwept += dt;
+      // After a rest the snow has changed, and the next push starts on it as it is then.
+      if (this.hasSwept && this.sinceSwept > PAUSE) this.rest();
       return this.sweep();
     }
     this.stillFor += dt;
     if (this.stillFor >= STILL_TIME) gather(this.context, grip.ball, dt);
   }
 
+  private rest(): void {
+    this.heading = 0;
+    this.hasSwept = false;
+    this.endStrokes();
+  }
+
+  private endStrokes(): void {
+    this.context.scene.surfaces.forEach(endStroke);
+  }
+
   private forget(): void {
     this.pointer = null;
+    this.endStrokes();
     this.context.balls.pusher = null;
   }
 
@@ -194,6 +216,7 @@ export class Hand {
       return;
     }
     this.sinceSwept = 0;
+    this.hasSwept = true;
     balls.pusher = null;
 
     this.ploughPath(this.sweptX, this.sweptY, pointer.x, pointer.y);
@@ -214,14 +237,19 @@ export class Hand {
   private ploughPath(fromX: number, fromY: number, toX: number, toY: number): void {
     const radius = this.ploughRadius();
     if (radius <= 0) return;
-    if (toX !== fromX) this.direction = toX > fromX ? 1 : -1;
+    // Straight up or down has no side to push to, so it parts the snow both ways.
+    const upright = Math.abs(toX - fromX) <= UPRIGHT * Math.abs(toY - fromY);
+    if (!upright) this.heading = toX > fromX ? 1 : -1;
+    const { spray, steepness } = this.context.settings;
+    // Only sideways movement casts snow: a stab downwards only parts it.
+    const motion = { speed: Math.abs(this.velocityX), steepness };
     // One disc per snow column leaves no ridges behind.
     const discs = Math.ceil(Math.hypot(toX - fromX, toY - fromY) / CELL);
     for (let disc = 1; disc <= discs; disc++) {
       const x = fromX + ((toX - fromX) * disc) / discs;
       const y = fromY + ((toY - fromY) * disc) / discs;
       for (const surface of this.context.scene.surfaces) {
-        if (surface.active) plough(surface, x, y, radius, this.direction, this.context.settings.spray, this.spill);
+        if (surface.active) plough(surface, x, y, radius, this.heading, spray, this.spill, motion);
       }
     }
   }

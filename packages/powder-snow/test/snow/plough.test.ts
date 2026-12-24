@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { Surface } from '../../src/model';
 import { plough } from '../../src/snow/plough';
 import { slide } from '../../src/snow/settle';
-import { area, box, collector, cover, depthAt, settings, sharpestCrest, steepestStep } from './surfaces';
+import { area, box, collector, cover, depthAt, ground, settings, sharpestCrest, steepestStep } from './surfaces';
 
 const RADIUS = 9;
 
 /** Sweeps the pointer 6 px above the box, a few px per step, sliding every second step as the world does. */
-function pass(surface: Surface, from: number, to: number, spray = 1) {
+function pass(surface: Surface, from: number, to: number, spray = 1, y = 394) {
   const fallen = collector();
   const direction = to > from ? 1 : -1;
   let step = 0;
   for (let x = from; (to - x) * direction >= 0; x += 4 * direction) {
-    plough(surface, x, 394, RADIUS, direction, spray, fallen.spill);
+    plough(surface, x, y, RADIUS, direction, spray, fallen.spill);
     if (step++ % 2 === 0) slide(surface, settings(), fallen.spill);
   }
   return fallen;
@@ -84,5 +84,59 @@ describe('ploughing', () => {
     expect(plough(surface, 600, 340, RADIUS, 1, 1, spill)).toBe(0);
     expect(plough(surface, 600, 450, RADIUS, 1, 1, spill)).toBe(0);
     expect(plough(surface, 600, 394, 0, 1, 1, spill)).toBe(0);
+  });
+});
+
+describe('the bank in front of the pointer', () => {
+  /** Depths from the front of a disc at `x` onwards, a column at a time. */
+  const ahead = (surface: Surface, x: number) =>
+    Array.from({ length: 60 }, (_, index) => depthAt(surface, x + RADIUS + 3 * index + 1.5));
+
+  it('is highest against the pointer and falls to the snow ahead', () => {
+    const surface = deepBox();
+    pass(surface, 400, 500, 0);
+    const depths = ahead(surface, 500);
+    expect(depths.indexOf(Math.max(...depths)) * 3).toBeLessThanOrEqual(15);
+    for (let index = 5; index < depths.length; index++) expect(depths[index]!).toBeLessThan(depths[index - 1]! + 0.5);
+  });
+
+  it('leaves snow far ahead of a short push alone', () => {
+    const surface = ground();
+    cover(surface, 40);
+    pass(surface, 300, 350, 0, 897);
+    for (let x = 590; x < 900; x += 3) expect(depthAt(surface, x)).toBeCloseTo(40, 0);
+  });
+
+  it('keeps the furrow through a long push on the ground', () => {
+    const surface = ground();
+    cover(surface, 40);
+    pass(surface, 100, 900, 0, 897);
+    for (let x = 140; x < 840; x += 3) expect(depthAt(surface, x)).toBeLessThan(5);
+  });
+
+  it('banks up broadly against the side of the page, not in a needle', () => {
+    const surface = ground();
+    cover(surface, 60);
+    const fallen = collector();
+    for (let x = 900; x <= 1299; x += 3) plough(surface, x, 870, RADIUS, 1, 0, fallen.spill);
+    expect(Math.max(...surface.field!.depth)).toBeLessThan(220);
+    expect(fallen.total()).toBeLessThan(100);
+  });
+
+  it('parts to both sides under a stab straight down', () => {
+    const surface = deepBox();
+    plough(surface, 600, 394, RADIUS, 0, 0, collector().spill);
+    expect(depthAt(surface, 576)).toBeGreaterThan(24);
+    expect(depthAt(surface, 624)).toBeGreaterThan(24);
+  });
+
+  it.each([
+    [100, 0.01],
+    [500, 0.15],
+    [2000, 0.28],
+  ])('throws more the faster it goes: at %i px/s about %f of the snow it meets', (speed, share) => {
+    const fallen = collector();
+    const moved = plough(deepBox(), 600, 394, RADIUS, 1, 1, fallen.spill, { speed });
+    expect(fallen.total() / moved).toBeCloseTo(share, 2);
   });
 });

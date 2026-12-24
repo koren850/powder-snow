@@ -3,14 +3,21 @@
  * dig itself down; the rest of what it covers stays as it was, so it never has to climb what it has just cut.
  */
 import { clamp } from '../math';
-import { CELL, STEP, type Ball, type Scene, type Settings, type Spill, type Surface } from '../model';
+import { CELL, STEP, type Ball, type Grip, type Scene, type Settings, type Spill, type Surface } from '../model';
 import { addSnow, columnTop, columnX, supportAt, takeAbove, topAt } from '../snow/field';
+import { pourBank } from '../snow/heap';
+import { bankHeight, spillOverEnd } from '../snow/plough';
+import { metDepths } from './hand-forces';
 import { growthOf, setBallArea, sinkOf, soleOf, type SettledBall } from './shape';
 
 const STEEPEST = 1; // rise per px; a steeper reading is a wall beside the ball, not the ground under it
 const REACHED = 0.1; // px short of the support line that still counts as standing on it
 const NEGLIGIBLE = 0.01; // px² not worth moving
 const STANDING = 5; // px/s under which a ball pushes its heap to both sides
+const BANK_ON_BALL = 0.25; // of a held ball's radius, which its bank stands higher than the pointer's
+// Rise per px of that bank under the ball's front: gentle enough that a ball let go on the move rides up it.
+const AGAINST_BALL = 1;
+const BANK_FROM = 0.7; // of a held ball's radius ahead of its middle, where its bank begins, under its front
 const HEAP_SPREAD = 6; // px, the least half width of the heap pushed ahead
 const ROLL_LAYER = 4.7; // px of the track behind that sticks to a rolling ball that keeps all it touches
 const STEEP_CLIMB = 0.15; // rise per px: climbing anything steeper, a ball leaves its track alone
@@ -19,7 +26,13 @@ const ROLLING = 45; // px/s under which nothing sticks, or a ball rocking in pla
 // default, so that by default nothing is left lying in a rolling ball's way.
 const KEEPS_ALL = 0.75;
 
-export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Settings, spill: Spill): void {
+export function stampBalls(
+  balls: readonly Ball[],
+  scene: Scene,
+  settings: Settings,
+  spill: Spill,
+  grip: Grip | null = null,
+): void {
   for (const surface of scene.surfaces) surface.field?.ceiling.fill(Infinity);
 
   const pushed: { ball: Ball; surface: Surface; area: number }[] = [];
@@ -38,7 +51,12 @@ export function stampBalls(balls: readonly Ball[], scene: Scene, settings: Setti
     }
   }
   // Only now that every ball has set its ceiling can the heaps go down without landing inside one.
-  for (const heap of pushed) pushAhead(heap.ball, heap.surface, heap.area, spill);
+  for (const { ball, surface, area } of pushed) {
+    // On the ground the held ball climbs what it pushes, and the loose round heap ahead is what it can climb.
+    const shoves = grip?.ball === ball && surface.kind !== 'ground' && Math.abs(ball.vx) > STANDING;
+    if (shoves) shoveAhead(grip, surface, area, settings, spill);
+    else pushAhead(ball, surface, area, spill);
+  }
 }
 
 /** More of what a ball rolls over sticks to it than of what it shoves: a surplus left lying would be a bump. */
@@ -196,9 +214,23 @@ function columnIndex(surface: Surface, x: number): number {
   return Math.floor((x - surface.x - surface.field!.start) / CELL);
 }
 
+/** A ball held on an element drives a bank before it, of the same shape as the one the pointer pushes. */
+function shoveAhead(grip: Grip, surface: Surface, area: number, settings: Settings, spill: Spill): void {
+  const { ball } = grip;
+  const direction = ball.vx > 0 ? 1 : -1;
+  const before = metDepths(surface, grip);
+  const from = ball.x + direction * BANK_FROM * ball.radius;
+  // A ball is a broader face than the pointer, and its bank stands that much higher up it.
+  const height = bankHeight(surface, before, from, direction, area, settings.steepness) + BANK_ON_BALL * ball.radius;
+  const under = columnUnder(surface, ball.x);
+  const floor = surface.field!.depth[under]!;
+  const left = pourBank(surface, { from, direction, area, floor, before, height, lean: AGAINST_BALL });
+  if (left > 0) spillOverEnd(surface, direction, ball.y, left, spill);
+}
+
 /**
- * What the ball did not keep lands as a loose heap, or falls over the edge: ahead of a held ball, which shoves it, and
- * behind a free one, out of its way.
+ * What the ball did not keep lands as a loose heap, or falls over the edge: behind a rolling ball, out of its way,
+ * and to both sides of one that stands or is held still.
  */
 function pushAhead(ball: Ball, surface: Surface, area: number, spill: Spill): void {
   const direction = Math.abs(ball.vx) > STANDING ? Math.sign(ball.vx) : 0;

@@ -287,7 +287,7 @@ export class BallSet {
 
     for (const [ball, hit] of this.broken) this.crumbleAway(ball, hit, 'impact', events);
     // Every substep, so that a rolling ball ploughs into loose snow before it can run up it like a ramp.
-    stampBalls(this.list, scene, settings, spill);
+    stampBalls(this.list, scene, settings, spill, this.grip);
   }
 
   private isJoined(ball: Ball): boolean {

@@ -7,6 +7,8 @@ First version.
 - Falling snow, lying snow on any element and on the ground, wind and drifting.
 - Gusts that cross the page and curl the flakes, snow that blows round elements, and swirls behind a swipe.
 - Snow slides with speed: a loaded face hangs until something touches it, then runs down and stops.
+- Pushed snow stands in a bow wave against the pointer, faster swipes cast more of it, and a held ball cuts a bare
+  track without climbing its own bank.
 - Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
 - A broken ball comes apart into lumps and crumbs with a puff of powder; snow that clings leaves some on walls.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.

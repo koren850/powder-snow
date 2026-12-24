@@ -304,7 +304,8 @@ already been pressed. The rest is `loose`.
   it.
 - The ball keeps the share `pickup`. A free ball rolling above 45 px/s keeps the share `pickup / 0.75`, at most all,
   so that by default it leaves no bumps in its own way. The rest becomes a loose, round heap, or falls over the edge:
-  ahead of a held ball, behind a free one. From 60 % of the largest ball's snow it keeps ever less, and at `maxRadius`
+  ahead of a held ball, behind a free one. A ball held on an element and moving drives a bank like the pointer's
+  before it, a quarter of its radius higher. From 60 % of the largest ball's snow it keeps ever less, and at `maxRadius`
   nothing: a ball never grows until it bursts.
 - A rolling ball also picks up a thin layer (up to `4.7 · pickup` px, coming in between 45 and 90 px/s) from the track
   it has just left, pressed or not, except where it climbs more steeply than 0.15. Every column its tail passes gives
@@ -318,11 +319,15 @@ and rolls back.
 ### 4.5 A held ball never trembles
 
 A held ball ignores snow contacts and takes whatever snow is inside it, so nothing soft fights the hand. Within 6 px
-of the surface below, it scrapes down to it (the bare track seen in the reference behaviour).
+of the surface below, it goes right down to it (the bare track seen in the reference behaviour), and from 24 px it is
+drawn there, at most 1.4 px for each px of the hand, so that it never snaps down.
 
 In deep snow it rides on top, where it can be seen: it goes no lower than `max(0.6 r, min(d, 64 - d))` px into the
 snow beside it, `d` px deep. So it can always be pulled right through 32 px of snow, and in deeper snow it climbs
-hills and follows them down. Nothing breaks a ball in the hand, not even its size.
+hills and follows them down. On an element the snow meant here is the snow as the hand first found it in this hold,
+not the bank the ball has pushed up since; on the ground it is the snow as it is, so there a ball climbs what piles up
+in front of it. A ball held still goes down until it touches what is under it, so it does not hang over a hollow it
+has soaked up. Nothing breaks a ball in the hand, not even its size.
 
 The goal is the pointer minus the grab offset, **first moved out of elements and walls**, so the hand never pulls
 into something solid. The ball follows as a critically damped spring with
@@ -498,7 +503,7 @@ video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an
 | press on snow that is not on a page control         | start a ball and gather                                                      |
 | press anywhere else                                 | not ours: links, selection and dragging work                                 |
 | move while holding                                  | the ball follows and grows                                                   |
-| hold still                                          | gathers 900 px²/s from within `radius + 8` px                                |
+| hold still                                          | gathers 900 px²/s from both sides, within `radius + 12` px                   |
 | release                                             | the ball keeps its speed                                                     |
 | touch on a ball                                     | take it; cancel `touchstart`                                                 |
 | touch on snow, moving at once, mostly up or down    | the page scrolls                                                             |
@@ -507,9 +512,18 @@ video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an
 | second finger, `pointercancel`, Escape, window blur | put the ball down with no speed                                              |
 
 - **Plough:** a disc of radius `9 · ploughSize` px swept along the path cuts everything above its lower edge. On the
-  ground it cuts no more than 48 px below the snow ahead, so deep snow gets a furrow and not a canyon. 85 % is put down ahead as a round
-  heap that widens fast once it is 30 px tall; what would lie past the end of an element falls. `15 % · spray` (at most
-  all of it) flies as fine crumbs, thrown faster than the pointer so that the track stays bare.
+  ground it cuts no deeper than 48 px below the snow as the stroke found it, so deep snow gets a furrow and not a
+  canyon. A stroke is one run in one direction: it ends when the pointer turns back, rests for 0.25 s, presses or
+  leaves, and it remembers the depths it started with.
+- **The bank** (`snow/heap.ts`) is a bow wave poured from the face of the disc forwards, `height · (1 - (k/L)²)` above
+  the remembered snow at `k` px ahead. `height` is `(4 + 0.24 · sqrt(A)) · sqrt(steepness)` for a bank holding `A` px²
+  (0.45 on the ground), and `L` is whatever takes the snow that was cut, so nothing lands further ahead than it must.
+  Short of room before the end of an element it stands up to 1.7 times higher; what still does not fit falls off that
+  end; against the side of the page it banks up broadly over the last 250 px. A stab straight down parts the snow to both sides, unless the hand was just moving sideways.
+- **Spray:** of the snow met for the first time (never of the bank, which is cut again at every step),
+  `0.3 · F / (F + 7) · spray` flies, `F = v² / (g d)` for a pointer moving sideways at `v` through `d` px of snow:
+  about 1 % at 100 px/s, 15 % at 500 and 28 % at 2000 in 24 px. It leaves faster than the pointer, up to 400 px/s times 1.1 to 2.4, and
+  rises faster the faster the hand is.
 - A hovering mouse or pen reaches snow `6 + 9 · ploughSize` px below it, since its own plough has just cut there.
 - Gathering stops at `maxRadius`. A just-released ball is not pushed until the pointer leaves it. A push outlasts the
   last movement by 0.05 s. A pointer that reappears over 40 px away after 0.25 s ploughs no line to get there.
@@ -679,10 +693,15 @@ export function plough(
   x: number,
   y: number,
   radius: number,
-  direction: -1 | 1,
+  direction: -1 | 0 | 1,
   spray: number,
   spill: Spill,
+  motion?: { speed?: number; steepness?: number },
 ): number; // area moved
+export function endStroke(surface: Surface): void;
+// heap.ts
+export function pourBank(surface: Surface, pour: Pour): number; // area that found no room
+export function bankArea(surface: Surface, before: Float64Array, from: number, direction: -1 | 1): number;
 ```
 
 ### 6.4 `physics/` and `physics/air/`

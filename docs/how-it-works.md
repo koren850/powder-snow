@@ -34,7 +34,8 @@ Each surface is cut into columns 3 px wide, and each column remembers how deep i
   high.
 - **Sliding:** if one column stands too far above its neighbour, some snow moves down.
 - **Wind** lifts snow from crests and drops it in sheltered places, which makes drifts.
-- **Digging** takes snow from the columns under the pointer and puts it down ahead.
+- **Digging** takes snow from the columns under the pointer and stacks it in a bank against the pointer, like a bow
+  wave. A faster swipe throws more of it into the air.
 
 ## A ball is an amount of snow
 
