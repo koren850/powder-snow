@@ -5,6 +5,7 @@
  */
 import { heightOf } from '../geometry';
 import { CELL, GRAVITY, SHAKEN, type Settings, type SnowField, type Spill, type Surface } from '../model';
+import { holdOf, holds } from './cohesion';
 import { columnTop, columnX, shift, trim } from './field';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.
@@ -31,20 +32,26 @@ const GRAIN_AREA = 6; // px² thrown to each side every 1/30 s at spray 1
 const HOP_SHARE = 0.3; // of the slide's speed that a grain leaves with: it skips down the face rather than flying over it
 const FACE_BELOW = 8; // columns, 24 px, over which the face must go on for grains to be thrown down it
 const LEAST_FACE_DEPTH = 8; // px of snow there
+const KNOCKED = 0.9; // of its cohesion that snow just touched still has
+
+/** Hears of a face of frozen snow that has given way. */
+export type Broke = (high: number, low: number, friction: number) => void;
 
 /**
  * Runs the slides of one field for `dt` seconds. Returns true if any snow moved.
  *
  * Gravity only sets the clock: free motion takes 1 / sqrt(g) as long, so on the moon the same slide runs the same way,
  * slower. The sliding itself is worked out as under gravity 1.
+ *
+ * `broke` hears of every face of frozen snow that gives way by itself, not because a slide reached it.
  */
-export function flow(field: SnowField, settings: Settings, dt: number): boolean {
+export function flow(field: SnowField, settings: Settings, dt: number, broke?: Broke): boolean {
   const time = dt * Math.sqrt(settings.gravity);
   const substeps = Math.ceil(time / SUBSTEP - 1e-6);
   let moved = false;
   for (let substep = 0; substep < substeps; substep++) {
     // Sweeping each way in turn keeps a symmetric heap symmetric.
-    moved = sweep(field, settings.steepness, time / substeps, substep % 2 === 0 ? 1 : -1) || moved;
+    moved = sweep(field, settings.steepness, time / substeps, substep % 2 === 0 ? 1 : -1, broke) || moved;
   }
   return moved;
 }
@@ -95,7 +102,7 @@ export function speedAt(field: SnowField, settings: Settings, column: number): n
   return Math.max(0, field.flow[column] ?? 0) * Math.sqrt(settings.gravity);
 }
 
-function sweep(field: SnowField, steepness: number, dt: number, direction: -1 | 1): boolean {
+function sweep(field: SnowField, steepness: number, dt: number, direction: -1 | 1, broke?: Broke): boolean {
   const { flow: speeds, depth } = field;
   const edges = field.columns - 1;
   let behind = 0; // the speed the edge just done had before this sweep, so that a front moves one edge at a time
@@ -120,12 +127,23 @@ function sweep(field: SnowField, steepness: number, dt: number, direction: -1 | 
     const stop = (pressed ? FIRM_STOP : LOOSE_STOP) * steepness;
 
     let speed = before;
+    let breaks = false;
     if (speed <= 0) {
       const start = (pressed ? FIRM_START : LOOSE_START) * steepness;
       // Between the two angles a face hangs until something touches it or a slide reaches it.
       if (slope <= stop || (slope <= start && before !== SHAKEN && neighbour <= 0)) {
         speeds[edge] = 0;
         continue;
+      }
+      // Frozen snow stands until it is too tall to; a slide that reaches it takes it along all the same.
+      if (field.hold > 0 && neighbour <= 0) {
+        if (holds(field, high, low, start, before === SHAKEN ? KNOCKED : 1)) {
+          speeds[edge] = 0;
+          continue;
+        }
+        // Only a wall of set, unpressed snow that is too tall for itself, with somewhere to fall: a knock, a ball's
+        // pressed wall and snow that leans on a ball just slide or stay.
+        breaks = !pressed && slope > start && holdOf(field, high) > field.hold / 2;
       }
       speed = Math.max(FIRST_SPEED, neighbour * WAKE_SHARE);
     }
@@ -145,6 +163,7 @@ function sweep(field: SnowField, steepness: number, dt: number, direction: -1 | 
     }
     speeds[edge] = speed;
     shift(field, high, low, amount);
+    if (breaks && field.ceiling[low]! === Infinity) broke?.(high, low, stop);
     moved = true;
   }
   return moved;

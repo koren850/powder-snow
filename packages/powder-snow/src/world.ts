@@ -2,6 +2,7 @@
 import { Hand, type HandContext } from './interaction/hand';
 import { clamp, createRandom } from './math';
 import {
+  GRAIN,
   STEP,
   type Mote,
   type Flakes,
@@ -16,12 +17,13 @@ import {
 } from './model';
 import { stepDust } from './physics/air/dust';
 import { createFlakes, stepFlakes } from './physics/air/flakes';
-import { createGrains, sprayGrains, stepGrains } from './physics/air/grains';
+import { createGrains, emitGrain, sprayGrains, stepGrains } from './physics/air/grains';
 import { Wind } from './physics/air/wind';
 import { BallSet } from './physics/balls';
 import { placeBall, placeSnowman, type Placing } from './physics/placing';
 import { fitGround, fitSurfaces, refreshCapacity, type SurfaceWorld } from './physics/surfaces';
 import { applyStartDepth } from './snow/capacity';
+import { HOLD_HEIGHT } from './snow/cohesion';
 import { drift, DRIFTING_WIND } from './snow/drift';
 import { markChanged, totalArea } from './snow/field';
 import { grow } from './snow/grow';
@@ -186,6 +188,7 @@ export class World implements HandContext {
       field.depth.fill(0);
       field.firm.fill(0);
       field.packed.fill(0);
+      field.bonded.fill(0);
       field.ceiling.fill(Infinity);
       field.flux = 0;
       markChanged(field);
@@ -206,12 +209,17 @@ export class World implements HandContext {
     if (this.balls.list.some((ball) => !ball.asleep)) return false;
     const { wind, storm, drift: drifting } = this.settings;
     const blowing = drifting > 0 && (Math.abs(wind) > DRIFTING_WIND || storm > 0);
-    return this.scene.surfaces.every(({ active, field }) => !active || !field || (!field.awake && !blowing));
+    // Snow that has just moved is given the few seconds it takes to freeze, or it would be loose for ever.
+    return this.scene.surfaces.every(
+      ({ active, field }) => !active || !field || (!field.awake && !(field.hold > 0 && field.freezing) && !blowing),
+    );
   }
 
   /** Loose snow leaving a field becomes a spray of small crumbs. */
-  private readonly spill: Spill = (x, y, area, vx) => {
-    sprayGrains(this.grains, this.random, x, y, area, vx, FALLING);
+  private readonly spill: Spill = (x, y, area, vx, lump) => {
+    // With spray off, as for a visitor who asks for less motion, a broken block goes as plain crumbs.
+    if (lump && this.settings.spray > 0) emitGrain(this.grains, x, y, vx, 0, area, GRAIN.lump);
+    else sprayGrains(this.grains, this.random, x, y, area, vx, FALLING);
   };
 
   private isQuiet(): boolean {
@@ -224,11 +232,13 @@ export class World implements HandContext {
     this.soften();
   }
 
-  /** Tells every field how far its snow can be packed: `compaction` 1 makes packed snow twice as dense. */
+  /** Tells every field how far its snow can be packed (`compaction` 1: twice as dense) and how well it holds. */
   private soften(): void {
-    const { compaction } = this.settings;
+    const { compaction, cling } = this.settings;
     for (const { field } of this.scene.surfaces) {
-      if (field) field.give = compaction / (1 + compaction);
+      if (!field) continue;
+      field.give = compaction / (1 + compaction);
+      field.hold = cling * HOLD_HEIGHT;
     }
   }
 

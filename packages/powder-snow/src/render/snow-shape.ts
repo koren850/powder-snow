@@ -11,9 +11,13 @@ const OVER_A_CORNER = 3; // px below the top edge from which a column hangs over
 const THIN_LIP = 5; // px, and there less snow than this, or than
 const DRIP_SHARE = 0.59; // this share of the drop, would trail down the corner as a drip
 const CUSHION = 14; // points (42 px) over which the pile at an element's end is rounded off
+const SHOULDER = 8; // points (24 px) over which a loaf of frozen snow rounds over to its end
+const LOAF_TIP = 0.75; // height of its very end as a share of the depth where the rounding begins
 const TIP_FULLNESS = 0.65; // height of that rounding at the tip as a share of the depth where it begins
 const END_REACH = 10; // columns from a field's end within which a stretch ends at the element's end
 const FULL_WAVE_DEPTH = 6; // px of depth from which the lower edge waves fully
+const LIP_COLUMNS = 2; // that hang past each end of an element (snow/field.ts)
+const INSIDE = 4; // columns from a field's end beyond which a stretch ends where the snow was cut or broke off
 
 /** One column: where the snow starts and ends. */
 export interface SnowPoint {
@@ -21,6 +25,8 @@ export interface SnowPoint {
   top: number;
   bottom: number;
   dent: number; // px by which packing has lowered the top
+  depth?: number; // of the snow as drawn, without the drop of a rounded corner under it
+  crisp?: boolean; // if a stretch ends here, it ends in a broken face of frozen snow, not a soft edge
 }
 
 /** The column's snow, its depth averaged with its neighbours so that no steps or small nubs show. */
@@ -41,8 +47,12 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   // The ground is the bottom of the page, where a waving edge would only show gaps.
   const wave = kind === 'ground' ? 0 : WAVE * noise(seed, x / WAVE_LENGTH);
   const base = field.base[index]!;
+  // A full loaf of frozen snow ends level with the corner; hanging as low as the corner does, its lip would be a knob.
+  const inner = Math.min(Math.max(index, LIP_COLUMNS), field.columns - 1 - LIP_COLUMNS);
+  const under = field.hold > 0 && kind !== 'ground' ? Math.min(base, field.base[inner]!) : base;
   const dent = field.packed[index]! * field.give;
-  return { x, top: base - smoothed, bottom: base + (SEAT + wave) * fade, dent };
+  const crisp = field.hold > 0 && index >= INSIDE && index < field.columns - INSIDE;
+  return { x, top: base - smoothed, bottom: under + (SEAT + wave) * fade, dent, depth: smoothed, crisp };
 }
 
 /** One list of points for every unbroken stretch of snow, left to right. */
@@ -59,9 +69,16 @@ export function snowRuns(field: SnowField, seed: number, kind: SurfaceKind): Sno
     while (last >= first && isDrip(field, last, kind)) last--;
     const run: SnowPoint[] = [];
     for (let column = first; column <= last; column++) run.push(pointAt(field, column, seed, kind));
-    if (kind !== 'ground' && run.length > CUSHION) {
-      if (first < END_REACH) plump(run, 0, 1);
-      if (last >= field.columns - END_REACH) plump(run, run.length - 1, -1);
+    if (kind !== 'ground') {
+      const atStart = first < END_REACH;
+      const atEnd = last >= field.columns - END_REACH;
+      if (field.hold > 0) {
+        if (atStart) roundOver(run, 0, 1);
+        if (atEnd) roundOver(run, run.length - 1, -1);
+      } else if (run.length > CUSHION) {
+        if (atStart) plump(run, 0, 1);
+        if (atEnd) plump(run, run.length - 1, -1);
+      }
     }
     if (run.length > 0) runs.push(run);
     start = -1;
@@ -83,6 +100,20 @@ function plump(run: SnowPoint[], end: number, inwards: -1 | 1): void {
     // Rising gently all the way, or the cushion would show as a shelf beside the pile.
     const share = TIP_FULLNESS + ((1 - TIP_FULLNESS) * i) / CUSHION;
     point.top = Math.min(point.top, point.bottom - height * share * round);
+  }
+}
+
+/**
+ * The end of a loaf of frozen snow is round all the way over. Drawn column by column it would follow the corner down
+ * and then stick out level past it, like the rim of a bell.
+ */
+function roundOver(run: SnowPoint[], end: number, inwards: -1 | 1): void {
+  const reach = Math.min(SHOULDER, Math.floor((run.length - 1) / 2));
+  for (let i = 0; i < reach; i++) {
+    const point = run[end + inwards * i]!;
+    const round = Math.sqrt(1 - (1 - (i + 1) / (reach + 1)) ** 2);
+    // By its own depth, so that the rounding runs into the pile without a ledge.
+    point.top = point.bottom - point.depth! * (LOAF_TIP + (1 - LOAF_TIP) * round);
   }
 }
 

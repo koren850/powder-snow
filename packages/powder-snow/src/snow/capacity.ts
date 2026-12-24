@@ -14,6 +14,9 @@ const GROUND_SWELL_LENGTH = 260; // px between ground hills
 const GROUND_SHARE = 0.35; // of the page height, so the ground never swallows a short page
 const MIN_ROOM = 4; // px under another element that snow needs before it gathers
 const FLANK = 0.75; // rise per px from an edge: a little gentler than loose snow slides at (0.9)
+// Frozen snow builds a loaf with a full shoulder. Measured board caps are 43 to 96 % as deep as the snow on flat
+// ground for boards 1 to 16 cm wide (FFPRI), so a cap is about as deep as a narrow thing is wide.
+const LOAF_FLANK = 4; // more rise per px at an edge at `cling` 1
 
 export function setCapacity(
   surface: Surface,
@@ -26,7 +29,7 @@ export function setCapacity(
   if (!field) return;
   measureOpenDistance(surface, others);
   const swellSeed = seed + surface.id;
-  const flank = FLANK * settings.steepness;
+  const flank = FLANK * settings.steepness + LOAF_FLANK * settings.cling;
 
   for (let column = 0; column < field.columns; column++) {
     const distance = field.cap[column]!; // measureOpenDistance left it here
@@ -39,11 +42,26 @@ export function setCapacity(
       cap = Math.min(hill, GROUND_SHARE * contentHeight);
     } else {
       const swell = 1 + SURFACE_SWELL * noise(swellSeed, x / SURFACE_SWELL_LENGTH);
-      cap = SURFACE_DEPTH * settings.surfaceDepth * swell * smoothstep(0, END_TAPER, distance);
+      cap = SURFACE_DEPTH * settings.surfaceDepth * swell;
+      if (settings.cling === 0) cap *= smoothstep(0, END_TAPER, distance);
     }
     const room = roomAbove(surface, others, column);
-    field.cap[column] = distance > 0 ? Math.min(softMin(cap, flank * distance), room) : 0;
+    const edge =
+      settings.cling > 0 && surface.kind !== 'ground'
+        ? Math.min(cap, shoulder(distance, surface.width / 2, cap, flank))
+        : softMin(cap, flank * distance);
+    field.cap[column] = distance > 0 ? Math.min(edge, room) : 0;
   }
+}
+
+/**
+ * The round shoulder of a loaf of frozen snow: a parabola that leaves the edge `flank` px per px steep and is level
+ * where the loaf is full. On a thing too narrow for that it is level over the middle, which makes a dome, not a point.
+ */
+function shoulder(distance: number, half: number, full: number, flank: number): number {
+  const reach = Math.min(half, (2 * full) / flank);
+  const along = Math.min(distance, reach);
+  return flank * along * (1 - along / (2 * reach));
 }
 
 /** Lays the snow that is there on arrival. Returns the area created. */
@@ -56,6 +74,7 @@ export function applyStartDepth(surface: Surface, settings: Settings): number {
     const added = goal - heightOf(field, column);
     if (added <= 0) continue;
     field.depth[column]! += added;
+    field.bonded[column]! += added; // it has lain there since before the page opened
     created += added * CELL;
   }
   if (created > 0) markChanged(field);

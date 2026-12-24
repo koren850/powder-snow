@@ -19,6 +19,7 @@ const FOLD_FULL_DEPTH = 18; // px of depth from which folds show fully
 const FOLD_ON_SLOPE = 0.7; // share of a fold that goes where the snow is steep and its own shape shades it
 const FOLD_SLOPE_SPAN = 5; // columns to each side over which that steepness is taken
 const RIM_WIDTH = 3; // px; half of it falls inside the snow
+const FACE_BULGE = 1.5; // px that a broken face of frozen snow stands out: nearly flat, or a cut would look like dough
 // Pressed snow is smoother and denser than what fell, and lies in a hollow: a shade along its surface.
 const DENT_WIDTHS = [9, 6, 3]; // px; added up, a soft edge inside the snow
 const DENT_OPACITY = 0.07; // of each stroke, on snow packed DENT_FULL deep
@@ -54,7 +55,7 @@ function outline(run: readonly SnowPoint[]): Path2D {
   const path = new Path2D();
   const first = run[0]!;
   const last = run[run.length - 1]!;
-  const bulge = (point: SnowPoint) => Math.min(LIP, (point.bottom - point.top) * ROUNDNESS);
+  const bulge = (point: SnowPoint) => Math.min(point.crisp ? FACE_BULGE : LIP, (point.bottom - point.top) * ROUNDNESS);
   path.moveTo(first.x, first.top);
   curveThrough(path, run, 'top');
   cap(path, last, bulge(last));

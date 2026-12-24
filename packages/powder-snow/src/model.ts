@@ -42,6 +42,9 @@ export interface SnowField {
   // Depth is the amount of snow; where balls have packed it, the same snow stands lower (snow/field.ts).
   packed: Float64Array; // the densified part, never more than firm
   give: number; // share of its height that snow loses by being packed; 0 where snow does not compact
+  bonded: Float64Array; // the part of depth that has frozen together (section 4.10)
+  hold: number; // px of vertical face that frozen snow holds up; 0 where snow does not cling
+  freezing: boolean; // some of it has moved and not yet frozen together again
   cap: Float64Array; // natural maximum depth
   ceiling: Float64Array; // maximum allowed by balls above; Infinity when free
   flow: Float64Array; // px/s of a slide across the edge after each column, or SHAKEN
@@ -166,7 +169,7 @@ export interface FlakeAir {
 }
 
 /** Takes loose snow that is leaving a field. */
-export type Spill = (x: number, y: number, area: number, vx: number) => void;
+export type Spill = (x: number, y: number, area: number, vx: number, lump?: boolean) => void;
 
 /** Running totals of snow that entered and left the world, px². */
 export interface Ledger {

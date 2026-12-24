@@ -1,6 +1,8 @@
 /** Sharp crests crumble, snow drops off ends, and the top slowly smooths itself (architecture, section 4.10). */
 import { heightOf } from '../geometry';
 import { CELL, STEP, type Settings, type SnowField, type Spill, type Surface } from '../model';
+import { harden, holdOf, holds } from './cohesion';
+import { breakLip, dropBlock } from './cornice';
 import { columnTop, columnX, markChanged, packedIn, shift, trim } from './field';
 import { flow, speedAt } from './flow';
 
@@ -18,6 +20,7 @@ const ROUNDING = 1e-9; // px
 const MIN_CRUMB = 3; // px²; smaller amounts hang on, so the ends do not shed a stream of dust
 const CREST_SPEED = 60; // px/s; how fast a crest crumbles under gravity 1, so that it never outruns a fall
 const SPILL_SPEED = 15; // px/s outwards as snow tips off an end
+const CRISP = 3 * CELL; // px of step between columns, steeper than any pile grows: a cut or broken face
 const CREEP = 2; // px²/s of diffusion: small bumps go in seconds, broad hills stay
 
 /**
@@ -29,7 +32,12 @@ export function slide(surface: Surface, settings: Settings, spill: Spill, portio
   const field = surface.field;
   if (!field || !field.awake) return;
   const dt = portion * 2 * STEP;
-  let moved = flow(field, settings, dt);
+  // With no spray, as for a visitor who asks for less motion, a face just slides.
+  const broke =
+    settings.spray > 0
+      ? (high: number, low: number, friction: number) => dropBlock(surface, high, low, friction, spill)
+      : undefined;
+  let moved = flow(field, settings, dt, broke);
   const most = CREST_SPEED * Math.sqrt(settings.gravity) * dt;
   moved = roundAllCrests(field, settings.steepness, portion, most) || moved;
   // Crumbs fall from the ends less often than snow slides, or they would be smaller and more.
@@ -62,6 +70,7 @@ export function relax(surface: Surface, settings: Settings, spill: Spill): void 
 export function creep(surface: Surface, dt: number): void {
   const field = surface.field;
   if (!field) return;
+  harden(field, dt);
   const { depth, ceiling } = field;
   const share = Math.min(0.25, (CREEP * dt) / (CELL * CELL)); // above 0.25 diffusion overshoots
   let inflow = 0;
@@ -71,6 +80,7 @@ export function creep(surface: Surface, dt: number): void {
     let outflow = 0;
     if (column < field.columns - 1) {
       outflow = share * (height(field, column) - height(field, column + 1));
+      if (field.hold > 0 && isStanding(field, column)) outflow = 0;
       // Half the room, because a column can be fed from both sides at once.
       const receiver = outflow > 0 ? column + 1 : column;
       const room = Math.max(0, ceiling[receiver]! - height(field, receiver)) / 2;
@@ -90,13 +100,20 @@ export function creep(surface: Surface, dt: number): void {
   if (largest > SETTLED / 10) field.version++;
 }
 
+/** Whether the step after this column is a face that frozen snow holds up, which does not creep away. */
+function isStanding(field: SnowField, column: number): boolean {
+  const step = height(field, column) - height(field, column + 1);
+  const high = step > 0 ? column : column + 1;
+  return Math.abs(step) > CRISP && Math.abs(step) <= holdOf(field, high);
+}
+
 /** Slides snow between a column and the next if the step between them is too steep. */
 function level(field: SnowField, column: number, steepness: number): boolean {
   const difference = height(field, column) - height(field, column + 1);
   const high = difference > 0 ? column : column + 1;
   const low = difference > 0 ? column + 1 : column;
   const excess = Math.abs(difference) - reposeStep(field, high, steepness);
-  if (excess <= SETTLED) return false;
+  if (excess <= SETTLED || holds(field, high, low, LOOSE_SLOPE * steepness)) return false;
   return move(field, high, low, excess * SLIDE_SHARE) > 0;
 }
 
@@ -139,6 +156,8 @@ function roundCrest(
   const right = height(field, column + reach);
   const excess = here - (left + right) / 2 - allowed;
   if (excess <= SETTLED) return false;
+  // Frozen snow keeps a crisp edge for as long as it can hold the drop beside it.
+  if (field.hold > 0 && here - Math.min(left, right) <= holdOf(field, column)) return false;
   const half = Math.min((Math.min(excess, loose) / 4) * portion, most);
   let moved = 0;
   if (left < here - SETTLED) moved += move(field, column, column - reach, half);
@@ -175,6 +194,10 @@ function tipOff(
   spill: Spill,
 ): boolean {
   const field = surface.field!;
+  // A lip of frozen snow hangs on until it is too heavy, and then goes as one.
+  if (field.hold > 0 && holdOf(field, column) > reposeStep(field, column, steepness)) {
+    return breakLip(surface, column, outwards, LOOSE_SLOPE * steepness, spill);
+  }
   const excess = height(field, column) - reposeStep(field, column, steepness);
   const area = excess * SLIDE_SHARE * CELL;
   if (area < MIN_CRUMB) return false;

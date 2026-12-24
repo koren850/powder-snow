@@ -23,6 +23,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     maxStack: 5,
     maxBalls: 30,
     compaction: 1,
+    cling: 1,
   },
   blizzard: {
     amount: 6,
@@ -59,7 +60,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     flakeSize: 2.4,
     fallSpeed: 2.2,
     flutter: 0.5,
-    steepness: 2.2,
+    steepness: 2,
     startDepth: 26,
     shading: 1.2,
     pickup: 0.95,
@@ -70,6 +71,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     spray: 0.3,
     maxStack: 5,
     compaction: 0.6,
+    cling: 2,
   },
   moon: {
     gravity: 0.17, // one sixth

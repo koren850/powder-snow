@@ -26,6 +26,9 @@ export function createField(width: number, radius: number): SnowField {
     firm: new Float64Array(columns),
     packed: new Float64Array(columns),
     give: 0,
+    bonded: new Float64Array(columns),
+    hold: 0,
+    freezing: false,
     cap: new Float64Array(columns).fill(Infinity), // until setCapacity works it out
     ceiling: new Float64Array(columns).fill(Infinity),
     flow: new Float64Array(columns),
@@ -44,6 +47,7 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
     fresh.depth[column] = valueBetween(field.depth, source);
     fresh.firm[column] = valueBetween(field.firm, source);
     fresh.packed[column] = valueBetween(field.packed, source);
+    fresh.bonded[column] = valueBetween(field.bonded, source);
   }
 
   const after = columnSum(fresh.depth);
@@ -58,8 +62,8 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
     }
   }
 
-  const { columns, base, depth, firm, packed, cap, ceiling, flow } = fresh;
-  Object.assign(field, { columns, base, depth, firm, packed, cap, ceiling, flow });
+  const { columns, base, depth, firm, packed, bonded, cap, ceiling, flow } = fresh;
+  Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, ceiling, flow });
   markChanged(field);
 }
 
@@ -103,6 +107,7 @@ export function amountBelow(field: SnowField, column: number, height: number): n
 export function trim(field: SnowField, column: number): void {
   if (field.firm[column]! > field.depth[column]!) field.firm[column] = field.depth[column]!;
   if (field.packed[column]! > field.firm[column]!) field.packed[column] = field.firm[column]!;
+  if (field.bonded[column]! > field.depth[column]!) field.bonded[column] = field.depth[column]!;
 }
 
 /** How much of `amount` leaving the top of a column is packed snow: none while there is loose snow to take. */
@@ -236,6 +241,7 @@ function shake(field: SnowField, first: number, last: number): void {
 export function markChanged(field: SnowField): void {
   field.version++;
   field.awake = true;
+  field.freezing = true;
 }
 
 /** 1 in the middle, falling smoothly to 0 at `reach`: the profile of every heap and hollow. */

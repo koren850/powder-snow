@@ -17,6 +17,8 @@ First version.
   own ball.
 - Snow that gives way (`compaction`): balls leave craters with rims and grooves, and deep powder saves a falling ball.
   Off in `claude-style`.
+- Snow that freezes together (`cling`): cut walls stand crisp, narrow things wear tall loaves, and heavy lips break
+  off as lumps. Off in `claude-style`.
 - Eight presets, with `claude-style` as the default. It recreates the holiday snow on claude.ai, designed by
   Anthropic. Unofficial, not affiliated with or endorsed by Anthropic.
 - ESM package with types, a `powder-snow/settings` entry for settings panels, and a script-tag build.

@@ -103,6 +103,13 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
     low: '#bfe3ff',
     high: '#ffd3e2',
   },
+  cling: {
+    label: 'Cling',
+    short: 'How well snow that has lain a while holds together.',
+    more: 'At 0 it is loose grains. Higher, cut walls stand crisp until they break off as blocks, narrow things wear tall loaves of snow, and lips hang on ends until they drop.',
+    low: 0,
+    high: 2,
+  },
   compaction: {
     label: 'Softness',
     short: 'How far snow gives way when balls press it.',

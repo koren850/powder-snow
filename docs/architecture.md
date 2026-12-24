@@ -479,6 +479,17 @@ depth -= change · dt / 3 ;  q += change
   heaps came out as pyramids.
 - **Creep:** slow diffusion, 2 px²/s, keeps the top smooth: small bumps go in seconds, broad hills stay.
 
+**Cohesion** (`snow/cohesion.ts`, `snow/cornice.ts`). With `cling` above 0, snow that has lain for a second or two has
+frozen together (`field.bonded` is that part of `depth`; snow that moves arrives loose). A vertical face of it stands up
+to `40 · cling` px (Rankine's critical height at 40 Pa); a taller one hangs on only as far as friction and that share
+allow. Slides, piling, crests, creep and the ends of elements all ask the same question (`holds`), so a cut furrow keeps
+crisp walls until a ball or more snow is too much for them. A wall too tall for itself drops the top of its crest as
+lumps, and so does a lip that has grown heavy over the end of an element; the break runs into the top of the pile in a
+curve, so that it leaves no ledge. In place of the taper and the flank of 4.11, the cap of an element is a parabolic
+shoulder, `0.75 · steepness + 4 · cling` px per px steep at the edge and level where the loaf is full, or at the middle
+of a thing too narrow for that, so narrow things wear tall domes. A page does not go idle until what has moved has frozen
+again. `cling` is 0 in `claude-style`, and then none of this runs.
+
 ### 4.11 Growth
 
 Fitted to the measured depths. The rate depends on the depth already there, so dug snow fills in again.
@@ -627,6 +638,9 @@ export interface SnowField {
   cap: Float64Array;          // natural maximum depth
   ceiling: Float64Array;      // maximum allowed by balls above; Infinity when free
   flow: Float64Array;         // px/s of a slide across the edge after each column, or SHAKEN
+  bonded: Float64Array;       // the part of depth that has frozen together (section 4.10)
+  hold: number;               // px of vertical face that frozen snow holds up; 0 without cling
+  freezing: boolean;          // something has moved and not yet frozen again
   flux: number;               // snow lifted by the wind and not yet put down, px²
   awake: boolean;             // may still slide
   version: number;            // increases when the shape changes
@@ -654,7 +668,7 @@ export interface Grains { count: number; x: Float32Array; y: Float32Array; vx: F
 export interface Velocity { x: number; y: number }
 export interface Air { speedAt(x: number, y: number): number }                // horizontal, px/s
 export interface FlakeAir { velocityAt(x: number, y: number, out: Velocity): void }  // as a falling flake feels it
-export type Spill = (x: number, y: number, area: number, vx: number) => void;  // loose snow leaving a field
+export type Spill = (x: number, y: number, area: number, vx: number, lump?: boolean) => void; // snow leaving a field
 export interface Ledger { created: number; lost: number }
 export type BreakReason = 'impact' | 'size' | 'limit' | 'stack' | 'bond';
 export type WorldEvent =
@@ -730,6 +744,7 @@ export function grow(surface: Surface, dt: number, age: number, settings: Settin
 export function flow(field: SnowField, settings: Settings, dt: number): boolean; // true if snow moved
 export function speedAt(field: SnowField, settings: Settings, column: number): number;
 export function throwGrains(surface: Surface, settings: Settings, spill: Spill): void;
+// cohesion.ts, cornice.ts: what frozen snow holds, and how it breaks (section 4.10)
 // settle.ts
 export function slide(surface: Surface, settings: Settings, spill: Spill, portion?: number, checkEnds?: boolean): void;
 export function relax(surface: Surface, settings: Settings, spill: Spill): void; // the same, at once
