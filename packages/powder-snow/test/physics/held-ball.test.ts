@@ -243,11 +243,15 @@ describe('a ball let go while it rolls in snow', () => {
     mouse.release();
     let slowest = 0;
     let slowing = 0;
+    let highest = 0;
     for (let step = 0; step < 180 && world.balls.list.length > 0; step++) {
       world.step();
       slowest = Math.min(slowest, held.vx);
       if (held.vx > 0.1 * thrown) slowing++;
+      highest = Math.max(highest, bare - held.y - held.radius);
     }
+    // It stays in the bank it stopped in: snow sliding under it once lifted it out on top, 70 px in a second.
+    expect(highest).toBeLessThan(given.on === 'box' ? 5 : Infinity);
     expect(slowing).toBeGreaterThanOrEqual(6);
     expect(slowest).toBeGreaterThan(-10);
     expect(held.x).toBeGreaterThan(from);

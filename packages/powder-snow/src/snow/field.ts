@@ -2,27 +2,29 @@
  * The column arrays of lying snow, and reading and changing single spots in them.
  * Column `i` covers CELL px from `surface.x + start + i * CELL`; its values are those at its middle.
  */
-import { HANDLED_GIVE, heightOf, roundedTop } from '../geometry';
+import { HANDLED_GIVE, heightOf, lyingOn, roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
+import { REPOSE } from './repose';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.
 const height = heightOf;
 
 export const LIP = 6; // px of snow that can hang past each end of an element
-const REPOSE = 0.9; // rise per px that snow coming down can lie on: 42 degrees
 const LONGEST_RUN = 200; // columns that it runs down at most, 600 px
-const ROOM = 0.5; // px under a ball with less than which a column counts as full
 const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
+const DUST = 1e-9; // px² too small to be anything but rounding
+const FULL = 1e-6; // px short of the ball above at which a column counts as full
 
-export function createField(width: number, radius: number): SnowField {
-  const columns = Math.ceil((width + 2 * LIP) / CELL);
+/** `lip` is how far the snow can hang past each end: not at all on the ground, which ends at the sides of the page. */
+export function createField(width: number, radius: number, lip = LIP): SnowField {
+  const columns = Math.ceil((width + 2 * lip) / CELL);
   const base = new Float64Array(columns);
   for (let column = 0; column < columns; column++) {
-    base[column] = roundedTop(width, radius, -LIP + (column + 0.5) * CELL);
+    base[column] = roundedTop(width, radius, -lip + (column + 0.5) * CELL);
   }
   return {
-    start: -LIP,
+    start: -lip,
     columns,
     base,
     depth: new Float64Array(columns),
@@ -34,7 +36,11 @@ export function createField(width: number, radius: number): SnowField {
     hold: 0,
     freezing: false,
     cap: new Float64Array(columns).fill(Infinity), // until setCapacity works it out
+    room: new Float64Array(columns).fill(Infinity),
+    late: new Float64Array(columns),
+    walled: [false, false],
     ceiling: new Float64Array(columns).fill(Infinity),
+    roof: new Float64Array(columns),
     flow: new Float64Array(columns),
     flux: 0,
     passing: new Float32Array(columns),
@@ -47,7 +53,7 @@ export function createField(width: number, radius: number): SnowField {
 
 /** Fits a field to a new size, keeping its total area. Its capacity must then be worked out again. */
 export function layoutField(field: SnowField, width: number, radius: number): void {
-  const fresh = createField(width, radius);
+  const fresh = createField(width, radius, -field.start);
   const amount = columnSum(field.depth);
   for (let column = 0; column < fresh.columns; column++) {
     const source = ((column + 0.5) / fresh.columns) * field.columns - 0.5;
@@ -69,8 +75,9 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
     }
   }
 
-  const { columns, base, depth, firm, packed, bonded, cap, ceiling, flow, passing, before } = fresh;
-  Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, ceiling, flow, passing, before });
+  const { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, flow, passing, before } = fresh;
+  Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, flow });
+  Object.assign(field, { passing, before });
   markChanged(field);
   remember(field); // snow that is fitted to a new size has not moved
 }
@@ -80,6 +87,8 @@ export function columnAt(surface: Surface, x: number): number {
   const field = surface.field;
   if (!field) return -1;
   const column = Math.floor((x - surface.x - field.start) / CELL);
+  // What has been stopped at the right side of the page is over the last column, not past it.
+  if (surface.kind === 'ground' && x === surface.x + surface.width) return field.columns - 1;
   return column >= 0 && column < field.columns ? column : -1;
 }
 
@@ -112,8 +121,38 @@ export function remember(field: SnowField): void {
   field.versionBefore = field.version;
 }
 
-/** The amount of this column's snow that lies below `height`: the dense part counts as lying at the bottom. */
-export function amountBelow(field: SnowField, column: number, height: number): number {
+/** How high the snow of a column stands without what lies on a ball there: what the ball itself stands in. */
+export function heightUnder(field: SnowField, column: number): number {
+  return Math.min(field.depth[column]! - field.packed[column]! * field.give, field.ceiling[column]!);
+}
+
+/** Whether snow lies on a ball in this column. */
+export function isCovered(field: SnowField, column: number): boolean {
+  return lyingOn(field, column) > 0;
+}
+
+/**
+ * How high snow beside a column must stand to get into it. That is its own snow, unless this fills all the room under a
+ * ball: then snow has to pass over the ball.
+ */
+export function entryOf(field: SnowField, column: number): number {
+  const ceiling = field.ceiling[column]!;
+  if (heightUnder(field, column) < ceiling - FULL) return height(field, column);
+  return field.roof[column]! > ceiling ? Math.max(field.roof[column]!, height(field, column)) : Infinity;
+}
+
+/** Px of snow that can still get into this column by way of `entryOf`: only the room under a ball is limited. */
+export function roomToEnter(field: SnowField, column: number): number {
+  const under = field.ceiling[column]! - heightUnder(field, column);
+  return under > FULL ? under : entryOf(field, column) < Infinity ? Infinity : 0;
+}
+
+/** The amount of this column's snow that lies below `level`: the dense part counts as lying at the bottom. */
+export function amountBelow(field: SnowField, column: number, level: number): number {
+  const ceiling = field.ceiling[column]!;
+  const ball = isCovered(field, column) ? Math.max(0, field.roof[column]! - ceiling) : 0;
+  // Between the underside of a ball and its top there is no snow.
+  const height = level > ceiling && ball > 0 ? Math.max(ceiling, level - ball) : level;
   const squeezed = field.packed[column]! * (1 - field.give);
   return height >= squeezed ? height + field.packed[column]! * field.give : height / (1 - field.give);
 }
@@ -157,23 +196,22 @@ export function supportAt(surface: Surface, column: number, sink: number): numbe
   // Past the ends of an element there is nothing to rest on until snow hangs there.
   const x = columnX(surface, column) - surface.x;
   if (depth <= 0 && (x < 0 || x > surface.width)) return Infinity;
-  const loose = height(field, column) - firmHeight(field, column);
+  const loose = heightUnder(field, column) - firmHeight(field, column);
   // Snow that compacts yields by packing (physics/crush.ts), so nothing sinks into it without moving it.
   const into = field.yields > 0 ? 0 : Math.min(loose, sink);
-  return surface.y + field.base[column]! - height(field, column) + into;
+  return surface.y + field.base[column]! - heightUnder(field, column) + into;
 }
 
 /**
- * World x where snow that comes down at `x` ends up. On a face too steep to lie on it runs down to where it can, and
- * past a ball in its way, or snow caught between a ball and a wall could only grow upwards. A slide moves snow that
- * is already lying too slowly for this: a ball that bursts at a wall lays a hundred crumbs in one step.
+ * World x where snow that comes down at `x` ends up. On a face too steep to lie on it runs down to where it can. A
+ * slide moves snow that is already lying too slowly for this: a ball that bursts at a wall lays a hundred crumbs in one
+ * step.
  */
 export function restingX(surface: Surface, x: number, steepness: number): number {
   const field = surface.field;
   let column = columnAt(surface, x);
   if (!field || column < 0) return x;
   const start = column;
-  column = openNear(field, column);
   for (let hop = 0; hop < LONGEST_RUN; hop++) {
     const left = stepDown(field, column, -1, steepness);
     const right = stepDown(field, column, 1, steepness);
@@ -185,36 +223,15 @@ export function restingX(surface: Surface, x: number, steepness: number): number
   return column === start ? x : columnX(surface, column);
 }
 
-/** Whether a ball leaves no room for more snow in this column. */
-function isFull(field: SnowField, column: number): boolean {
-  return column >= 0 && column < field.columns && height(field, column) > field.ceiling[column]! - ROOM;
-}
-
-/**
- * The column itself, or under a ball the lower of the open ones to its left and right. Left to spread from where there
- * is no room, snow would fill the gap between a ball and a wall to any height.
- */
-function openNear(field: SnowField, column: number): number {
-  if (!isFull(field, column)) return column;
-  let left = column;
-  let right = column;
-  while (isFull(field, left)) left--;
-  while (isFull(field, right)) right++;
-  if (left < 0) return right < field.columns ? right : column;
-  if (right >= field.columns) return left;
-  return height(field, left) < height(field, right) ? left : right;
-}
-
-/** The next open column that way if the snow would run down to it, otherwise -1. */
+/** The next column that way if the snow would run down to it, otherwise -1. */
 function stepDown(field: SnowField, column: number, side: -1 | 1, steepness: number): number {
-  let next = column + side;
-  while (isFull(field, next)) next += side;
+  const next = column + side;
   if (next < 0 || next >= field.columns) return -1;
   return slopeTo(field, column, next) > REPOSE * steepness ? next : -1;
 }
 
 function slopeTo(field: SnowField, from: number, to: number): number {
-  return (height(field, from) - height(field, to)) / (Math.abs(to - from) * CELL);
+  return (height(field, from) - entryOf(field, to)) / CELL;
 }
 
 /**
@@ -230,17 +247,18 @@ export function addSnow(surface: Surface, x: number, area: number, spread: numbe
   const last = Math.min(field.columns - 1, Math.floor((x + reach - surface.x - field.start) / CELL));
 
   let left = area;
-  // A ball's ceiling can fill some columns, so what they refuse is offered again to the others.
-  for (let attempt = 0; attempt < 3 && left > 1e-9; attempt++) {
+  // Some columns can be full up to a ball, so what they refuse is offered again to the others.
+  for (let attempt = 0; attempt < 3 && left > DUST; attempt++) {
+    const crest = crestBetween(field, first, last);
     let weights = 0;
     for (let column = first; column <= last; column++) {
-      if (height(field, column) < field.ceiling[column]!) weights += roundWeight(columnX(surface, column) - x, reach);
+      if (roomFor(field, column, crest) > 0) weights += roundWeight(columnX(surface, column) - x, reach);
     }
     if (weights <= 0) break;
 
     const perWeight = left / weights / CELL;
     for (let column = first; column <= last; column++) {
-      const free = field.ceiling[column]! - height(field, column);
+      const free = roomFor(field, column, crest);
       if (free <= 0) continue;
       const added = Math.min(free / room, perWeight * roundWeight(columnX(surface, column) - x, reach));
       field.depth[column]! += added;
@@ -253,7 +271,21 @@ export function addSnow(surface: Surface, x: number, area: number, spread: numbe
     markChanged(field);
   }
   // Rounding leaves dust of 1e-13 px²; handed back, each speck would fly off as a crumb.
-  return left > 1e-9 ? left : 0;
+  return left > DUST ? left : 0;
+}
+
+/** Px of snow that a column can take from a heap whose top is at `crest`. Snow higher than a ball also lies on it. */
+function roomFor(field: SnowField, column: number, crest: number): number {
+  const room = roomToEnter(field, column);
+  if (field.ceiling[column] === Infinity) return room;
+  return room < Infinity || isCovered(field, column) || entryOf(field, column) < crest ? room : 0;
+}
+
+/** The highest snow in these columns. */
+function crestBetween(field: SnowField, first: number, last: number): number {
+  let crest = 0;
+  for (let column = first; column <= last; column++) crest = Math.max(crest, height(field, column));
+  return crest;
 }
 
 /** Cuts a column down to world height `y`, leaving the rest pressed. Returns the area taken. */
@@ -295,7 +327,8 @@ export function takeNear(surface: Surface, x: number, halfWidth: number, area: n
   for (let column = first; column <= last; column++) {
     within += field.depth[column]! * CELL * roundWeight(columnX(surface, column) - x, reach);
   }
-  if (within <= 0) return 0;
+  // Of a trace of snow the share below would be infinite.
+  if (within <= DUST) return 0;
 
   let taken = 0;
   for (let column = first; column <= last; column++) {

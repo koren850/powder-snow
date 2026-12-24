@@ -2,7 +2,7 @@
  * Balls taking the snow inside them (architecture, section 4.4). What a ball stands on becomes pressed, so it cannot
  * dig itself down; the rest of what it covers stays as it was, so it never has to climb what it has just cut.
  */
-import { areaForRadius, heightOf } from '../geometry';
+import { areaForRadius, heightOf, lyingOn } from '../geometry';
 import { clamp } from '../math';
 import { CELL, STEP, type Ball, type Grip, type Scene, type Settings, type Spill, type Surface } from '../model';
 import {
@@ -12,13 +12,15 @@ import {
   columnX,
   firmHeight,
   heightsOf,
+  heightUnder,
+  isCovered,
   restingX,
   takeAbove,
   topAt,
 } from '../snow/field';
 import { pourBank } from '../snow/heap';
 import { bankHeight, spillOverEnd } from '../snow/plough';
-import { growthOf, LANDING_SPEED, setBallArea, sinkOf, soleOf, type SettledBall } from './shape';
+import { growthOf, LANDING_SPEED, outlineY, setBallArea, sinkOf, soleOf, type SettledBall } from './shape';
 import { bearingAt, bedOf, type Bed } from './snow-contacts';
 
 const STEEPEST = 1; // rise per px; a steeper reading is a wall beside the ball, not the ground under it
@@ -45,6 +47,7 @@ const TALLEST_BANK = 90; // px, about three times the radius of a full-grown bal
 const PACKING_WORK = 100_000;
 const MASS_PER_AREA = 1.5; // a ball's mass is the cube of its radius, so a share of snow weighs this much more
 const HEAP_AHEAD = 2; // radii, the half width of the heap before a ball: broad, as it slides on ahead of it
+const SHELL = 0.01; // px that a ball is thick at least, where snow passes over its very edge
 const HEAP_SPREAD = 6; // px, the least half width of the heap pushed ahead
 const ROLL_LAYER = 4.7; // px of the track behind that sticks to a rolling ball that keeps all it touches
 const STEEP_CLIMB = 0.15; // rise per px: climbing anything steeper, a ball leaves its track alone
@@ -52,6 +55,9 @@ const ROLLING = 45; // px/s under which nothing sticks, or a ball rocking in pla
 // The pick-up from which a rolling ball keeps all it presses; below it the share falls evenly to nothing. 0.75 is the
 // default, so that by default nothing is left lying in a rolling ball's way.
 const KEEPS_ALL = 0.75;
+// Of the pick-up, what a ball that is shoved through snow keeps, as snow slides back into its way: fitted to the
+// measured ball from 200 px through 14 px of snow, and to the heap it leaves.
+const SHOVED = 0.9;
 
 /** What one ball takes out of one surface, px². */
 interface Taken {
@@ -68,8 +74,6 @@ export function stampBalls(
   h: number,
   grip: Grip | null = null,
 ): void {
-  for (const surface of scene.surfaces) surface.field?.ceiling.fill(Infinity);
-
   const pushed: { ball: Ball; surface: Surface; area: number; ahead: boolean }[] = [];
   for (const ball of balls) {
     for (const surface of scene.surfaces) {
@@ -87,8 +91,10 @@ export function stampBalls(
           if (worthPushing) pushed.push({ ball, surface, area: rest, ahead });
         }
       }
-      limitDepth(ball, surface);
     }
+  }
+  for (const surface of scene.surfaces) {
+    if (surface.field) fitCeiling(surface, balls);
   }
   // Only now that every ball has set its ceiling can the heaps go down without landing inside one.
   for (const { ball, surface, area, ahead } of pushed) {
@@ -119,7 +125,7 @@ function resist(ball: Ball, ploughed: number, rest: number): void {
 /** More of what a ball rolls over sticks to it than of what it shoves: a surplus left lying would be a bump. */
 function keptShare(ball: Ball, ploughed: number, settings: Settings): number {
   const rolls = !ball.held && ploughed < 0.5 && Math.abs(ball.vx) >= ROLLING;
-  return rolls ? Math.min(1, settings.pickup / KEEPS_ALL) : settings.pickup;
+  return rolls ? Math.min(1, settings.pickup / KEEPS_ALL) : SHOVED * settings.pickup;
 }
 
 /**
@@ -197,12 +203,15 @@ function takeLoose(ball: Ball, surface: Surface, h: number): Taken {
   const packs = field.yields > 0 && !ball.held;
   const bed = bedOf(ball);
   const patch = ball.held || packs ? null : footing(ball, bed, surface);
+  const dragged = isDragged(ball);
   let share = -1; // worked out once something is found to take
   const [first, last] = columnsUnder(ball, surface);
   for (let column = first; column <= last; column++) {
     const x = columnX(surface, column);
     const across = x - ball.x;
     if (Math.abs(across) >= ball.radius) continue;
+    // Snow that lies on the ball is not in it.
+    if (!dragged && isCovered(field, column)) continue;
     const bare = surface.y + field.base[column]!;
     const top = columnTop(surface, column);
     const inPatch = patch !== null && Math.abs(x - patch.x) <= patch.halfWidth;
@@ -283,23 +292,65 @@ function footing(ball: Ball, bed: Bed, surface: Surface): { x: number; y: number
   };
 }
 
-/** Nothing may pile up inside a ball that is standing or held there. */
-function limitDepth(ball: Ball, surface: Surface): void {
-  if (!ball.held && ball.support !== surface.id) return;
+// What lies on balls in each column of one field, reused because this runs in every substep.
+let lying = new Float64Array(0);
+
+/**
+ * Nothing may pile up inside a ball: snow fills the room under it, and then has to stand higher than the ball to pass
+ * over it. The snow on a ball stays there while the ball moves under it.
+ */
+function fitCeiling(surface: Surface, balls: readonly Ball[]): void {
   const field = surface.field!;
+  const { ceiling, roof } = field;
+  const inIt = surface.active ? balls.filter((ball) => limits(ball, surface)) : [];
+  if (inIt.length === 0) {
+    ceiling.fill(Infinity);
+    return;
+  }
+  if (lying.length < field.columns) lying = new Float64Array(field.columns);
+  for (let column = 0; column < field.columns; column++) {
+    lying[column] = ceiling[column]! < Infinity ? lyingOn(field, column) : 0;
+  }
+  ceiling.fill(Infinity);
+  roof.fill(0);
+  // The lowest first, so that a stack counts as one thing up to its top.
+  for (const ball of inIt.sort((a, b) => b.y - a.y)) limitDepth(ball, surface);
+}
+
+/** A hand that drags a ball takes along all the snow in its way, so none passes over the ball. */
+function isDragged(ball: Ball): boolean {
+  return ball.held && Math.hypot(ball.vx, ball.vy) > STANDING;
+}
+
+/** A ball in the hand, standing on this surface, or anywhere in its snow: one that snow pushes about loses its footing. */
+function limits(ball: Ball, surface: Surface): boolean {
+  if (!isOver(ball, surface)) return false;
+  if (ball.held || ball.support === surface.id) return true;
+  const [first, last] = columnsUnder(ball, surface);
+  for (let column = first; column <= last; column++) {
+    if (columnTop(surface, column) < ball.y + ball.radius) return true;
+  }
+  return false;
+}
+
+function limitDepth(ball: Ball, surface: Surface): void {
+  const field = surface.field!;
+  const { ceiling, roof } = field;
   const [first, last] = columnsUnder(ball, surface);
   for (let column = first; column <= last; column++) {
     const across = columnX(surface, column) - ball.x;
     if (Math.abs(across) >= ball.radius) continue;
-    const room = surface.y + field.base[column]! - outlineY(ball, across);
-    const limit = Math.max(0, room, firmHeight(field, column));
-    field.ceiling[column] = Math.min(field.ceiling[column]!, limit);
+    const bare = surface.y + field.base[column]!;
+    const top = bare - ball.y + Math.sqrt(ball.radius ** 2 - across ** 2);
+    const other = ceiling[column]! < Infinity;
+    if (!other) {
+      const under = heightUnder(field, column) - lying[column]!;
+      ceiling[column] = Math.max(0, under, bare - outlineY(ball, across));
+    }
+    // A ball held over another one leaves a gap for snow to fall into.
+    if (!isDragged(ball) && (!other || !ball.held))
+      roof[column] = Math.max(roof[column]!, top, ceiling[column]! + SHELL);
   }
-}
-
-/** The underside of the ball, `across` px from its centre. */
-function outlineY(ball: Ball, across: number): number {
-  return ball.y + Math.min(Math.sqrt(ball.radius ** 2 - across ** 2), soleOf(ball));
 }
 
 function columnsUnder(ball: Ball, surface: Surface): [number, number] {

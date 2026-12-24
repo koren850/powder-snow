@@ -56,7 +56,8 @@ describe('snow that gives way', () => {
     expect(slow.sink).toBeGreaterThanOrEqual(3);
     expect(slow.sink).toBeLessThanOrEqual(5);
     expect(fast.sink).toBeGreaterThanOrEqual(9);
-    expect(fast.rim).toBeGreaterThanOrEqual(2);
+    // Three seconds later: it rises to 6 px, and what stands too steeply slides back.
+    expect(fast.rim).toBeGreaterThanOrEqual(1.5);
     expect(Math.max(slow.rebound, fast.rebound)).toBeLessThanOrEqual(5);
   });
 
@@ -77,16 +78,16 @@ describe('snow that gives way', () => {
 
   it('keeps the groove of a rolling ball', () => {
     const { world, top } = snowed(25);
-    const before = top(230);
+    const before = top(210);
     const ball = world.balls.add(BOX.x + 120, BOX.y - 25 - 13, areaForRadius(14), 300, 0);
     world.ledger.created += ball.area;
     const total = totalSnow(world);
     run(world, 10);
     expect(ball.x).toBeGreaterThan(BOX.x + 240);
-    const groove = before - top(230);
+    const groove = before - top(210);
     expect(groove).toBeGreaterThan(3);
     run(world, 10);
-    expect(before - top(230)).toBeCloseTo(groove, 0);
+    expect(before - top(210)).toBeCloseTo(groove, 0);
     expect(totalSnow(world)).toBeCloseTo(total, 6);
   });
 

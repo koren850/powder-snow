@@ -33,7 +33,7 @@ export function fitGround(world: SurfaceWorld, width: number, height: number, gr
     if (old) removeSurface(world, old);
   } else if (!old) {
     const rect = { x: 0, y: height, width, height: GROUND_THICKNESS, radius: 0 };
-    const surface: Surface = { ...rect, id: GROUND_ID, kind: 'ground', active: true, field: createField(width, 0) };
+    const surface: Surface = { ...rect, id: GROUND_ID, kind: 'ground', active: true, field: createField(width, 0, 0) };
     scene.surfaces.unshift(surface);
     refreshCapacity(world);
     world.ledger.created += applyStartDepth(surface, world.settings);

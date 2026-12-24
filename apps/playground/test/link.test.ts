@@ -1,6 +1,6 @@
 import { PRESET_NAMES, SETTINGS, resolveSettings } from 'powder-snow/settings';
 import { describe, expect, it } from 'vitest';
-import { ARRIVAL_MINUTES, writeCode } from '../src/code';
+import { ARRIVAL_DEPTH, writeCode } from '../src/code';
 import { formatValue as formatInHelp } from '../src/help/format';
 import { readLink, writeLink } from '../src/link';
 import { formatValue, type NumberSpec } from '../src/scale';
@@ -62,13 +62,13 @@ describe('copied code, on an empty page', () => {
 
   it('says how to install and starts as the playground does', () => {
     expect(code('claude-style')).toContain('npm install powder-snow');
-    expect(code('claude-style')).toContain(`snow.pile(${ARRIVAL_MINUTES});`);
+    expect(code('claude-style')).toContain(`snow.cover(${ARRIVAL_DEPTH});`);
     expect(code('claude-style')).toContain('snow.addSnowman(');
   });
 
   it('builds no snowman where one could not be touched or would not stand', () => {
     for (const preset of ['bouncy', 'quiet'] as const) {
-      expect(code(preset)).toContain('snow.pile(');
+      expect(code(preset)).toContain('snow.cover(');
       expect(code(preset)).not.toContain('addSnowman');
     }
   });
@@ -78,7 +78,7 @@ describe('copied code, where a snowman cannot stand', () => {
   for (const settings of [{ maxStack: 1 }, { maxBalls: 2 }]) {
     it(`promises none with ${JSON.stringify(settings)}`, () => {
       const code = writeCode({ preset: 'claude-style', settings, hasSurfaces: true, hasSolids: false });
-      expect(code).toContain('snow.pile(');
+      expect(code).toContain('snow.cover(');
       expect(code).not.toMatch(/snowman/i);
     });
   }

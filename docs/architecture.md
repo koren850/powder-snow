@@ -60,6 +60,7 @@ export interface Snow {
   addBall(options?: BallOptions): boolean; // false: no room for it
   addSnowman(options?: SnowmanOptions): boolean;
   pile(minutes: number): void; // lying snow as if this much time had passed, 0 to 120
+  cover(depth: number): void; // snow about this many px deep on the elements, 0 to 200, and a first layer on the ground
   clear(): void; // removes lying snow, balls and crumbs
   refresh(): void; // re-read elements and sizes now
   pause(): void;
@@ -181,7 +182,8 @@ canvas shrunk to zero, and the canvas is placed by measuring where `left: 0; top
 - A `surface` also carries a snow field. A `solid` does not.
 - The ground is a surface too: id 0, top at the content height, as wide as the content. There are always side walls.
   With `ground: false`, whatever leaves the bottom is removed.
-- A field has one column per 3 px, reaching 6 px past each end (the soft lip).
+- A field has one column per 3 px, reaching 6 px past each end of an element (the soft lip). The ground ends at the
+  sides of the page.
 - Snow is stored relative to its surface, so it moves with the element at no cost.
 - Column `i` covers `[surface.x + start + i·CELL, +CELL)`; its values are those at the middle.
 - Each surface keeps its own snow. Columns hidden under another element, or with less than 4 px of room below one, do
@@ -277,7 +279,7 @@ lying snow alike. So a heap is about one and a half times what was seen of the b
 
 | Piece | What it does                                                                                                |
 | ----- | ----------------------------------------------------------------------------------------------------------- |
-| lumps | up to 6, at 0.7 of the fines' speed; they roll, stop and lie where they stopped                               |
+| lumps | up to 6, at 0.7 of the fines' speed; they roll for 3 s at most and lie where they stop                            |
 | fines | crumbs of about 10 px², at 0.5 to 0.8 of the impact speed; the finer, the more the air takes them            |
 | patch | 0.3 of the ball, on an upright face; holds 1.5 to 3.5 s, slides and drops, all within 10 s; at most 12 |
 | dust  | 10 wide motes a burst (40 in all), carrying no snow, gone within 1 s; none at spray 0                             |
@@ -326,14 +328,19 @@ already been pressed. The rest is `loose`.
   snow becomes firm. Under a rolling ball pressing never raises the line it rests on. Elsewhere under its outline it takes loose snow but leaves a band `sink` deep (so up to about
   1.6 px of loose snow can be inside a ball). So a ball cannot dig itself down, and grows as it rolls. A held ball
   scrapes everything inside it.
-- **Ceiling:** a supported ball limits each column's depth to its outline. Growth, sliding and drifting never exceed
-  it.
-- **Landing snow runs downhill** (`restingX`): on a face steeper than `0.9 · steepness` it goes on down to where it can
-  lie, at most 600 px, past columns that a ball has filled; what comes down where a ball leaves no room starts from
-  the lower of the two open columns beside it. Without this a ball that bursts at the side of the page, or
+- **Snow over balls:** snow fills the room under a ball (`ceiling`, its underside). To get further it has to stand
+  higher than the ball (`roof`, its top) and then lies on it: what a column holds beyond its `ceiling` is on the ball,
+  and `heightOf` adds the ball under it. Growth never goes beyond the ceiling. Such snow does not push the ball, or a
+  heap beside a ball would lift it out through the snow. For the same reason a ball at rest is carried by the snow round
+  it and never raised by it (`bearingAt`). Only a ball that a hand drags takes along all in its way. Balls are drawn as
+  far as they stick out, a held one whole.
+- **Landing snow runs downhill** (`restingX`): on a face steeper than `0.89 · steepness` it goes on down to where it can
+  lie, at most 600 px, and over a ball only if it stands higher than that. Without this a ball that bursts at the side
+  of the page, or
   snow caught between a ball and the side, would build a spike there.
 - The ball keeps the share `pickup`. A free ball rolling above 45 px/s keeps the share `pickup / 0.75`, at most all,
-  so that by default it leaves no bumps in its own way. The rest becomes a loose, round heap, or falls over the edge:
+  so that by default it leaves no bumps in its own way. A held one, or one that ploughs, keeps `0.9 · pickup`, which
+  gives the measured ball. The rest becomes a loose, round heap, or falls over the edge:
   ahead of a ball that is held or ploughs, behind one that rolls. No ball drives a bank that stands more than 90 px
   above its underside: the rest passes over it and stays behind. A ball held on an element and moving drives a bank
   before it that is shorter and steeper than the pointer's, and not dense: at most `4 + 0.24 · sqrt(area) + r / 4` px
@@ -540,21 +547,28 @@ numbers, and there are none in still air or for a visitor who asks for less moti
 
 ### 4.10 Sliding and creep
 
-- **Slide** (`snow/flow.ts`): every edge between two columns has a speed. A face of loose snow gives way when it rises
-  more than `0.97 · steepness` px per px (44°), or `0.79 · steepness` (38°) when something has just touched it
-  (`addSnow`, `takeAbove`, `takeNear`) or a slide next to it has reached it. It then speeds up with
-  `g · (slope − 0.79 · steepness) / sqrt(1 + slope²)`, which brakes on a gentler slope, so a fast slide runs on a
-  little (at most 14 % of the stopping slope) and stops: a collapsed column ends at about 36°. Pressed snow starts at
-  2.5 and stops at 2.2. Gravity only sets the clock: on the moon a slide takes the same course 2.4 times as slowly.
-  Four substeps a step, swept each way in turn.
+- **One resting angle** (`snow/repose.ts`): loose snow starts to slide at `0.97 · steepness` px per px (44°) and stops
+  at 0.81 (39°); pressed snow at 2.5 and 2.2. Whatever has no time for a slide uses the middle of the two.
+- **Slide** (`snow/flow.ts`): every edge between two columns has a speed. A face gives way above the first angle, or
+  above the second when something has just touched it (`addSnow`, `takeAbove`, `takeNear`) or a slide next to it has
+  reached it. It then starts from rest and speeds up with `g · (slope − stop) / (1 + slope²)^0.9`, at most 600 px/s.
+  Moving snow brings its speed along into the next column. What runs of a column is all that stands above a cone at the
+  stopping slope from every lower point, and `2 · v² / 2g` more that it drags along. So a tall cliff goes as one and runs
+  out in a tongue, and a small heap only slumps. 90 % of a cliff of 24, 80 and 150 px is down in about 0.5, 0.8 and
+  1.2 s, and it ends at 34° to 37°. Gravity only sets the clock: on the moon a slide takes the same course 2.4 times as
+  slowly. Four substeps a step.
 - **Grains:** on each side, the fastest edge above 60 px/s throws 6 px² of grains every second step (`spray`), at 0.3
   of the slide's speed so that they hop down the face, and never into the bare track beside a heap.
-- **Ends:** snow standing steeper than 0.9 (firm: 2.5) over an element's end falls off as crumbs, with the speed of
-  the slide behind it, checked on every second step.
-- **Piling ahead** (`pile()`): no time to watch a slide, so a quarter of the excess over 0.9 moves downhill per pass.
-- **Crests:** a loose top bent more sharply than a soft mound crumbles towards its lower sides, at most 60 px/s, or
+- **Ends:** snow standing steeper than the resting angle over an element's end falls off as crumbs, with the speed of
+  the slide behind it, checked on every second step. A rounded corner of up to 24 px radius holds a lip that is thicker
+  by 0.62 of the drop; from 40 px it holds none. An end so close to the side of the page or to another element that a
+  crumb would land where it came from is a wall (`walled`), and nothing falls there.
+- **Piling ahead** (`pile()`): no time to watch a slide, so a quarter of the excess over the resting angle moves downhill per pass. What would
+  fall off an end is counted as lost: no crumbs are left in the air.
+- **Crests:** a loose top bent more sharply than a soft mound crumbles towards its lower sides, at most 20 px/s, or
   heaps came out as pyramids.
-- **Creep:** slow diffusion, 2 px²/s, keeps the top smooth: small bumps go in seconds, broad hills stay.
+- **Creep:** slow diffusion, 2 px²/s, keeps the top smooth once nothing slides. Only what is bumpier than the slope
+  for 18 px to each side moves: small bumps go in seconds, hills and slopes stay.
 
 **Cohesion** (`snow/cohesion.ts`, `snow/cornice.ts`). With `cling` above 0, snow that has lain for a second or two has
 frozen together (`field.bonded` is that part of `depth`; snow that moves arrives loose). A vertical face of it stands up
@@ -584,13 +598,19 @@ both times growth · (1 + 2 · storm)
 
 The ground gives 19, 90, 150 and 190 px at 5, 15, 25 and 35 minutes after it starts, inside the measured ranges.
 
-- Surface `cap = 85 · surfaceDepth · swell · taper`, with `swell = 1 + 0.18 · noise(x / 170)` and `taper` rising
-  smoothly over 40 px from each end.
-- Ground `cap = 190 · groundDepth · (0.6 + 0.6 · |2x / width - 1|) · (1 + 0.3 · noise(x / 260))`, at most 35 % of the
-  content height: high at the edges, low in the middle.
-- `startDepth` is the depth on arrival (never above `cap`).
-- From an element's end or a covered column, `cap` rises at most `0.75 · steepness` px per px, or growth would slide
-  snow off the ends for ever.
+- The law runs on the depth that would lie in the open, `cap = 85 · surfaceDepth · swell` on elements, with
+  `swell = 1 + 0.18 · noise(x / 170)`, and what lies in a column follows from it (`lying`), without a corner:
+  - Over the last 40 px snow gathers later: `D² / (D + late)`, with `late` rising to 150 px at the very end, where the
+    snow slips off until there is a pile beside it to hang on to.
+  - It comes up to `room` softly. From an element's end `room` rises `0.77 · steepness` px per px, or growth would slide
+    snow off for ever. Under another element it is the free height, and rises by only 0.2 px per px from there to the
+    sides, so that no trench with walls forms under a box.
+- Ground `cap = 190 · groundDepth · (0.6 + 0.6 · d²) · (1 + 0.3 · noise(x / 260))`, at most 35 % of the content height,
+  where `d` is the way from the lowest place to the side of the page. That place lies up to 12 % of the width off the
+  middle.
+- `startDepth` is the depth on arrival (never above `cap`, and less towards the ends).
+- `cover(depth)` lays snow as if it had fallen until it was `depth` px deep on open elements, and 0.4 of that on the
+  ground, so that a page can begin the same whatever its `growth` is.
 
 Falling flakes are decoration: they vanish where they land and add no snow. Depth has this one source.
 
@@ -719,7 +739,7 @@ import type { Settings } from './settings/definitions';
 export const CELL = 3;                                    // px per snow column
 export const STEP = 1 / 60;                               // s
 export const GRAVITY = 1500;                              // px/s² at gravity 1
-export const SHAKEN = -1;                                 // in SnowField.flow: a resting edge just touched
+export const SHAKEN = 1e-3;                               // px/s in SnowField.flow: a resting edge just touched
 export interface Rect { x: number; y: number; width: number; height: number }
 export type SurfaceKind = 'surface' | 'solid' | 'ground';
 export interface SurfaceSpec extends Rect { id: number; radius: number; kind: 'surface' | 'solid'; active: boolean }
@@ -738,8 +758,12 @@ export interface SnowField {
   give: number;               // share of its height that dense snow has lost
   yields: number;             // the share it loses under a ball; 0 where balls rest on top
   cap: Float64Array;          // natural maximum depth
-  ceiling: Float64Array;      // maximum allowed by balls above; Infinity when free
-  flow: Float64Array;         // px/s of a slide across the edge after each column, or SHAKEN
+  room: Float64Array;         // the depth that growth comes up to softly (section 4.11)
+  late: Float64Array;         // how much later snow gathers near an end, px (section 4.11)
+  walled: [boolean, boolean]; // whether nothing can fall off the left and the right end
+  ceiling: Float64Array;      // height of the underside of a ball there; Infinity when free
+  roof: Float64Array;         // height of its top
+  flow: Float64Array;         // px/s of a slide across the edge after each column, positive to the right
   bonded: Float64Array;       // the part of depth that has frozen together (section 4.10)
   hold: number;               // px of vertical face that frozen snow holds up; 0 without cling
   freezing: boolean;          // something has moved and not yet frozen again
@@ -825,7 +849,7 @@ export function changesFrom(preset: PresetName, settings: Settings): Partial<Set
 
 ```ts
 // field.ts
-export function createField(width: number, radius: number): SnowField;
+export function createField(width: number, radius: number, lip?: number): SnowField;
 export function layoutField(field: SnowField, width: number, radius: number): void; // keeps total area
 export function columnAt(surface: Surface, x: number): number; // -1 outside
 export function topAt(surface: Surface, x: number): number; // world y of the snow top; Infinity outside
@@ -840,6 +864,10 @@ export function totalArea(field: SnowField): number;
 export function columnX(surface: Surface, column: number): number; // world x of a column's middle
 export function markChanged(field: SnowField): void; // after writing depth or firm directly
 export function remember(field: SnowField): void; // before a step, so that it can be drawn between steps
+export function heightUnder(field: SnowField, column: number): number; // without what lies on a ball
+export function isCovered(field: SnowField, column: number): boolean; // whether snow lies on a ball
+export function entryOf(field: SnowField, column: number): number; // height that snow beside it needs to get in
+export function roomToEnter(field: SnowField, column: number): number;
 export function heightsOf(field: SnowField): Float64Array; // how high each column stands
 export function amountBelow(field: SnowField, column: number, height: number): number;
 export function trim(field: SnowField, column: number): void; // keeps firm and packed within depth
@@ -854,8 +882,12 @@ export function setCapacity(
   settings: Settings,
 ): void;
 export function applyStartDepth(surface: Surface, settings: Settings): number; // area created
+export function lying(field: SnowField, column: number, open: number): number; // depth where it would be `open` deep
+export function openDepth(field: SnowField, column: number, depth: number): number; // the inverse
+// repose.ts: the resting angles and the lip (section 4.10)
 // grow.ts
 export function grow(surface: Surface, dt: number, age: number, settings: Settings): number; // area created
+export function coverWith(surface: Surface, depth: number, settings: Settings): number; // area created
 // flow.ts
 export function flow(field: SnowField, settings: Settings, dt: number, broke?: Broke): boolean; // true if snow moved
 export function speedAt(field: SnowField, settings: Settings, column: number): number;
@@ -1068,6 +1100,7 @@ export class World implements HandContext {
   addBall(x: number, surfaceId: number | null, radius: number, vx: number, vy: number): boolean;
   addSnowman(x: number, surfaceId: number | null, balls: number, size: number): boolean;
   pile(minutes: number): void;
+  cover(depth: number): void;
   clear(): void;
   readonly resting: boolean; // no flakes, crumbs, blowing snow, awake balls, sliding or drifting, and no press
 }
@@ -1077,9 +1110,10 @@ export class World implements HandContext {
 
 `total snow = fields + balls (waiting ones too) + crumbs = ledger.created - ledger.lost`.
 
-Created only by growth, `startDepth`, `pile`, `addBall`, `addSnowman` and what a steady wind brings from upwind (4.9). Lost only by leaving the world, `clear`,
-removing an element that is out of sight, dropping a field that cannot be turned into crumbs, being carried on
-past the downwind end by a steady wind (4.9), or
+Created only by growth, `startDepth`, `pile`, `cover`, `addBall`, `addSnowman` and what a steady wind brings from upwind
+(4.9). Lost only by leaving the world, `clear`, falling off an end while `pile` runs, removing an element that is out of
+sight, dropping a field that cannot be turned into crumbs, being carried on past the downwind end by a steady wind
+(4.9), or
 blowing onto a ground drift that is full (4.9). Every other change takes from one place exactly what it gives
 to another.
 
@@ -1156,8 +1190,8 @@ and `page/{background,clipping,driver,events,find,follow,options,specs,view}.ts`
 `ElementList` is declared in `page/elements.ts` and re-exported by `index.ts`. `api/live.ts` connects these pieces,
 `api/inert.ts` is what a server gets, `api/types.ts` holds the public types and `index.ts` is the entry point.
 
-Drawing also fills out the snow at an element's ends into a soft cushion, leaves out the thin drips that would trail
-down a corner, and draws a little snow over the foot of a resting ball. Light from the upper left, the side the balls
+Drawing also lets the snow end between two columns, where it runs out, in a rounded tip that goes on along its top
+line. It leaves out the thin drips that would trail down a corner, and draws a little snow over the foot of a resting ball. Light from the upper left, the side the balls
 are lit from, lightens the flanks of heaps and furrows that face it and shades the others, and a ball shades the snow
 or the ball it is close above. None of this changes the physics.
 

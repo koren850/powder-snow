@@ -4,8 +4,8 @@
  */
 import { clamp } from '../math';
 import { CELL, type Ball, type Surface } from '../model';
-import { columnAt, columnX, firmHeight, supportAt } from '../snow/field';
-import { sinkOf, soleOf } from './shape';
+import { columnAt, columnX, firmHeight, isCovered, supportAt } from '../snow/field';
+import { outlineY, sinkOf, soleOf } from './shape';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.
 const lineOf = supportAt;
@@ -75,7 +75,10 @@ export function bearingAt(ball: Ball, bed: Bed, surface: Surface, column: number
   // Only what is right under it: snow slumping against its sides would work its way in and jack it up.
   const inside = Math.abs(across) <= CELL ? bed.inside : 0;
   const ramp = bed.sole - Math.abs(across) * climbOn(across < 0 ? -1 : 1, ball, bed, surface);
-  const limit = Math.min(ramp, surface.y + field.base[column]! - firmHeight(field, column));
+  // A ball at rest is climbing nothing: a ramp through its underside would lift it, and the higher it came the steeper
+  // its slope would look, until it stood on top of the bank it had stopped in.
+  const carried = bed.inside > 0 ? Math.max(ramp, outlineY(ball, across)) : ramp;
+  const limit = Math.min(carried, surface.y + field.base[column]! - firmHeight(field, column));
   return line < limit - inside ? limit : line;
 }
 
@@ -120,6 +123,8 @@ export function findSnowPoints(ball: Ball, surface: Surface, margin: number, fou
     endY = afterY;
     if (Number.isNaN(at) || passedOn) continue;
     if (field.depth[column]! < BARE && field.depth[column + 1]! < BARE) continue;
+    // Snow that has run over the ball lies against it on all sides: that does not push it out.
+    if (isCovered(field, column) !== isCovered(field, column + 1)) continue;
 
     const startX = middleOf(surface, column);
     if (ball.x >= startX && ball.x < startX + CELL) {

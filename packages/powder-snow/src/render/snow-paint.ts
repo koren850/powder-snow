@@ -4,8 +4,10 @@ import type { SnowPoint } from './snow-shape';
 import { GRAIN_TILE } from './textures';
 import type { Theme } from './theme';
 
-const LIP = 8; // px at most that the rounded end of a stretch bulges out
-const ROUNDNESS = 0.55; // bulge per px of thickness at which an end looks softly rounded
+const LONGEST_NOSE = 12; // px at most that the rounded end of a stretch goes on along its top line
+const NOSE = 0.5; // of its thickness that it does: a little less than half round
+const UNDER_NOSE = 0.2; // of its thickness that it goes on along the lower edge, which it hugs
+const NOSE_SPAN = 3; // columns over which the direction of those lines is taken
 // The faint shadow along the lower edge: a few wide strokes add up to a soft gradient.
 const SHADOW_WIDTHS = [26, 20, 15, 11, 7, 4]; // px; many close widths leave no visible bands
 const SHADOW_OPACITY = 0.018; // of each stroke
@@ -28,7 +30,7 @@ const DENT_FULL = 6; // px
 const DENT_SEEN = 0.5; // px of packing from which it is shaded
 const DENT_SHADES = 4; // steps of opacity up to full; more would not be told apart
 const GRAIN_STRIP = GRAIN_TILE / 2; // px; the grain is laid in strips this wide, each only as high as its snow
-const GRAIN_MARGIN = LIP + 2; // px round the points of an outline within which its snow ends
+const GRAIN_MARGIN = LONGEST_NOSE + 2; // px round the points of an outline within which its snow ends
 
 /** A smooth line through the points, from where the path already is. */
 function curveThrough(path: Path2D, points: readonly SnowPoint[], side: 'top' | 'bottom'): void {
@@ -41,16 +43,32 @@ function curveThrough(path: Path2D, points: readonly SnowPoint[], side: 'top' | 
   path.lineTo(last.x, last[side]);
 }
 
-/**
- * The rounded end of a stretch, `reach` px out (negative: to the left). It leaves the top already turning down, so no
- * bead stands up at the tip.
- */
-function cap(path: Path2D, end: SnowPoint, reach: number): void {
-  const thickness = end.bottom - end.top;
-  const from = reach > 0 ? end.top : end.bottom;
-  const to = reach > 0 ? end.bottom : end.top;
-  const shoulder = (y: number) => (y === end.top ? y + 0.3 * thickness : y);
-  path.bezierCurveTo(end.x + reach, shoulder(from), end.x + reach, shoulder(to), end.x, to);
+/** Which way an edge of a stretch is heading as it reaches the end, as a step of length 1. */
+function heading(run: readonly SnowPoint[], end: number, inwards: -1 | 1, side: 'top' | 'bottom'): [number, number] {
+  const last = run[end]!;
+  const before = run[end + inwards * Math.min(NOSE_SPAN, run.length - 1)]!;
+  const length = Math.hypot(last.x - before.x, last[side] - before[side]);
+  return length > 0 ? [(last.x - before.x) / length, (last[side] - before[side]) / length] : [-inwards, 0];
+}
+
+/** Where the curve of a rounded end leaves its two edges: on along the top line, so that no bead stands at the tip. */
+function noseOf(run: readonly SnowPoint[], end: number, inwards: -1 | 1): { top: Handle; bottom: Handle } {
+  const point = run[end]!;
+  const thickness = point.bottom - point.top;
+  const [topX, topY] = heading(run, end, inwards, 'top');
+  const [bottomX, bottomY] = heading(run, end, inwards, 'bottom');
+  const along = Math.min(point.crisp ? FACE_BULGE : LONGEST_NOSE, NOSE * thickness);
+  const under = Math.min(along, UNDER_NOSE * thickness);
+  return {
+    // A top line that rises to the end, as at the wall of a furrow, is not followed up into the air.
+    top: { x: point.x + topX * along, y: point.top + Math.max(0, topY) * along },
+    bottom: { x: point.x + bottomX * under, y: point.bottom + bottomY * under },
+  };
+}
+
+interface Handle {
+  x: number;
+  y: number;
 }
 
 /** The closed outline of one stretch, with rounded ends. */
@@ -58,12 +76,13 @@ function outline(run: readonly SnowPoint[]): Path2D {
   const path = new Path2D();
   const first = run[0]!;
   const last = run[run.length - 1]!;
-  const bulge = (point: SnowPoint) => Math.min(point.crisp ? FACE_BULGE : LIP, (point.bottom - point.top) * ROUNDNESS);
   path.moveTo(first.x, first.top);
   curveThrough(path, run, 'top');
-  cap(path, last, bulge(last));
+  const right = noseOf(run, run.length - 1, -1);
+  path.bezierCurveTo(right.top.x, right.top.y, right.bottom.x, right.bottom.y, last.x, last.bottom);
   curveThrough(path, [...run].reverse(), 'bottom');
-  cap(path, first, -bulge(first));
+  const left = noseOf(run, 0, 1);
+  path.bezierCurveTo(left.bottom.x, left.bottom.y, left.top.x, left.top.y, first.x, first.top);
   path.closePath();
   return path;
 }

@@ -4,6 +4,9 @@ import type { Surface } from '../../src/model';
 import { area, box, depthAt, ground, settings, withCapacity } from './surfaces';
 
 const capAt = (surface: Surface, x: number) => surface.field!.cap[Math.floor((x - surface.x + 6) / 3)]!;
+/** The same, above the top of the element: over a rounded corner the snow first fills the corner. */
+const heightAt = (surface: Surface, x: number) =>
+  capAt(surface, x) - surface.field!.base[Math.floor((x - surface.x + 6) / 3)]!;
 
 describe('how deep the snow can get on an element', () => {
   it('is near 85 px along the box, with low swells, and near nothing at the ends', () => {
@@ -13,16 +16,18 @@ describe('how deep the snow can get on an element', () => {
       expect(capAt(surface, x)).toBeGreaterThan(85 * 0.8);
       expect(capAt(surface, x)).toBeLessThan(85 * 1.2);
     }
-    expect(capAt(surface, 315)).toBeLessThan(2);
-    expect(capAt(surface, 981)).toBeLessThan(2);
-    expect(capAt(surface, 320)).toBeLessThan(8);
+    expect(heightAt(surface, 315)).toBeLessThan(2);
+    expect(heightAt(surface, 981)).toBeLessThan(2);
+    expect(heightAt(surface, 320)).toBeLessThan(8);
   });
 
   it('never asks for a step steeper than snow can stand', () => {
     for (const steepness of [0.4, 1, 2.2]) {
-      const cap = withCapacity(box(), { steepness }).field!.cap;
+      const { cap, base } = withCapacity(box(), { steepness }).field!;
       for (let column = 1; column < cap.length; column++) {
-        expect(Math.abs(cap[column]! - cap[column - 1]!)).toBeLessThan(2.7 * steepness);
+        // Over a rounded corner the snow may thin out by as much as the corner falls.
+        const corner = Math.abs(base[column]! - base[column - 1]!);
+        expect(Math.abs(cap[column]! - cap[column - 1]!)).toBeLessThan(2.7 * steepness + corner);
       }
     }
   });
@@ -34,7 +39,8 @@ describe('how deep the snow can get on an element', () => {
     expect(capAt(surface, 550)).toBe(0);
     expect(capAt(surface, 750)).toBeLessThanOrEqual(20);
     expect(capAt(surface, 750)).toBeGreaterThan(10);
-    expect(capAt(surface, 650)).toBeGreaterThan(30);
+    // Between the two it rises gently, so that neither edge shows as a step in the snow.
+    expect(capAt(surface, 650)).toBeGreaterThan(capAt(surface, 750) + 3);
   });
 
   it('ignores an element that is hidden', () => {

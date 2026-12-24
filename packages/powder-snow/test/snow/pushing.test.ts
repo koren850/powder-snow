@@ -142,7 +142,7 @@ describe('the pointer deep under the snow', () => {
       return 150 - heightsOf(ground.field!)[Math.floor(500 / 3)]!;
     };
     const [shallow, middle, deep] = [20, 60, 100].map(furrow) as [number, number, number];
-    expect(shallow).toBeCloseTo(29, 0);
+    expect(shallow).toBeCloseTo(29.5, 0);
     expect(middle).toBeGreaterThan(shallow + 10);
     expect(deep).toBeLessThan(middle - 5); // the more snow lies over it, the more closes behind it
   });

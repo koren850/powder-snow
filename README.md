@@ -80,6 +80,7 @@ console.log(snow.preset, snow.settings.wind);
 snow.addBall({ x: 200, radius: 12, velocity: { x: 150, y: 0 } }); // false when there is no room
 snow.addSnowman({ x: 400 });
 snow.pile(5); // lying snow as if 5 minutes had passed
+snow.cover(30); // or about 30 px deep at once
 snow.pause();
 snow.resume();
 snow.refresh(); // re-read the page now, if it changed in a way that was not noticed

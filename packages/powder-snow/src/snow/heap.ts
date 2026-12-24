@@ -7,10 +7,8 @@ import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
 import { columnAt, columnX, cutAbove, markChanged } from './field';
+import { REPOSE } from './repose';
 
-// Rise per px at the toe of the bank, where it is steepest: 42 degrees, between the angle at which loose snow starts to
-// slide and the one at which it stops.
-const FRONT = 0.9;
 const SEARCH = 14; // attempts at most to find how long the bank must be
 const FIRST_GUESS = 4; // times the square root of its area
 const ENOUGH = 1.03; // times the area that finds room: near enough, as the area is made exact afterwards
@@ -25,7 +23,7 @@ export interface Pour {
   floor: number; // height left at the foot of the face
   before: Float64Array; // heights of the snow it is pushed into
   height: number; // px that the crest stands above that snow at most
-  crown: number; // how flat it is: the crest stands FRONT / crown of its length high, and no higher than `height`
+  crown: number; // how flat it is: the crest stands REPOSE / crown of its length high, and no higher than `height`
   lean: number; // rise per px of the side against the face
   steepness: number; // the setting
   length?: number; // px that the bank reaches, near enough to begin the search with; pourBank leaves what it found
@@ -152,7 +150,7 @@ function gapUnder(surface: Surface, pour: Pour, column: number, length: number):
   const { ceiling, columns } = field;
   const { before, height, crown, steepness } = pour;
   const distance = along(surface, pour, column);
-  const front = FRONT * steepness;
+  const front = REPOSE * steepness; // at the toe, where the bank is steepest
   const crest = Math.min(height, (front * length) / crown);
   // Rises from the toe along the front and bends ever more gently, to be level at three times the crest's height.
   const below = 1 - Math.min(1, (front * (length - distance)) / crest / 3);

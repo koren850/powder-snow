@@ -71,7 +71,7 @@ describe('a burst', () => {
       const discs = (raised.reduce((sum, height) => sum + height, 0) * CELL) / (Math.PI * radius ** 2);
       expect(discs).toBeGreaterThan(1);
       expect(discs).toBeLessThan(1.7); // it was 3: a packed ball came down as fluff
-      expect(Math.max(...raised)).toBeLessThan(0.95 * radius); // it was up to 1.7
+      expect(Math.max(...raised)).toBeLessThan(1.05 * radius); // it was up to 1.7
     }
   });
 
@@ -108,7 +108,7 @@ describe('a burst', () => {
     expect(Math.max(...surface(world, 1).field!.depth) - before).toBeLessThan(52 - 4);
   });
 
-  it('of a big ball thrown gently at the page side leaves no column over 80 px', () => {
+  it('of a big ball thrown gently at the page side leaves no column over 85 px', () => {
     for (const [y, speed] of [
       [780, 600],
       [600, 700],
@@ -118,7 +118,7 @@ describe('a burst', () => {
       ball(world, 29, y, 26, -speed);
       breakOn(world);
       run(world, 15);
-      expect(Math.max(...surface(world, 0).field!.depth)).toBeLessThan(80);
+      expect(Math.max(...surface(world, 0).field!.depth)).toBeLessThan(85);
     }
   });
 

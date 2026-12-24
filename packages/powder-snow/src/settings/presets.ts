@@ -46,7 +46,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     flutter: 3,
     wind: 30,
     drift: 1.2,
-    steepness: 0.4,
+    steepness: 0.7,
     startDepth: 22,
     pickup: 0.4,
     stickiness: 0.2,

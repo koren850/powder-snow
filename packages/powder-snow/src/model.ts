@@ -4,7 +4,7 @@ import type { Settings } from './settings/definitions';
 export const CELL = 3; // px per snow column: fine enough for a footprint, cheap enough for a wide page
 export const STEP = 1 / 60; // seconds per simulation step, the same on every screen
 export const GRAVITY = 1500; // px/s² at gravity 1; a dropped ball was measured at 1490
-export const SHAKEN = -1; // in `SnowField.flow`: something has just touched this resting edge
+export const SHAKEN = 1e-3; // px/s in `SnowField.flow`: something has just touched this resting edge
 
 export interface Rect {
   x: number;
@@ -47,8 +47,13 @@ export interface SnowField {
   hold: number; // px of vertical face that frozen snow holds up; 0 where snow does not cling
   freezing: boolean; // some of it has moved and not yet frozen together again
   cap: Float64Array; // natural maximum depth
-  ceiling: Float64Array; // maximum allowed by balls above; Infinity when free
-  flow: Float64Array; // px/s of a slide across the edge after each column, or SHAKEN
+  room: Float64Array; // the part of `cap` set by what is near: ends and elements above; Infinity when open
+  late: Float64Array; // px by which snow gathers later here, on a rounded end, than in the middle
+  walled: [boolean, boolean]; // left and right end have no gap beside them for snow to fall through
+  // Balls standing in the snow. Snow fills a column up to the underside of the ball; what is more lies on the ball.
+  ceiling: Float64Array; // height of that underside; Infinity when free
+  roof: Float64Array; // height of the ball's top there; no higher than `ceiling` if nothing can pass over
+  flow: Float64Array; // px/s of a slide across the edge after each column, positive to the right; 0 at rest
   flux: number; // snow lifted by the wind and not yet put down, px²
   passing: Float32Array; // px²/s the wind last carried over each column, for drawing it
   awake: boolean; // may still slide

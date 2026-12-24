@@ -63,8 +63,8 @@ describe('the outline of lying snow', () => {
       'surface',
     );
     expect(runs).toHaveLength(2);
-    expect(runs[0]!.at(-1)!.x).toBeLessThan(301);
-    expect(runs[1]![0]!.x).toBeGreaterThan(359);
+    expect(runs[0]!.at(-1)!.x).toBeLessThan(302); // it thins out over half a column
+    expect(runs[1]![0]!.x).toBeGreaterThan(358);
   });
 
   it('reaches as high as the deepest snow', () => {

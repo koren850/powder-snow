@@ -92,7 +92,7 @@ describe('a snowman', () => {
     expect(bottom - (GROUND - 20)).toBeLessThan(4);
     const field = surface(world, 0).field!;
     const pressed = [...field.depth].filter((depth, column) => {
-      const near = Math.abs(-6 + (column + 0.5) * 3 - base.x) < base.radius / 2;
+      const near = Math.abs(field.start + (column + 0.5) * 3 - base.x) < base.radius / 2;
       return near && Math.abs(GROUND - depth - bottom) < 0.6;
     });
     expect(pressed.length).toBeGreaterThanOrEqual(5);

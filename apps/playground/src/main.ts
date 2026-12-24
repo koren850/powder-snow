@@ -4,7 +4,7 @@ import { createSnow } from 'powder-snow';
 import { setUpActions } from './actions';
 import { NARROW_SCENE } from './box-layout';
 import { setUpBoxes } from './boxes';
-import { ARRIVAL_MINUTES, SOLID_CLASS, SURFACE_CLASS } from './code';
+import { ARRIVAL_DEPTH, SOLID_CLASS, SURFACE_CLASS } from './code';
 import { byId } from './dom';
 import { readLink } from './link';
 import { setUpMotionNote } from './motion';
@@ -46,7 +46,7 @@ setUpActions(store, scene);
 setUpOutput(store, scene);
 setUpMotionNote(store);
 
-snow.pile(ARRIVAL_MINUTES);
+snow.cover(ARRIVAL_DEPTH);
 // A narrow scene has no room for a snowman under the invitation text.
 if (scene.clientWidth >= NARROW_SCENE) {
   snow.addSnowman({ on: '#box-pill', x: byId('box-pill').offsetLeft + SNOWMAN_FROM_PILL_LEFT, size: 0.8 });

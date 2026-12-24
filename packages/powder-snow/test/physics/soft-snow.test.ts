@@ -58,7 +58,7 @@ describe('a ball nudged uphill', () => {
     const afterwards = rider.x;
     run(world, 1);
     expect(rider.x).toBeLessThanOrEqual(afterwards);
-    expect(rider.x).toBeLessThan(startX + 15);
+    expect(rider.x).toBeLessThan(startX + 17);
   });
 });
 

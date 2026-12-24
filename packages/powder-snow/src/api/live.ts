@@ -182,6 +182,18 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     return { x: x ?? view.x + view.width / 2, surfaceId };
   }
 
+  /** A finite number in range, once the page has been read, so that elements added in this very task get snow too. */
+  function lay(name: string, value: number, most: number, put: (amount: number) => void): void {
+    change(() => {
+      if (!Number.isFinite(value)) throw new SnowError('invalid-value', `"${name}" expects a finite number.`);
+      const amount = inRange(name, value, 0, most);
+      watcher.refresh();
+      page.recheck();
+      sync();
+      put(amount);
+    }, undefined);
+  }
+
   return {
     get settings() {
       return Object.freeze({ ...settings });
@@ -229,16 +241,8 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
         return place ? world.addSnowman(place.x, place.surfaceId, balls, scale) : false;
       }, false);
     },
-    pile(minutes) {
-      change(() => {
-        if (!Number.isFinite(minutes)) throw new SnowError('invalid-value', '"minutes" expects a finite number.');
-        const amount = inRange('minutes', minutes, 0, 120);
-        watcher.refresh(); // so that elements added in this very task get their snow too
-        page.recheck();
-        sync();
-        world.pile(amount);
-      }, undefined);
-    },
+    pile: (minutes) => lay('minutes', minutes, 120, (amount) => world.pile(amount)),
+    cover: (depth) => lay('depth', depth, 200, (amount) => world.cover(amount)),
     clear: () => change(() => world.clear(), undefined),
     refresh() {
       if (destroyed) return;

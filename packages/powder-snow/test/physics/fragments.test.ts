@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { radiusForArea, radiusOfPiece } from '../../src/geometry';
 import { createRandom } from '../../src/math';
 import { GRAIN, STEP } from '../../src/model';
+import { emitGrain } from '../../src/physics/air/grain-store';
+import { rollLump } from '../../src/physics/air/lumps';
 import { lumpAreas } from '../../src/physics/burst';
 import type { World } from '../../src/world';
 import { makeWorld, run, totalSnow } from '../helpers';
-import { ball } from './scenes';
+import { ball, surface } from './scenes';
 
 const STILL = { growth: 0 };
 const CLINGING = { ...STILL, stickiness: 1.3 };
@@ -224,4 +226,15 @@ describe('the powder of a burst', () => {
     atTheWall(world);
     expect(world.dust.length).toBe(0);
   });
+});
+
+it('a lump that something keeps knocking about lies down all the same', () => {
+  const world = makeWorld({ growth: 0, startDepth: 20 });
+  emitGrain(world.grains, 640, 370, 60, 0, 100, GRAIN.lump);
+  let steps = 0;
+  while (world.grains.kind[0] === GRAIN.lump && steps < 600) {
+    rollLump(world.grains, 0, surface(world, 1), STEP);
+    world.grains.vx[0] = steps++ % 2 ? 60 : -60;
+  }
+  expect(steps * STEP).toBeLessThan(4);
 });

@@ -63,7 +63,7 @@ describe('frozen snow', () => {
   it('wears a loaf about as deep as a narrow element is wide', () => {
     expect(cap(PRESETS.realistic, 24)).toBeGreaterThanOrEqual(20);
     expect(cap(PRESETS.realistic, 48)).toBeGreaterThanOrEqual(40);
-    expect(cap({ ...PRESETS.realistic, cling: 0 }, 48)).toBeLessThan(15);
+    expect(cap({ ...PRESETS.realistic, cling: 0 }, 48)).toBeLessThan(cap(PRESETS.realistic, 48) / 2);
   });
 
   it('rounds a narrow loaf into a dome, not a point', () => {

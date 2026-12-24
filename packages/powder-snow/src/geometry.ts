@@ -6,6 +6,7 @@ export const PACKING = 3; // packed ball snow is this much denser than lying sno
 // Share of its height that snow loses by being handled. Ploughed and shovelled fresh snow is 2 to 4 times as dense as
 // it lay: its crystals break and pack closer. At twice, a broken ball leaves 1.5 times what was seen of it.
 export const HANDLED_GIVE = 0.5;
+const DUSTING = 0.2; // px of snow on a ball too thin to count; a ball settling moves the snow under it by less
 const MIN_BALL_RADIUS = 3; // px; anything smaller is a crumb
 
 export function radiusForArea(area: number): number {
@@ -66,7 +67,17 @@ export function areaOfPiece(radius: number): number {
   return (Math.PI * radius * radius) / (1 - HANDLED_GIVE);
 }
 
-/** How high the snow of a column stands, px: the dense part takes less room than its amount says. */
+/** Px of snow that lies on a ball in this column, and not under it. */
+export function lyingOn(field: SnowField, column: number): number {
+  const over = field.depth[column]! - field.packed[column]! * field.give - field.ceiling[column]!;
+  return over > DUSTING ? over : 0;
+}
+
+/**
+ * How high the snow of a column stands, px. The dense part takes less room than its amount says, and snow that lies on
+ * a ball has the ball under it.
+ */
 export function heightOf(field: SnowField, column: number): number {
-  return field.depth[column]! - field.packed[column]! * field.give;
+  const height = field.depth[column]! - field.packed[column]! * field.give;
+  return lyingOn(field, column) > 0 ? height + Math.max(0, field.roof[column]! - field.ceiling[column]!) : height;
 }

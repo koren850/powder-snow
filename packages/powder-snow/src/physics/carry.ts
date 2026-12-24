@@ -5,7 +5,7 @@
  */
 import { closestOnRounded } from '../geometry';
 import { CELL, GRAVITY, type Ball, type Bond, type Grip, type Scene, type Settings, type Surface } from '../model';
-import { columnAt, columnTop, columnX } from '../snow/field';
+import { columnAt, columnX, supportAt } from '../snow/field';
 import { gripStiffness, reachableGoal } from './hand-forces';
 import { soleOf, SUPPORTING_NORMAL, type SettledBall } from './shape';
 import { joinedWith, weigh, type Weight } from './stack';
@@ -106,7 +106,7 @@ function restingHeight(surface: Surface, ball: Ball): number {
     const across = columnX(surface, column) - ball.x;
     if (Math.abs(across) >= radius) continue;
     const below = Math.min(Math.sqrt(radius * radius - across * across), sole);
-    height = Math.min(height, columnTop(surface, column) - below);
+    height = Math.min(height, supportAt(surface, column, 0) - below);
   }
   return height === Infinity ? -Infinity : height;
 }

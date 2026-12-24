@@ -29,7 +29,7 @@ import { applyStartDepth } from './snow/capacity';
 import { HOLD_HEIGHT } from './snow/cohesion';
 import { drift, isBlowing } from './snow/drift';
 import { markChanged, remember, totalArea } from './snow/field';
-import { grow } from './snow/grow';
+import { coverWith, grow } from './snow/grow';
 import { throwGrains } from './snow/flow';
 import { creep, relax, slide } from './snow/settle';
 
@@ -190,8 +190,16 @@ export class World implements HandContext {
         if (!surface.active) continue;
         this.ledger.created += grow(surface, dt, this.age, this.settings);
         creep(surface, dt);
-        relax(surface, this.settings, this.spill);
+        relax(surface, this.settings, this.meltAway);
       }
+    }
+    this.balls.wakeAll();
+  }
+
+  /** Lying snow about `depth` px deep on the elements, as it gathers by itself, and a first layer on the ground. */
+  cover(depth: number): void {
+    for (const surface of this.scene.surfaces) {
+      if (surface.active) this.ledger.created += coverWith(surface, depth, this.settings);
     }
     this.balls.wakeAll();
   }
@@ -238,6 +246,11 @@ export class World implements HandContext {
     // With spray off, as for a visitor who asks for less motion, a broken block goes as plain crumbs.
     if (lump && this.settings.spray > 0) emitGrain(this.grains, x, y, vx, 0, area, GRAIN.lump);
     else sprayGrains(this.grains, this.random, x, y, area, vx, FALLING);
+  };
+
+  /** While minutes pass at once there is no time to fall: what drops off an end is gone. */
+  private readonly meltAway: Spill = (_x, _y, area) => {
+    this.ledger.lost += area;
   };
 
   private isQuiet(): boolean {

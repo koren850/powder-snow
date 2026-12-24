@@ -56,6 +56,11 @@ export function soleOf(ball: Ball): number {
   return ball.radius * (1 - flatOf(ball));
 }
 
+/** World y of the underside of the ball, `across` px from its middle; past its sides that of the middle. */
+export function outlineY(ball: Ball, across: number): number {
+  return ball.y + Math.min(Math.sqrt(Math.max(0, ball.radius ** 2 - across ** 2)), soleOf(ball));
+}
+
 /**
  * Sets radius, mass and inertia from the area. Snow that joins a ball was at rest, so a growing ball slows down and
  * keeps its momentum and spin momentum.

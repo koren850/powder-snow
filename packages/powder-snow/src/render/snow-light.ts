@@ -34,6 +34,7 @@ const DEEPEST = 48; // px, were it not also brought evenly to nothing here: draw
 const ROW = 4; // px of height per texel
 // Level snow has no light of its own, and drawing nothing over it still costs, so only the lit parts are drawn.
 const FAINTEST = 1.5 / 255; // light too weak to see
+const NOSE = 4; // columns past each end of a stretch, for its rounded end, that take the light of the end
 const BRIDGED = 8; // columns without light that are drawn with their neighbours rather than apart from them
 
 // How deep light fades and how broad the shading under it is, for each whole px of depth: looked up once per texel.
@@ -95,7 +96,7 @@ interface Patch {
 function addColumn(patches: Patch[], column: number, top: number): void {
   const last = patches[patches.length - 1];
   if (last && column - last.to <= BRIDGED) {
-    last.to = column;
+    last.to = Math.max(last.to, column);
     last.highest = Math.min(last.highest, top);
     last.lowest = Math.max(last.lowest, top);
   } else {
@@ -121,9 +122,12 @@ export function createSnowLight(theme: Theme, shading: number) {
       }
     }
     if (runs.length === 0 || shading <= 0) return;
-    const left = runs[0]![0]!.x;
     const last = runs[runs.length - 1]!;
-    const columns = Math.round((last[last.length - 1]!.x - left) / CELL) + 1;
+    // An end can lie between two columns; the map keeps to the columns, so that it does not swim as the end moves.
+    const { column, x: endX } = runs[0]![0]!;
+    const firstColumn = Math.round(column) - NOSE;
+    const left = endX + (firstColumn - column) * CELL;
+    const columns = Math.round(last[last.length - 1]!.column) + NOSE - firstColumn + 1;
     const rows = Math.max(1, Math.ceil((Math.min(bottom, lowestTop + DEEPEST) - top) / ROW));
     // One empty column and row more, so that the blend at the far edges cannot pick up what an earlier map left there.
     const across = columns + 1;
@@ -132,11 +136,12 @@ export function createSnowLight(theme: Theme, shading: number) {
     const patches: Patch[] = [];
     for (const run of runs) {
       const { surface, deep } = lightOf(run);
-      const first = Math.round((run[0]!.x - left) / CELL);
-      for (let i = 0; i < run.length; i++) {
+      for (let place = -NOSE; place < run.length + NOSE; place++) {
+        const i = Math.max(0, Math.min(run.length - 1, place));
+        const texel = Math.round(run[i]!.column) + place - i - firstColumn;
         // Level snow is skipped, and most snow is level.
         if (Math.max(Math.abs(surface[i]!), Math.abs(deep[i]!)) * shading <= FAINTEST) continue;
-        addColumn(patches, first + i, run[i]!.top);
+        addColumn(patches, texel, run[i]!.top);
         const above = run[i]!.top - top - ROW / 2; // of the column's top, past the middle of the first row
         // One texel above the snow takes the surface's light, so that the blend at the edge is not thinned.
         const start = Math.max(0, Math.floor(above / ROW));
@@ -146,7 +151,9 @@ export function createSnowLight(theme: Theme, shading: number) {
           // Deep down, the shading is that of the surface up and to the left, which the light came through.
           const from = Math.max(0, (i - (depth * SLANT) / CELL) | 0);
           const light = (surface[i]! + (deep[from]! - surface[i]!) * BROADNESS[depth]!) * FADE[depth]! * shading;
-          const at = 4 * (row * across + first + i);
+          const at = 4 * (row * across + texel);
+          // Close by, another stretch has its own light there.
+          if (i !== place && texels[at + 3]! > 0) continue;
           if (light > 0) {
             texels[at] = texels[at + 1] = texels[at + 2] = 255;
             texels[at + 3] = 255 * light;

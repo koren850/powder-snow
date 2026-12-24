@@ -6,7 +6,7 @@
 import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY, type Ball, type Scene, type Settings, type SnowField, type Surface } from '../model';
-import { addSnow, columnTop, columnX, firmHeight, markChanged, takeAbove, trim } from '../snow/field';
+import { addSnow, columnTop, columnX, firmHeight, markChanged, supportAt, takeAbove, trim } from '../snow/field';
 import { raiseDust } from './air/dust';
 import { sprayGrains } from './air/grains';
 import type { Debris } from './burst';
@@ -190,7 +190,7 @@ function restingDepth(ball: Ball): number {
 /** A falling ball presses ahead of itself; a lying one settles to its depth and then only packs what it rolls into. */
 function aimOf(ball: Ball, surface: Surface, settings: Settings, h: number): Aim {
   const sunk = packedUnder(ball, surface) / restingDepth(ball);
-  const floor = columnTop(surface, middleColumn(ball, surface));
+  const floor = supportAt(surface, middleColumn(ball, surface), 0);
   const lying = ball.vy <= LANDING * settings.gravity;
   const bed = bedOf(ball);
   if (!lying) return { y: nextY(ball, h), margin: PRESSED_IN, least: 0, lying, sunk, floor, bed };

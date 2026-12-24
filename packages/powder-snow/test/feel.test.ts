@@ -29,7 +29,7 @@ const breaks = (world: World) => world.events.filter((event) => event.type === '
 describe('a held ball dragged through deep snow', () => {
   it('grows up to the largest size, stays at the hand, and survives the drag and the release', () => {
     const world = makeWorld({ amount: 0 });
-    world.pile(16);
+    world.pile(18);
     const mouse = hand(world);
     let x = 100;
     mouse.move(x, snowTop(world, GROUND, x) + 3, 0);

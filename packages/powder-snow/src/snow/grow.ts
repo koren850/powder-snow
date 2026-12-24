@@ -1,10 +1,12 @@
 /**
- * Snow piling up over time (architecture, section 4.11). Each column follows d' = rate * (1 - d / cap) ^ slowing,
- * which is solved exactly, so one long step (catching up after a hidden tab) equals many short ones.
+ * Snow piling up over time (architecture, section 4.11). In the open each column follows
+ * d' = rate * (1 - d / cap) ^ slowing, which is solved exactly, so one long step (catching up after a hidden tab)
+ * equals many short ones. An end or an element above limits that depth, but only as the snow comes near.
  */
 import { heightOf } from '../geometry';
 import { CELL, type Settings, type Surface } from '../model';
-import { markChanged } from './field';
+import { GROUND_DEPTH, lying, openDepth, SURFACE_DEPTH } from './capacity';
+import { isCovered, markChanged } from './field';
 
 const SURFACE_START = 14; // s before the first snow settles on an element, as measured
 const SURFACE_RATE = 0.443 / 85; // share of the cap per second when bare; fitted to the measured depths
@@ -13,6 +15,8 @@ const GROUND_START = 420; // s; the ground starts between 5 and 10 minutes after
 const GROUND_RAMP = 300; // s for ground snowfall to reach its full rate
 const GROUND_RATE = 0.129 / 190; // share of the cap per second when bare
 const GROUND_SLOWING = 0.25; // the ground keeps gaining almost steadily
+const GROUND_COVER = 0.4; // of the depth on elements that `coverWith` lays on the ground: a first layer
+const MOST_COVER = 0.95; // of what a pile can hold in the end
 const STORM_BOOST = 2; // a full storm snows three times as hard
 
 /** `age` is the world's age at the end of this interval of `dt` seconds. Returns the area created. */
@@ -34,12 +38,40 @@ export function grow(surface: Surface, dt: number, age: number, settings: Settin
     // By height, so that a packed track fills in again like dug snow.
     const depth = heightOf(field, column);
     if (depth >= cap) continue;
-    const missing = 1 - depth / cap;
+    const open = openDepth(field, column, cap);
+    const missing = 1 - openDepth(field, column, depth) / open;
+    if (missing <= 0) continue;
     const power = Math.max(0, missing ** (1 - slowing) + (slowing - 1) * progress);
-    const grown = cap * (1 - power ** (1 / (1 - slowing)));
-    const added = Math.min(grown, field.ceiling[column]!) - depth;
+    const grown = lying(field, column, open * (1 - power ** (1 / (1 - slowing))));
+    const added = (isCovered(field, column) ? grown : Math.min(grown, field.ceiling[column]!)) - depth;
     if (added <= 0) continue;
     field.depth[column]! += added;
+    created += added * CELL;
+  }
+  if (created > 0) markChanged(field);
+  return created;
+}
+
+/**
+ * Snow as deep as if it had fallen until it lay `depth` px deep on open elements, and a share of that on the ground,
+ * where it starts later. Returns the area created.
+ */
+export function coverWith(surface: Surface, depth: number, settings: Settings): number {
+  const field = surface.field;
+  if (!field) return 0;
+  const deepest =
+    surface.kind === 'ground' ? GROUND_DEPTH * settings.groundDepth : SURFACE_DEPTH * settings.surfaceDepth;
+  const goal = surface.kind === 'ground' ? GROUND_COVER * depth : depth;
+  // All columns gather at the same share of what each can hold in the open.
+  const share = deepest > 0 ? Math.min(MOST_COVER, goal / deepest) : 0;
+  let created = 0;
+  for (let column = 0; column < field.columns; column++) {
+    const cap = field.cap[column]!;
+    const wanted = cap > 0 ? lying(field, column, share * openDepth(field, column, cap)) : 0;
+    const added = Math.min(wanted, field.ceiling[column]!) - heightOf(field, column);
+    if (added <= 0) continue;
+    field.depth[column]! += added;
+    field.bonded[column]! += added; // it has lain there for a while
     created += added * CELL;
   }
   if (created > 0) markChanged(field);

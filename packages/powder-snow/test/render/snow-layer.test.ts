@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { heightOf } from '../../src/geometry';
 import type { Surface } from '../../src/model';
-import { createSnowPainter } from '../../src/render/snow-layer';
+import { between, createSnowPainter } from '../../src/render/snow-layer';
 import { themeFor } from '../../src/render/theme';
 import { resolveSettings } from '../../src/settings/resolve';
 import { createField, markChanged, remember } from '../../src/snow/field';
@@ -218,4 +219,17 @@ describe('the painter of lying snow', () => {
     expect(lit()).toBe(0);
     expect(painter.pending).toBe(false);
   });
+});
+
+it('draws snow that has just run over a ball on its way from the foot of the ball to its top', () => {
+  const field = createField(600, 20);
+  field.depth.fill(10);
+  markChanged(field);
+  remember(field);
+  field.ceiling[100] = 10;
+  field.roof[100] = 58;
+  field.depth[100] = 11;
+  markChanged(field);
+  expect(heightOf(field, 100)).toBe(59);
+  expect(heightOf(between(field, 0.5), 100)).toBeCloseTo((10 + 59) / 2);
 });

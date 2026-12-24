@@ -22,7 +22,8 @@ const snow = createSnow({ surfaces: '.card' });
 snow.pile(10); // lying snow as if 10 minutes had passed, up to 120
 ```
 
-Or set an even depth in pixels with `settings: { startDepth: 20 }`.
+Or say how deep: `snow.cover(32)` lays about 32 px on the elements, with soft ends and a first layer on the ground, in
+every preset. An even depth everywhere is `settings: { startDepth: 20 }`.
 
 ## A background that cannot be touched
 

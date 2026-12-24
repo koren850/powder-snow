@@ -1,6 +1,6 @@
 /** Draws balls and snowmen. */
-import { heightOf } from '../geometry';
-import { CELL, type Ball, type Bond, type Settings, type Surface } from '../model';
+import { heightOf, lyingOn } from '../geometry';
+import { CELL, type Ball, type Bond, type Settings, type SnowField, type Surface } from '../model';
 import { createContactShadows, gapBelow, type Contact } from './ball-contact';
 import { flatLine } from './ball-shape';
 import { createBallSprites } from './ball-sprites';
@@ -14,6 +14,7 @@ const FOOTING_HEIGHT = 0.12; // how far up the ball it reaches, in radii
 const FOOTING_EDGE = 0.3; // share of its width, at each side, over which its outline fades out towards the ball
 const FOOTING_DEPTH = 2; // px of snow under which there is nothing to sit in
 const TILT_SEEN = 0.03; // rad of rocking under which the flat is drawn level
+const SMOOTHED = 2; // columns to each side that the drawn top of the snow takes in (snow-shape.ts)
 const SETTLED_FLAT = 0.08; // the flatness of a ball that has fully settled
 
 /** Where the ball is between its last two steps. */
@@ -76,6 +77,46 @@ function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Sur
   context.lineWidth = 1;
   context.stroke(top);
   context.restore();
+}
+
+/** World y of the lowest snow round a column: the snow is drawn smoothed, and a ball cut off at a step would leave a slit. */
+function lowestNear(surface: Surface, field: SnowField, column: number): number {
+  let lowest = -Infinity;
+  const last = Math.min(field.columns - 1, column + SMOOTHED);
+  for (let near = Math.max(0, column - SMOOTHED); near <= last; near++) {
+    lowest = Math.max(lowest, surface.y + field.base[near]! - heightOf(field, near));
+  }
+  return lowest;
+}
+
+/**
+ * Where a ball shows: above the snow that lies over it. Null when none does, which is nearly always, and for a ball in
+ * the hand, which has to be seen.
+ */
+function outOfSnow(ball: Ball, surfaces: readonly Surface[]): Path2D | null {
+  if (ball.held) return null;
+  const reach = 2 * ball.radius; // well past its outline
+  for (const surface of surfaces) {
+    const { field } = surface;
+    if (!field || ball.y > surface.y + reach) continue;
+    const first = Math.max(0, Math.floor((ball.x - ball.radius - surface.x - field.start) / CELL));
+    const last = Math.min(field.columns - 1, Math.floor((ball.x + ball.radius - surface.x - field.start) / CELL));
+    let covered = false;
+    const open = new Path2D();
+    open.moveTo(ball.x - reach, ball.y - reach);
+    open.lineTo(ball.x - reach, ball.y + reach);
+    for (let column = first; column <= last; column++) {
+      covered ||= lyingOn(field, column) > 0;
+      const x = surface.x + field.start + (column + 0.5) * CELL;
+      const top = lowestNear(surface, field, column);
+      // A bank that the ball has run into hides it too, or it would show in slices between what lies on it.
+      open.lineTo(x, top < ball.y ? top : ball.y + reach);
+    }
+    open.lineTo(ball.x + reach, ball.y + reach);
+    open.lineTo(ball.x + reach, ball.y - reach);
+    if (covered) return open;
+  }
+  return null;
 }
 
 export function createBallPainter(): {
@@ -168,10 +209,18 @@ export function createBallPainter(): {
       const ordered = [...balls].sort((a, b) => a.level - b.level);
       let contacts: Contact[] = [];
       for (const [index, ball] of ordered.entries()) {
-        contacts.push({ ...between(ball, alpha), radius: ball.radius, gap: gapBelow(ball, balls, surfaces) });
-        drawBall(context, ball, settings, alpha);
-        const surface = surfaces.find((candidate) => candidate.id === ball.support);
-        if (surface) drawFooting(context, ball, surface, theme);
+        const open = outOfSnow(ball, surfaces);
+        if (open) {
+          context.save();
+          context.clip(open);
+          drawBall(context, ball, settings, alpha);
+          context.restore();
+        } else {
+          contacts.push({ ...between(ball, alpha), radius: ball.radius, gap: gapBelow(ball, balls, surfaces) });
+          drawBall(context, ball, settings, alpha);
+          const surface = surfaces.find((candidate) => candidate.id === ball.support);
+          if (surface) drawFooting(context, ball, surface, theme);
+        }
         // Over balls, mounds and snow alike: the underside of a ball and what lies close below are both in its shade.
         // One level at a time, so that a head shades its body and the body does not paint over that shade.
         if (ordered[index + 1]?.level !== ball.level) {

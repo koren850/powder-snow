@@ -67,17 +67,17 @@ describe('a ball set on another', () => {
 
 describe('a dumped pile', () => {
   // Where twelve balls end up is chaotic, so one pile in five may send a ball astray. Without the hold that balls have
-  // on each other, at most two of these five stay within the width.
+  // on each other, fewer than half of them stay within the width.
   for (const depth of [0, 20]) {
     it(`mostly stays together on ${depth} px of snow, and always sleeps`, { timeout: 120_000 }, () => {
-      const worlds = [1, 2, 3, 4, 5].map((seed) => pile(seed, depth));
+      const worlds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => pile(seed, depth));
       const piles = worlds.map((world) => world.balls.list);
       const widths = piles.map((balls) => {
         const xs = balls.map((one) => one.x);
         return Math.max(...xs) - Math.min(...xs);
       });
-      expect(widths.filter((width) => width < 320).length).toBeGreaterThanOrEqual(4);
-      expect(piles.filter((balls) => balls.length >= 10).length).toBeGreaterThanOrEqual(4);
+      expect(widths.filter((width) => width < 320).length).toBeGreaterThanOrEqual(8);
+      expect(piles.filter((balls) => balls.length >= 10).length).toBeGreaterThanOrEqual(8);
       // Loose balls may lie higher; frozen together they are never more than three.
       expect(Math.max(...worlds.map(tallest))).toBeLessThanOrEqual(3);
       expect(piles.flat().every((one) => one.asleep)).toBe(true);

@@ -4,7 +4,7 @@ import { snowmanProblem } from './snowman';
 
 export const SURFACE_CLASS = 'snow-surface';
 export const SOLID_CLASS = 'snow-solid';
-export const ARRIVAL_MINUTES = 13; // enough snow on the boxes and a first layer on the ground to play with at once
+export const ARRIVAL_DEPTH = 32; // px on the boxes: enough for a ball of a good size, and the hand still reaches the box
 
 export interface CodeState {
   preset: PresetName;
@@ -20,11 +20,11 @@ function literal(value: unknown): string {
 
 /** Snow starts empty and builds up slowly, so the code begins as the playground does. */
 function arrival(settings: Settings): string[] {
-  const pile = `snow.pile(${ARRIVAL_MINUTES});`;
+  const cover = `snow.cover(${ARRIVAL_DEPTH});`;
   // A background that cannot be touched has no use for a snowman, and in snow that does not stick it falls apart.
   const pointless = !settings.interactive || settings.stickiness === 0;
-  if (pointless || snowmanProblem(settings)) return ['// Start with snow already lying.', pile];
-  return ['// Start with snow already lying, and a snowman.', pile, 'snow.addSnowman({ size: 0.8 });'];
+  if (pointless || snowmanProblem(settings)) return ['// Start with snow already lying.', cover];
+  return ['// Start with snow already lying, and a snowman.', cover, 'snow.addSnowman({ size: 0.8 });'];
 }
 
 export function writeCode({ preset, settings, hasSurfaces, hasSolids }: CodeState): string {

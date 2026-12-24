@@ -46,7 +46,8 @@ function moved(before: Float64Array, surface: Surface): number {
 
 describe('a slide', () => {
   it.each([
-    { width: 60, height: 60, within: 1.5 },
+    // 90 % of it is down in half a second; the last grains take their time to stop.
+    { width: 60, height: 60, within: 2.5 },
     { width: 30, height: 150, within: 3.5 },
   ])('of a $width x $height px column is over within $within s', ({ width, height, within }) => {
     const surface = column(width, height);

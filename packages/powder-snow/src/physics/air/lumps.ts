@@ -9,6 +9,7 @@ const ROLL_SPEED = 35; // px/s along the snow under which a lump stops
 const ROLL_FRICTION = 320; // px/s²: a third of gravity, as a rough clod ploughs its own groove
 const ROLL_PULL = 0.5; // of gravity down a slope that turns into speed; the rest goes into turning it
 const FASTEST_TURN = 6; // rad/s; past it a clod skids, and a faster turn would only flicker
+const ROLLS_FOR = 3; // s on the snow, after which it lies: between a ball and a step it would bounce for ever
 const LIES_FOR = 2; // s that a lump lies as it fell, and up to this much more again, each its own time
 const LIES_SPREAD = 2.5;
 const SLUMPS_IN = 1.5; // s in which its radius falls to a third; the largest are gone in 4 s
@@ -28,7 +29,8 @@ export function liftOf(grains: Grains, i: number, surface: Surface): number {
 export function rollLump(grains: Grains, i: number, surface: Surface, dt: number): void {
   const x = grains.x[i]!;
   const speed = grains.vx[i]! + slopeAt(surface, x) * GRAVITY * ROLL_PULL * dt;
-  const stopped = Math.abs(speed) < ROLL_SPEED;
+  grains.age[i] = grains.age[i]! + dt;
+  const stopped = Math.abs(speed) < ROLL_SPEED || grains.age[i]! > ROLLS_FOR;
   grains.vx[i] = stopped ? 0 : speed - Math.sign(speed) * ROLL_FRICTION * dt;
   grains.vy[i] = 0;
   grains.y[i] = topAt(surface, x) - liftOf(grains, i, surface);

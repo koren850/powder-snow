@@ -45,13 +45,14 @@ interface Shown {
 }
 
 /** The snow between its last two steps, as everything that moves is drawn: `alpha` 0 is the earlier one. */
-function between(field: SnowField, alpha: number): SnowField {
+export function between(field: SnowField, alpha: number): SnowField {
   if (alpha >= 1 || field.version === field.versionBefore) return field;
-  const depth = field.depth.map((amount, column) => {
-    const height = heightOf(field, column);
-    return amount + (field.before[column]! - height) * (1 - alpha);
+  const depth = field.packed.map((packed, column) => {
+    const before = field.before[column]!;
+    return before + (heightOf(field, column) - before) * alpha + packed * field.give;
   });
-  return { ...field, depth };
+  // These heights have any ball under the snow in them already.
+  return { ...field, depth, roof: field.ceiling };
 }
 
 function greatestMove(field: SnowField, heights: Float64Array): number {

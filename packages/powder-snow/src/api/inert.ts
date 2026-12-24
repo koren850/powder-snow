@@ -20,6 +20,7 @@ export function inertSnow(preset: PresetName, settings: Settings): Snow {
     addBall: () => false,
     addSnowman: () => false,
     pile: () => {},
+    cover: () => {},
     clear: () => {},
     refresh: () => {},
     pause: () => {},

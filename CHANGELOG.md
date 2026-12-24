@@ -10,7 +10,10 @@ First version.
   below. Storms get up and die down over a couple of seconds.
 - In a wind, lying snow skates along in streamers and streams off edges as spindrift, fed by snow from upwind.
 - Lying snow moves as smoothly as balls on fast screens, and its edge on light pages is steady.
-- Snow slides with speed: a loaded face hangs until something touches it, then runs down and stops.
+- Snow slides with speed: a loaded face hangs until something touches it, then starts from rest, runs down and
+  out, and stops.
+- Snow that rises above a ball runs over it and buries it. Snow hangs over the ends of an element as a soft lip.
+- The ground rolls on in one line under elements. `cover(depth)` starts a page with snow that deep, whatever the preset.
 - Heaps and furrows are lit from the upper left, and balls shade the snow and each other.
 - The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it
   into the track, also at the side of the page. Faster swipes cast more of it. Deep under the snow the pointer leaves a
