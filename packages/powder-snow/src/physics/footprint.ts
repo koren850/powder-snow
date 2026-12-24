@@ -28,6 +28,7 @@ const STANDING = 5; // px/s under which a ball pushes its heap to both sides
 const BANK_ON_BALL = 0.25; // of a held ball's radius, which its bank stands higher than the pointer's
 // Rise per px of that bank under the ball's front: gentle enough that a ball let go on the move rides up it.
 const AGAINST_BALL = 1;
+const BANK_CROWN = 2; // and is steeper for its length, as so broad a face holds it up
 const BANK_FROM = 0.7; // of a held ball's radius ahead of its middle, where its bank begins, under its front
 const HEAP_SPREAD = 6; // px, the least half width of the heap pushed ahead
 const ROLL_LAYER = 4.7; // px of the track behind that sticks to a rolling ball that keeps all it touches
@@ -244,7 +245,18 @@ function shoveAhead(grip: Grip, surface: Surface, area: number, settings: Settin
   const height = bankHeight(surface, before, from, direction, area, settings.steepness) + BANK_ON_BALL * ball.radius;
   const under = columnUnder(surface, ball.x);
   const floor = heightOf(surface.field!, under);
-  const left = pourBank(surface, { from, direction, area, floor, before, height, lean: AGAINST_BALL });
+  const left = pourBank(surface, {
+    from,
+    direction,
+    area,
+    floor,
+    before,
+    height,
+    dense: false, // it crumbles off the ball as it lay
+    crown: BANK_CROWN,
+    lean: AGAINST_BALL,
+    steepness: settings.steepness,
+  });
   if (left > 0) spillOverEnd(surface, direction, ball.y, left, spill);
 }
 

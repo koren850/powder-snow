@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Surface } from '../../src/model';
+import { heightsOf } from '../../src/snow/field';
 import { plough } from '../../src/snow/plough';
 import { slide } from '../../src/snow/settle';
 import { area, box, collector, cover, depthAt, ground, settings, sharpestCrest, steepestStep } from './surfaces';
@@ -29,7 +30,7 @@ describe('ploughing', () => {
     const surface = deepBox();
     pass(surface, 400, 600, 0);
     for (let x = 420; x < 570; x += 6) expect(depthAt(surface, x)).toBeLessThan(2);
-    const heap = Math.max(...surface.field!.depth);
+    const heap = Math.max(...heightsOf(surface.field!));
     expect(heap).toBeGreaterThan(39);
     expect(heap).toBeLessThan(80);
   });
@@ -37,7 +38,7 @@ describe('ploughing', () => {
   it('makes the measured heap: 24 px of snow becomes about 39 px after a short push', () => {
     const surface = deepBox();
     pass(surface, 400, 430);
-    expect(Math.abs(Math.max(...surface.field!.depth) - 39)).toBeLessThan(5);
+    expect(Math.abs(Math.max(...heightsOf(surface.field!)) - 39)).toBeLessThan(5);
   });
 
   it('leaves a round heap, not a spike or a pyramid', () => {
@@ -74,8 +75,9 @@ describe('ploughing', () => {
   it('leaves deep snow on an element as bare as shallow snow, not a washboard of its own heap', () => {
     const surface = box();
     cover(surface, 60);
-    for (let x = 340; x <= 900; x += 3) plough(surface, x, 397, RADIUS, 1, 0, collector().spill);
-    for (let x = 360; x < 870; x += 3) expect(depthAt(surface, x)).toBeLessThan(5);
+    // No further than the pointer can carry it: after that the surplus runs back into the track.
+    for (let x = 340; x <= 460; x += 3) plough(surface, x, 397, RADIUS, 1, 0, collector().spill);
+    for (let x = 360; x < 440; x += 3) expect(depthAt(surface, x)).toBeLessThan(5);
   });
 
   it('does nothing above the snow or inside the element', () => {
@@ -92,12 +94,14 @@ describe('the bank in front of the pointer', () => {
   const ahead = (surface: Surface, x: number) =>
     Array.from({ length: 60 }, (_, index) => depthAt(surface, x + RADIUS + 3 * index + 1.5));
 
-  it('is highest against the pointer and falls to the snow ahead', () => {
+  it('is highest near the pointer and falls to the snow ahead', () => {
     const surface = deepBox();
     pass(surface, 400, 500, 0);
     const depths = ahead(surface, 500);
-    expect(depths.indexOf(Math.max(...depths)) * 3).toBeLessThanOrEqual(15);
-    for (let index = 5; index < depths.length; index++) expect(depths[index]!).toBeLessThan(depths[index - 1]! + 0.5);
+    const crest = depths.indexOf(Math.max(...depths));
+    expect(crest * 3).toBeLessThanOrEqual(36); // as far as the snow leans back from the pointer
+    for (let index = crest + 1; index < depths.length; index++)
+      expect(depths[index]!).toBeLessThan(depths[index - 1]! + 0.5);
   });
 
   it('leaves snow far ahead of a short push alone', () => {
@@ -107,11 +111,11 @@ describe('the bank in front of the pointer', () => {
     for (let x = 590; x < 900; x += 3) expect(depthAt(surface, x)).toBeCloseTo(40, 0);
   });
 
-  it('keeps the furrow through a long push on the ground', () => {
+  it('keeps the furrow for as far as the pointer can carry the snow', () => {
     const surface = ground();
     cover(surface, 40);
-    pass(surface, 100, 900, 0, 897);
-    for (let x = 140; x < 840; x += 3) expect(depthAt(surface, x)).toBeLessThan(5);
+    pass(surface, 100, 300, 0, 897);
+    for (let x = 140; x < 280; x += 3) expect(depthAt(surface, x)).toBeLessThan(5);
   });
 
   it('banks up broadly against the side of the page, not in a needle', () => {
@@ -119,7 +123,7 @@ describe('the bank in front of the pointer', () => {
     cover(surface, 60);
     const fallen = collector();
     for (let x = 900; x <= 1299; x += 3) plough(surface, x, 870, RADIUS, 1, 0, fallen.spill);
-    expect(Math.max(...surface.field!.depth)).toBeLessThan(220);
+    expect(Math.max(...heightsOf(surface.field!))).toBeLessThan(220);
     expect(fallen.total()).toBeLessThan(100);
   });
 

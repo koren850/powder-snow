@@ -26,12 +26,11 @@ const PUSH_LINGER = 0.05; // s a push outlasts the last movement: a slow screen 
 const PAUSE = 0.25; // s, and
 const JUMP = 40; // px: a pointer that reappears this far away after a pause did not sweep the way there
 const SHORTEST_SAMPLE_TIME = 1 / 240; // s: keeps the speed finite when two samples share a time
-const POWDER = { piece: 3, most: 8, slowest: 1.1, fastest: 2.4 }; // what the pointer throws up: fine, some far
-// Upwards speed of thrown snow, px/s, as a share of the pointer's: a blade turns part of its motion upwards.
-const LIFT_SHARE = 0.25;
+const POWDER = { piece: 3, most: 8, slowest: 0.45, fastest: 1 }; // what the pointer throws up: fine, some far
+// Upwards speed of thrown snow, px/s, as a share of its own: a blade turns part of its motion upwards.
+const LIFT_SHARE = 0.15;
 const LEAST_LIFT = 30;
 const MOST_LIFT = 150; // px/s; higher, and a flick rains snow over the text above
-const FASTEST_SPRAY = 400; // px/s: a flick of the mouse must not shoot snow across the page
 const UPRIGHT = 0.25; // sideways movement per px up or down, under which a stroke counts as straight down
 const CRUMB_SEED = 1; // any number; a fixed one makes the spray repeat exactly
 
@@ -49,10 +48,8 @@ export class Hand {
   private readonly random = createRandom(CRUMB_SEED);
   private readonly pusher: Pusher = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
   private readonly spill: Spill = (x, y, area, vx) => {
-    // Thrown at least as fast as the pointer goes, or the crumbs would land in the track it has just cleared.
-    const carried = Math.sign(vx) * clamp(Math.abs(this.velocityX), Math.abs(vx), FASTEST_SPRAY);
-    const lift = clamp(LIFT_SHARE * Math.abs(this.velocityX), LEAST_LIFT, MOST_LIFT);
-    sprayGrains(this.context.grains, this.random, x, y, area, carried, { ...POWDER, lift });
+    const lift = clamp(LIFT_SHARE * Math.abs(vx), LEAST_LIFT, MOST_LIFT);
+    sprayGrains(this.context.grains, this.random, x, y, area, vx, { ...POWDER, lift });
   };
 
   private pointer: PointerSample | null = null;

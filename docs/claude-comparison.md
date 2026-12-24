@@ -26,8 +26,9 @@ numbers for powder-snow below come from running its simulation with a box of the
 
 ## Known differences
 
-- **A long push leaves a taller heap.** A 100 px pass through 24 px of snow builds a heap about 41 px high (39 px on
-  claude.ai); a 280 px pass builds one about 55 px high.
+- **A long push leaves a taller heap.** A 100 px pass through 24 px of snow builds a heap about 43 px high (39 px on
+  claude.ai); a 280 px pass builds one about 55 px high. Beyond that the pointer can carry no more, and some of the snow
+  stays behind it in the track. How claude.ai's snow behaves on so long a push was not measured.
 - **The ends of a pile** taper to a small rounded point, and a thick heap pushed to the end can trail a short tail
   round the corner.
 - **A broken ball** comes apart into lumps up to 10 px across and crumbs, with a faint puff of powder. On claude.ai it

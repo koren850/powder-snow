@@ -8,7 +8,7 @@ import { hand, makeWorld, run, totalSnow } from '../helpers';
 const REACH = 3; // columns over which a slope is read, so that a ball's edge does not count as a face
 
 function groundDepths(world: World): Float64Array {
-  return world.scene.surfaces.find((surface) => surface.kind === 'ground')!.field!.depth;
+  return heightsOf(world.scene.surfaces.find((surface) => surface.kind === 'ground')!.field!);
 }
 
 /** The steepest angle, in degrees, in the 240 px next to the left side of the page. */

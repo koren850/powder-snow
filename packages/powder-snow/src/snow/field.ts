@@ -238,6 +238,18 @@ export function takeAbove(surface: Surface, column: number, y: number): number {
   return taken * CELL;
 }
 
+/**
+ * The same, but what is left stays as loose as it was: a tool stirs snow, it does not press it. Called firm, a heap it
+ * cut would stand as a cliff ever after.
+ */
+export function cutAbove(surface: Surface, column: number, y: number): number {
+  const field = surface.field!;
+  const firm = field.firm[column]!;
+  const taken = takeAbove(surface, column, y);
+  if (taken > 0) field.firm[column] = Math.min(firm, field.depth[column]!);
+  return taken;
+}
+
 /** Scoops a soft hollow around `x`. Returns the area taken, at most `area`. */
 export function takeNear(surface: Surface, x: number, halfWidth: number, area: number): number {
   const field = surface.field;

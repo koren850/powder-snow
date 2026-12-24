@@ -8,8 +8,10 @@ First version.
 - Gusts that cross the page and curl the flakes, snow that blows round elements, and swirls behind a swipe.
 - Snow slides with speed: a loaded face hangs until something touches it, then runs down and stops.
 - Heaps and furrows are lit from the upper left, and balls shade the snow and each other.
-- Pushed snow stands in a bow wave against the pointer, faster swipes cast more of it, and a held ball cuts a bare
-  track without climbing its own bank.
+- The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it
+  into the track, also at the side of the page. Faster swipes cast more of it. Deep under the snow the pointer leaves a
+  furrow, and a trembling hand digs no hole.
+- A held ball cuts a bare track without climbing its own bank.
 - Snow at the side of the page slides down to a natural slope instead of standing as a spike.
 - Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
 - A broken ball comes apart from where it hit into lumps and crumbs with a puff of powder, and leaves a low heap of about

@@ -321,9 +321,10 @@ already been pressed. The rest is `loose`.
   snow caught between a ball and the side, would build a spike there.
 - The ball keeps the share `pickup`. A free ball rolling above 45 px/s keeps the share `pickup / 0.75`, at most all,
   so that by default it leaves no bumps in its own way. The rest becomes a loose, round heap, or falls over the edge:
-  ahead of a held ball, behind a free one. A ball held on an element and moving drives a bank like the pointer's
-  before it, a quarter of its radius higher. From 60 % of the largest ball's snow it keeps ever less, and at `maxRadius`
-  nothing: a ball never grows until it bursts.
+  ahead of a held ball, behind a free one. A ball held on an element and moving drives a bank before it that is
+  shorter and steeper than the pointer's, and not dense: at most `4 + 0.24 · sqrt(area) + r / 4` px high.
+  From 60 % of the largest ball's snow it keeps ever less, and at `maxRadius` nothing: a ball never grows until it
+  bursts.
 - A rolling ball also picks up a thin layer (up to `4.7 · pickup` px, coming in between 45 and 90 px/s) from the track
   it has just left, pressed or not, except where it climbs more steeply than 0.15. Every column its tail passes gives
   the same layer, once. Taken from behind, it cannot make the ball dig in.
@@ -553,13 +554,13 @@ A column's `depth` is the **amount** of snow, so the ledger never changes; `pack
 **stands** `depth - packed · give` high. Everything that asks how high snow is reads `heightOf`. Two things make snow
 dense:
 
-- Handling: the pieces of a broken ball lie in half the room of fresh snow (`HANDLED_GIVE`), in every preset. Shovelled
-  snow is 2 to 4 times as dense as it fell. Dense snow is not firm: it slides like any other.
+- Handling: what the pointer pushes and the pieces of a broken ball lie in half the room of fresh snow (`HANDLED_GIVE`),
+  in every preset. Shovelled snow is 2 to 4 times as dense as it fell. Dense snow is not firm: it slides like any other.
 - A ball, where `compaction` is above 0. The snow under it `yields` the share `compaction / (1 + compaction)`: at
   `compaction` 1, it gives way to twice as dense. `give` is the larger of the two, as a column has one density.
 
-At `compaction` 0, the default and `claude-style`, balls rest on top, and the height is the depth, bit for bit, until a
-ball breaks. Above 0, a ball that is not held densifies and firms the loose snow it presses:
+At `compaction` 0, the default and `claude-style`, balls rest on top, and the height is the depth, bit for bit, until
+snow is handled. Above 0, a ball that is not held densifies and firms the loose snow it presses:
 
 - A falling ball (above 60 px/s) packs what its underside, slightly widened, is about to enter, and is braked by the
   packed snow under its middle: the deceleration grows with the square of the depth, up to 40 g, and only ever slows
@@ -598,20 +599,29 @@ video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an
 | touch on snow, still for 200 ms                     | gather; later moves are ours                                                 |
 | second finger, `pointercancel`, Escape, window blur | put the ball down with no speed                                              |
 
-- **Plough:** a disc of radius `9 · ploughSize` px swept along the path cuts everything above its lower edge. On the
-  ground it cuts no deeper than 48 px below the snow as the stroke found it, so deep snow gets a furrow and not a
-  canyon. A stroke is one run in one direction: it ends when the pointer turns back, rests for 0.25 s, presses or
-  leaves, and it remembers the depths it started with.
-  Cut snow stays as loose as it was: it is stirred, not pressed, so a leftover piece slumps instead of standing.
-- **The bank** (`snow/heap.ts`) is a bow wave poured from the face of the disc forwards, `height · (1 - (k/L)²)` above
-  the remembered snow at `k` px ahead. `height` is `(4 + 0.24 · sqrt(A)) · sqrt(steepness)` for a bank holding `A` px²
-  (0.45 on the ground), and `L` is whatever takes the snow that was cut, so nothing lands further ahead than it must.
-  Short of room before the end of an element it stands up to 1.7 times higher; what still does not fit falls off that
-  end; against the side of the page it banks up broadly over the last 250 px. A stab straight down parts the snow to both sides, unless the hand was just moving sideways.
+- **Plough:** a disc of radius `r = 9 · ploughSize` px swept along the path takes the snow above its lower edge: its own
+  height and up to `5 r` of cover. Of deeper cover it takes `5 r · sqrt(5 r / cover)`, ever less, as snow closes over a
+  buried tool: 60 px down it leaves a furrow 62 px deep, 100 px down one of 50. Deep cover gives way only as the pointer
+  gets moving, so a trembling hand does not dig. A stroke is one run in one direction: it ends when the pointer has
+  turned back by `2 r`, rests for 0.25 s, presses or leaves, and it remembers the heights it started with.
+- **Handled snow is dense.** Ploughed fresh snow is 2 to 4 times as dense as it lay. What the pointer pushes takes half
+  its height (`HANDLED_GIVE`, section 4.12) but stays loose, so it slides at the angles of loose snow. Without this the
+  measured 39 px heap would need a bank several hundred px long, or stand far too high.
+- **The bank** (`snow/heap.ts`) is a bow wave in front of the disc. Above the remembered snow, at `k` px ahead, it
+  stands `c · (1 - (1 - u / 3)³)` high, with `u = 0.9 · steepness · (L - k) / c`, at most 3, and a crest `c` of
+  `0.9 · steepness · L / 4.7`: a front at about the angle of loose snow (42° at the toe, 28° on average) rolling over into
+  a crown. `L` follows from the snow it holds. Against the disc it leans back at 2 px per px; what stands steeper than
+  that comes down (`shearFace`).
+- **The pointer can carry only so much:** a bank `(15 r + 1.3 d) / sqrt(steepness)` px long, where `d` is the deepest snow
+  it has met. In 24 px of snow that is full after some 280 px. The surplus runs back over the disc in small slides and
+  lies down behind it, part of it as crumbs when fast. The same limit holds at the side of the page: the room ahead runs
+  out there, and the pile closes again behind the pointer. Off the end of an element falls what the bank holds past it,
+  no faster than the pointer goes.
+- A stab straight down parts the snow to both sides, unless the hand was just moving sideways.
 - **Spray:** of the snow met for the first time (never of the bank, which is cut again at every step),
   `0.3 · F / (F + 7) · spray` flies, `F = v² / (g d)` for a pointer moving sideways at `v` through `d` px of snow:
-  about 1 % at 100 px/s, 15 % at 500 and 28 % at 2000 in 24 px. It leaves faster than the pointer, up to 400 px/s times 1.1 to 2.4, and
-  rises faster the faster the hand is.
+  about 1 % at 100 px/s, 15 % at 500 and 28 % at 2000 in 24 px. It leaves from the crest of the bank at 0.7 to 1.5 times
+  the speed of the pointer, counted up to 400 px/s, and rises faster the faster the hand is.
 - A hovering mouse or pen reaches snow `6 + 9 · ploughSize` px below it, since its own plough has just cut there.
 - Gathering stops at `maxRadius`. A just-released ball is not pushed until the pointer leaves it. A push outlasts the
   last movement by 0.05 s. A pointer that reappears over 40 px away after 0.25 s ploughs no line to get there.
@@ -763,6 +773,7 @@ export function firmHeight(field: SnowField, column: number): number; // px that
 export function supportAt(surface: Surface, column: number, sink: number): number; // world y, section 4.4
 export function addSnow(surface: Surface, x: number, area: number, spread: number, dense?: boolean): number; // area that did not fit
 export function takeAbove(surface: Surface, column: number, y: number): number; // cuts to y, rest firm; area
+export function cutAbove(surface: Surface, column: number, y: number): number; // cuts to y, rest as loose as it was
 export function restingX(surface: Surface, x: number, steepness: number): number; // where snow landing at x runs to
 export function takeNear(surface: Surface, x: number, halfWidth: number, area: number): number; // area taken
 export function totalArea(field: SnowField): number;
@@ -809,6 +820,8 @@ export function plough(
 export function endStroke(surface: Surface): void;
 // heap.ts
 export function pourBank(surface: Surface, pour: Pour): number; // area that found no room
+export function roomAhead(surface: Surface, pour: Pour, length: number, enough?: number): number; // px² it still takes
+export function shearFace(surface: Surface, pour: Pour): number; // area that came down
 export function bankArea(surface: Surface, before: Float64Array, from: number, direction: -1 | 1): number;
 ```
 

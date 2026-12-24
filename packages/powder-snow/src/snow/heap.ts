@@ -1,25 +1,34 @@
 /**
- * The bank of snow in front of whatever is pushing it (architecture, section 5). It is a bow wave: highest against
- * the pushing face, and falling in one curve to the snow ahead. What there is to lay decides how far it reaches, so
- * nothing lands further ahead than it must.
+ * The bank of snow in front of whatever is pushing it (architecture, section 5). It is a bow wave: a front that slopes
+ * as loose snow does, rolling over into a crown at the pushing face. The more it holds the further its toe reaches and
+ * the higher it stands, always in the same proportions. Snow that a tool has broken up packs denser than it lay.
  */
 import { heightOf } from '../geometry';
 import { clamp } from '../math';
-import { CELL, SHAKEN, type Surface } from '../model';
-import { columnAt, columnX, markChanged } from './field';
+import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
+import { columnAt, columnX, cutAbove, markChanged } from './field';
 
-const SEARCH = 14; // halvings at most
-const CLOSE_ENOUGH = 0.02; // of the toe's distance; the area is made exact afterwards
+// Rise per px at the toe of the bank, where it is steepest: 42 degrees, between the angle at which loose snow starts to
+// slide and the one at which it stops.
+const FRONT = 0.9;
+const SEARCH = 14; // attempts at most to find how long the bank must be
+const FIRST_GUESS = 4; // times the square root of its area
+const ENOUGH = 1.03; // times the area that finds room: near enough, as the area is made exact afterwards
+const CLOSE_ENOUGH = 0.02; // of the toe's distance
 const PAST_THE_END = 64; // px beyond twice the way to the end that a bank is worked out, which bounds the search
 
 export interface Pour {
   from: number; // world x of the pushing face
   direction: -1 | 1;
   area: number; // px² to lay down
+  dense: boolean; // broken up by a tool, and so packed closer than it lay
   floor: number; // height left at the foot of the face
   before: Float64Array; // heights of the snow it is pushed into
-  height: number; // px that the crest stands above that snow
+  height: number; // px that the crest stands above that snow at most
+  crown: number; // how flat it is: the crest stands FRONT / crown of its length high, and no higher than `height`
   lean: number; // rise per px of the side against the face
+  steepness: number; // the setting
+  length?: number; // px that the bank reaches, near enough to begin the search with; pourBank leaves what it found
 }
 
 /**
@@ -28,30 +37,74 @@ export interface Pour {
  */
 export function pourBank(surface: Surface, pour: Pour): number {
   const field = surface.field!;
-  const { area, direction } = pour;
-  const start = Math.ceil((pour.from - surface.x - field.start) / CELL - 0.5);
-  const first = direction > 0 ? start : start - 1;
+  const { direction } = pour;
+  const area = pour.area * roomOf(field, pour);
+  const first = firstColumn(surface, pour);
 
   const end = surface.x + field.start + (direction > 0 ? field.columns * CELL : 0);
   const longest = 2 * Math.max(0, (end - pour.from) * direction) + PAST_THE_END;
-  let short = 0;
-  let long = Math.min(longest, 8);
-  while (long < longest && roomUnder(surface, pour, first, long, area) < area) {
-    short = long;
-    long = Math.min(longest, long * 2);
-  }
-  const fits = long < longest || roomUnder(surface, pour, first, long, area) >= area;
-  for (let halving = 0; fits && halving < SEARCH && long - short > CLOSE_ENOUGH * long; halving++) {
-    const middle = (short + long) / 2;
-    if (roomUnder(surface, pour, first, middle, area) < area) short = middle;
-    else long = middle;
-  }
-  const room = roomUnder(surface, pour, first, long, Infinity);
-  if (room <= 0) return area;
-  const inside = fill(surface, pour, first, long, Math.min(1, area / room));
+  const length = lengthFor(surface, pour, first, area, longest);
+  pour.length = length;
+  const room = roomUnder(surface, pour, first, length, Infinity);
+  if (room <= 0) return pour.area;
+  const inside = fill(surface, pour, first, length, Math.min(1, area / room));
   if (inside > 0) markChanged(field);
-  const left = area - inside;
+  const left = pour.area - inside;
   return left > 1e-9 ? left : 0;
+}
+
+/**
+ * Takes what stands steeper over the pushing face than the bank can lean on it: it comes down on the tool, to be pushed
+ * on. Returns the area taken.
+ */
+export function shearFace(surface: Surface, pour: Pour): number {
+  const field = surface.field!;
+  let taken = 0;
+  for (let column = firstColumn(surface, pour); column >= 0 && column < field.columns; column += pour.direction) {
+    const face = faceAt(surface, pour, column);
+    if (heightOf(field, column) <= face) break;
+    taken += cutAbove(surface, column, surface.y + field.base[column]! - face);
+  }
+  return taken;
+}
+
+/** Height of the side against the pushing face, over a column. */
+function faceAt(surface: Surface, pour: Pour, column: number): number {
+  return pour.floor + pour.lean * (along(surface, pour, column) + CELL / 2);
+}
+
+/** How long, px, the bank must be to hold `area` px² more, or `longest` if none can. */
+function lengthFor(surface: Surface, pour: Pour, first: number, area: number, longest: number): number {
+  let short = 0;
+  let long = longest;
+  let length = Math.min(longest, pour.length ?? FIRST_GUESS * Math.sqrt(area));
+  for (let attempt = 0; attempt < SEARCH; attempt++) {
+    const room = roomUnder(surface, pour, first, length, ENOUGH * area);
+    if (room < area) short = length;
+    else long = length;
+    if (room >= area && room < ENOUGH * area) break;
+    if (long - short <= CLOSE_ENOUGH * long) return long;
+    // The room grows about as the square of the length; whatever that misses, halving finds.
+    const next = length * clamp(Math.sqrt(area / Math.max(room, 1e-9)), 0.5, 2);
+    length = next > short && next < long && attempt % 3 < 2 ? next : (short + long) / 2;
+  }
+  return long;
+}
+
+/** How much snow, px², a bank `length` px long would still take, counted until there is `enough`. */
+export function roomAhead(surface: Surface, pour: Pour, length: number, enough = Infinity): number {
+  const room = roomOf(surface.field!, pour);
+  return roomUnder(surface, pour, firstColumn(surface, pour), length, enough * room) / room;
+}
+
+/** Px of height that every px of the bank's snow takes. */
+function roomOf(field: SnowField, { dense }: Pour): number {
+  return dense ? 1 - field.give : 1;
+}
+
+function firstColumn(surface: Surface, { from, direction }: Pour): number {
+  const start = Math.ceil((from - surface.x - surface.field!.start) / CELL - 0.5);
+  return direction > 0 ? start : start - 1;
 }
 
 /** The area between the snow and a bank `length` px long, counted until there is `enough`. */
@@ -63,16 +116,19 @@ function roomUnder(surface: Surface, pour: Pour, first: number, length: number, 
   return room;
 }
 
-/** Fills that `share` of the room under the bank, and returns the area that was laid inside the field. */
+/** Fills that `share` of the room under the bank, and returns the snow that was laid inside the field. */
 function fill(surface: Surface, pour: Pour, first: number, length: number, share: number): number {
-  const { depth, flow, columns } = surface.field!;
+  const { depth, packed, flow, columns } = surface.field!;
+  const room = roomOf(surface.field!, pour);
   let laid = 0;
   for (let column = first; covers(surface, pour, column, length); column += pour.direction) {
     const rise = gapUnder(surface, pour, column, length) * share;
     // What would lie past the end of an element is left for the caller to drop.
     if (rise <= 0 || column < 0 || column >= columns) continue;
-    depth[column]! += rise;
-    laid += rise * CELL;
+    const amount = rise / room;
+    depth[column]! += amount;
+    if (pour.dense) packed[column]! += amount;
+    laid += amount * CELL;
     if (column < columns - 1 && flow[column] === 0) flow[column] = SHAKEN;
     if (column > 0 && flow[column - 1] === 0) flow[column - 1] = SHAKEN;
   }
@@ -94,13 +150,17 @@ function covers(surface: Surface, pour: Pour, column: number, length: number): b
 function gapUnder(surface: Surface, pour: Pour, column: number, length: number): number {
   const field = surface.field!;
   const { ceiling, columns } = field;
-  const { floor, before, height, lean } = pour;
-  // Past the end of an element the bank goes on in the air, over snow no deeper than at the edge.
-  const at = clamp(column, 0, columns - 1);
+  const { before, height, crown, steepness } = pour;
   const distance = along(surface, pour, column);
-  const bow = before[at]! + height * (1 - (distance / length) ** 2);
-  const top = Math.min(bow, floor + lean * (distance + CELL / 2), ceiling[at]!);
-  return Math.max(0, top - heightOf(field, at));
+  const front = FRONT * steepness;
+  const crest = Math.min(height, (front * length) / crown);
+  // Rises from the toe along the front and bends ever more gently, to be level at three times the crest's height.
+  const below = 1 - Math.min(1, (front * (length - distance)) / crest / 3);
+  const bow = crest * (1 - below * below * below);
+  // Past the end of an element the bank goes on in the air, where nothing it lays ever stays.
+  if (column < 0 || column >= columns) return bow;
+  const top = Math.min(before[column]! + bow, faceAt(surface, pour, column), ceiling[column]!);
+  return Math.max(0, top - heightOf(field, column));
 }
 
 /** The area standing above `before` in the bank that begins at world x `from`. */
