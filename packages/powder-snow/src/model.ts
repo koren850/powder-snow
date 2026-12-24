@@ -128,9 +128,18 @@ export interface Grains {
   area: Float32Array; // px²
 }
 
+export interface Velocity {
+  x: number;
+  y: number;
+}
+
 export interface Air {
-  // horizontal, px/s; `gustShift` reads the gusts that many px further along, as for a flake deeper in the scene
-  speedAt(x: number, y: number, gustShift?: number): number;
+  speedAt(x: number, y: number): number; // horizontal, px/s
+}
+
+/** The air as falling flakes feel it: light enough to follow it up, down and round. */
+export interface FlakeAir {
+  velocityAt(x: number, y: number, out: Velocity): void; // px/s
 }
 
 /** Takes loose snow that is leaving a field. */

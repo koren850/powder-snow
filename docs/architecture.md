@@ -347,24 +347,33 @@ dropping by 0.5 px, wind above its resting resistance, or a settings change.
 ### 4.8 Wind, one field
 
 ```
-U        = wind + 250 · storm (same direction as wind)
-gust     = 1 + gustiness · (0.35 · noise((x - U t) / 600) + 0.2 · noise((x - U t) / 170))
-air(x,y) = U · gust · shelter + pointer puffs
+U         = wind + 250 · storm (same direction as wind)
+E         = a 64 x 64 tile of turbulent air (air/eddies.ts), sideways speed at most 1
+gust      = U · max(0, 1 + 0.55 · gustiness · E((x - U t) / 1800))
+heavy     = gust · shelter + pointer puffs                       (balls, crumbs, lying snow)
+curls     = gustiness · (22 · fade(|U|) + 0.12 · |U|) · E((x - U t) / 500, sinking at 14 px/s)
+flake     = detour(gust + curls) + swirls                        (two speeds: sideways and down)
 ```
 
-The noise is sampled at `x - U t`, so you can watch a gust cross the page. With no wind and no storm the air is
-still. It is worked out at the point asked for: on a coarse grid a small ball would feel its own lee. Only balls slower
-than 60 px/s cast shelter, the strongest lee wins, and an element's lee starts below its corner radius.
+`E` is the curl of a stream function, so it gathers nothing: gusts that only varied sideways piled the flakes into
+curtains and emptied lanes between them. The gusts are fixed in the air and carried at `U`, so you can watch one cross
+the page. With no wind and no storm the air is still (`fade` rises from 0 to 1 over the first 20 px/s). Only balls
+slower than 60 px/s cast shelter, the strongest lee wins, and an element's lee starts below its corner radius.
 
 - **Shelter:** downwind of an element or a ball of height `H`, at distance `d` up to `15 H` and level with it, the air
   is multiplied by `1 - 0.75 · exp(-d / (5 H))`.
-- **Puffs:** a pointer faster than 100 px/s adds its speed times `mouseWind` nearby (at most 300 px/s times
+- **Puffs:** a pointer faster than 100 px/s adds its sideways speed times `mouseWind` nearby (at most 300 px/s times
   `mouseWind`); it fades in 0.4 s. Puffs do not add up.
-- **Flakes:** speed approaches the air speed plus their own drift (-4 to +8 px/s) and flutter, with a 0.4 s time
-  constant. Each flake reads the gusts up to 900 px further along, as one deeper in the scene would: all reading the
-  same gust, they gathered into upright stripes. Fall speed is `(6 + 11 · size) · fallSpeed` px/s, 17 to 30 as measured.
-- **Crumbs:** the same with 0.6 s (divided by `airDrag`), plus gravity. Snow leaving a field is split into up to six
-  crumbs of scattered speed and size, so it sprays instead of drawing a dotted line.
+- **Detour** (air/detour.ts): within one element height (24 to 120 px) of an element, the air goes over and under it and
+  closes behind it; it never blows into it. Flakes only.
+- **Swirls** (air/swirls.ts): a pointer faster than 100 px/s, or a ball faster than 250 px/s, leaves pairs of eddies
+  that drag air along its way and back round the sides, drift on and die within a second or two. Flakes only.
+- **Flakes:** speed approaches their share of the air (0.75 for the smallest, the furthest off, to 1) plus their own
+  drift (-4 to +8 px/s) and flutter, with a 0.12 s time constant (a real flake's: fall speed over g). Fall speed is
+  `(6 + 11 · size) · fallSpeed` px/s, 17 to 30 as measured. In moving air a flake that meets any face of an element
+  has landed, and one leaving a side of the view comes back anywhere along the opposite one.
+- **Crumbs:** as heavy things, with a 0.6 s time constant (divided by `airDrag`), plus gravity. Snow leaving a field is
+  split into up to six crumbs of scattered speed and size, so it sprays instead of drawing a dotted line.
 - **Balls:** `acceleration = AIR · airDrag · |w| w / radius`, where `w = 3.5 · air - velocity`. One formula is both
   wind and air resistance. The 3.5 is a screen gain: the scene's wind speeds are small compared with real ones. The
   sideways `3.5 · air` is at most 1100 px/s, so that a storm does not blow a snowman apart.
@@ -550,8 +559,9 @@ export interface Flakes { count: number; x: Float32Array; y: Float32Array; vx: F
   size: Float32Array; phase: Float32Array }
 export interface Grains { count: number; x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array;
   area: Float32Array }
-// horizontal, px/s; gustShift reads the gusts that far along
-export interface Air { speedAt(x: number, y: number, gustShift?: number): number }
+export interface Velocity { x: number; y: number }
+export interface Air { speedAt(x: number, y: number): number }                // horizontal, px/s
+export interface FlakeAir { velocityAt(x: number, y: number, out: Velocity): void }  // as a falling flake feels it
 export type Spill = (x: number, y: number, area: number, vx: number) => void;  // loose snow leaving a field
 export interface Ledger { created: number; lost: number }
 export type BreakReason = 'impact' | 'size' | 'limit' | 'stack' | 'bond';
@@ -706,19 +716,21 @@ export class BallSet {
 export function setBallArea(ball: Ball, area: number): void; // radius, mass, inertia; keeps momentum
 
 // air/wind.ts
-export class Wind implements Air {
+export class Wind implements Air, FlakeAir {
   constructor(seed: number);
   step(dt: number, settings: Settings, surfaces: readonly Surface[], balls: readonly Ball[]): void;
-  speedAt(x: number, y: number, gustShift?: number): number;
-  stir(x: number, y: number, vx: number): void;
+  speedAt(x: number, y: number): number; // as heavy things feel it
+  velocityAt(x: number, y: number, out: Velocity): void; // as a flake feels it
+  stir(x: number, y: number, vx: number, vy?: number): void;
 }
+// air/eddies.ts, air/swirls.ts, air/detour.ts, air/rows.ts: what the wind is made of
 // air/flakes.ts
 export function createFlakes(capacity: number): Flakes; // 3000
 export function stepFlakes(
   flakes: Flakes,
   dt: number,
   view: Rect,
-  air: Air,
+  air: FlakeAir,
   scene: Scene,
   settings: Settings,
   random: () => number,
@@ -1004,7 +1016,7 @@ export function totalSnow(world: World): number;
 | growth, capacity                           | the measured depth table; ends stay near zero; dug snow refills                                                                                                                                                                                                    |
 | slide, creep, plough, field                | area conserved; slope settles to repose; resize keeps area                                                                                                                                                                                                         |
 | drift                                      | 60 s at 300: flat stays flat (neighbour step under 0.5 px); wind 40 moves nothing; a mound moves downwind; drift forms in shelter                                                                                                                                  |
-| wind, flakes, crumbs                       | wind table of 4.8; shelter; flakes stay in view; crumbs return all their area                                                                                                                                                                                      |
+| wind, flakes, crumbs                       | wind table of 4.8; shelter; eddies and swirls spread nothing; flakes stay even and out of elements; flakes stay in view; crumbs return all their area                                                                                                                                                                                      |
 | hand                                       | gather, carry, throw, stack; 200 px through 14 px of snow gives a ball 24 to 34 px across, through 25 px 36 to 50 px; the follow times in the behaviour page within 10 %                                                                                           |
 | world                                      | 8 seeds of random play: finite, in bounds, conserved; same state after equal steps fed at 30, 60 and 144 Hz; every setting at both ends; a quiet world rests                                                                                                       |
 | speed, size                                | 60 balls in a storm: `step` under 2 ms in Node; bundle under 20 kB                                                                                                                                                                                                 |

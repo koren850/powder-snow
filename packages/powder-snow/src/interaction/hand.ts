@@ -199,7 +199,7 @@ export class Hand {
     this.ploughPath(this.sweptX, this.sweptY, pointer.x, pointer.y);
     this.sweptX = pointer.x;
     this.sweptY = pointer.y;
-    wind.stir(pointer.x, pointer.y, this.velocityX);
+    wind.stir(pointer.x, pointer.y, this.velocityX, this.velocityY);
 
     if (this.released && balls.under(pointer.x, pointer.y, this.ploughRadius()) === this.released) return;
     this.released = null;
