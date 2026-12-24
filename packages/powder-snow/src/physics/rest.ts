@@ -151,6 +151,7 @@ export function fallAsleep(balls: readonly SettledBall[], links: readonly Link[]
     if (ground === undefined) continue;
     ball.support = ground;
     ball.asleep = true;
+    ball.fresh = false;
     ball.tumbled = false;
     ball.group = groups.get(ball.id)!;
     ball.restLine = snowLine(ball, scene);

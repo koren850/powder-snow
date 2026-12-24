@@ -20,9 +20,11 @@ First version.
 - The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it
   into the track. At the side of the page it rides up over a heap that leans there. Faster swipes cast more of it. Deep under the snow the pointer leaves a
   furrow, and a trembling hand digs no hole.
-- A held ball cuts a bare track without climbing its own bank. Held in deep snow, it goes where the hand is, and let go
+- A ball rolled over the ground takes up what sticks and presses the rest under it, so it leaves a track and no dunes. It
+  stays close to the pointer however big it is, and holds on to the snow it stops on.
+- A held ball cuts a bare track on an element without climbing its own bank. Held in deep snow, it goes where the hand is, and let go
   on the move it ploughs on into the snow it has pushed up and stops there.
-- Snow pushed over the end of an element falls as clods and crumbs that spread where they land.
+- Snow pushed over the end of an element, by the pointer or by a ball, falls as clods and crumbs that spread where they land.
 - Balls and snowmen sink into deep snow from below, with their arms and scarves, and are gone once it covers them.
 - A harder push sends a ball off faster, and a big ball takes longer to get going.
 - A ball that lands on loose snow leaves a hollow with a rim.

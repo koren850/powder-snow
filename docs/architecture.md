@@ -329,7 +329,7 @@ already been pressed. The rest is `loose`.
 - **Footprint:** a ball presses only the patch where it stands, down to the line that already holds it, and that
   snow becomes firm. Under a rolling ball pressing never raises the line it rests on. Elsewhere under its outline it takes loose snow but leaves a band `sink` deep (so up to about
   1.6 px of loose snow can be inside a ball). So a ball cannot dig itself down, and grows as it rolls. A held ball
-  scrapes everything inside it.
+  scrapes everything inside it on an element, and rolls over what it has no room for on the ground (section 4.5).
 - **Snow over balls:** snow fills the room under a ball (`ceiling`, its underside). To get further it has to stand
   higher than the ball (`roof`, its top) and then lies on it: what a column holds beyond its `ceiling` is on the ball,
   and `heightOf` adds the ball under it. Growth never goes beyond the ceiling. Such snow does not push the ball, or a
@@ -366,16 +366,25 @@ A held ball ignores snow contacts and takes whatever snow is inside it, so nothi
 of the surface below, it goes right down to it (the bare track seen in the reference behaviour), and from 24 px it is
 drawn there, at most 1.4 px for each px of the hand, so that it never snaps down.
 
-Snow never holds it up or down: the ball is at the height of the hand, in snow of any depth, limited only by what is
-solid. It takes in all the snow above its underside as long as that is no more than lies in its way: 60 px high, or three
+**On the ground it rolls over what it does not take up.** In three dimensions snow that a ball has no use for goes round
+it; here it would all pile up in front, and a full-grown ball would bulldoze the page bare. So of the snow in its way a
+ball takes `0.9 · pickup · appetite`, where the appetite falls from 1 to 0 over the last 60 % of its growth, and the rest
+is pressed under it to half its height. The ball rolls that high above the ground (`rideHeight`, from the mean depth
+0.8 radii to each side of a point half a radius ahead, counting at most four radii of snow). The snow lifts it there at
+60 /s but no steeper than 0.6 px per px of its way, as the hand alone would be too slow and leave a heap.
+
+On an element, where the measured ball leaves bare box behind it, snow never holds it up or down: the ball is at the
+height of the hand, in snow of any depth, limited only by what is solid. It takes in all the snow above its underside as long as that is no more than lies in its way: 60 px high, or three
 radii where that is more, times the way it goes, and 400 px²/s besides. In deeper snow the rest stays lying over the ball
 and falls in behind it, so a press deep in snow starts a small ball that grows, and opens no shaft. Nothing breaks a ball in the hand, not even its size.
 
 The goal is the pointer minus the grab offset, **first moved out of elements and walls**, so the hand never pulls
 into something solid. The ball follows as a critically damped spring with
 `stiffness = 3600 · gripStrength / (1 + (radius / 8.6)²)` and `damping = 2 · sqrt(stiffness)`, solved implicitly so that no
-setting can make it oscillate. This matches the measured 31 rad/s at 14 px and 24 rad/s at 20 px. Gravity does not apply. A held ball never breaks from the hand's own pull, though it can break a joint by jerking. On release it
-keeps its speed: that is the throw.
+setting can make it oscillate. This matches the measured 31 rad/s at 14 px and 24 rad/s at 20 px. No ball is slower than the largest one measured:
+`radius` counts as 20 px at most, or a full-grown ball would trail 200 px behind a quick hand. Gravity does not apply. A held ball never breaks from the hand's own pull, though it can break a joint by jerking. On release it
+keeps its speed: that is the throw. Until it first falls asleep, its fresh surface clings to snow it stops on (slopes up to
+45° at stickiness 1), so that it does not come rolling back down its own track.
 
 **A stack in the hand** (`physics/carry.ts`). The held ball goes where the hand goes and the joints pull the rest along,
 so it is as true to the pointer as a ball on its own. The pull is that of one ball with the mass of the whole, halved,

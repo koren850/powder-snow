@@ -21,7 +21,13 @@ const EASING = 2.5;
 export function growthOf(ball: Ball, area: number, settings: Settings): number {
   const room = areaForRadius(settings.maxRadius) - ball.area;
   if (room <= 0) return 0;
-  return Math.min(room, area * clamp((EASING * room) / areaForRadius(settings.maxRadius), 0, 1));
+  return Math.min(room, area * appetiteOf(ball, settings));
+}
+
+/** The share of the snow it meets that a ball still has room for: 1 while it is small, 0 once it is full-grown. */
+export function appetiteOf(ball: Ball, settings: Settings): number {
+  const full = areaForRadius(settings.maxRadius);
+  return clamp((EASING * (full - ball.area)) / full, 0, 1);
 }
 
 /** A ball with what the physics remembers about it between steps. */
@@ -38,6 +44,7 @@ export interface SettledBall extends Ball {
   flatGoal: number; // the flat its foot is letting it down to
   dent: number; // radians it has yet to turn to wear off a flat knocked onto it, which hampers its rolling
   landed: boolean; // it is still coming down into the hollow that its landing knocked
+  fresh: boolean; // let go of a moment ago: its newly rolled surface still clings to snow it stops on
   foot: Foot | null; // the two points it stands on, while it carries others
   sheltered: boolean; // held by a foot, directly or through others, so the wind has less hold on it
   balanced: boolean; // the weight frozen on it lies over its flat, so it can stand

@@ -4,13 +4,18 @@ import { clamp } from '../math';
 import { CELL } from '../model';
 import type { Ball, Grip, Pusher, Scene, Settings } from '../model';
 import { topAt } from '../snow/field';
+import { rideHeight } from './footprint';
 
 const GRIP_STIFFNESS = 3600; // 1/s² for a tiny ball; with GRIP_RADIUS it gives the measured follow times
 const GRIP_RADIUS = 8.6; // px; the radius at which weight has halved the stiffness
+// No ball is heavier in the hand than the largest one measured: any slower, and a big ball trails far behind the pointer.
+const HEAVIEST = 20; // px of radius
 // Within SCRAPE_TOUCH px above a surface a held ball goes right down to it, and it starts to be drawn there from
 // SCRAPE_REACH px. In between it moves no more than 1.4 px for each px of the hand, so it never snaps down.
 const SCRAPE_TOUCH = 6;
 const SCRAPE_REACH = 24;
+const LIFT_RATE = 60; // 1/s at which a ball comes up onto the snow it is rolled over
+const STEEPEST_CLIMB = 0.6; // px up per px along, about 30 degrees
 const SPIN_FADE = 5; // 1/s at which a lifted ball stops spinning
 const PUSH_SPEED = 600; // px/s, the fastest a shove can send a ball
 // A pushed ball has taken on the pointer's speed once the pointer has come one radius of the ball further: the harder
@@ -27,30 +32,41 @@ const SWIPE_SHARE = 0.1; // of the pointer's speed: enough to topple a snowman, 
 /** Pulls the held ball towards the pointer: a critically damped spring, which cannot overshoot or tremble. */
 export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void {
   const { ball } = grip;
-  const goal = reachableGoal(grip, scene);
+  const goal = reachableGoal(grip, scene, settings);
   const stiffness = gripStiffness(ball.radius, settings);
   const damping = 2 * Math.sqrt(stiffness);
   const divisor = 1 + h * damping + h * h * stiffness; // implicit, so no setting can make it oscillate
   ball.vx = (ball.vx + h * stiffness * (goal.x - ball.x)) / divisor;
   ball.vy = (ball.vy + h * stiffness * (goal.y - ball.y)) / divisor;
+  // The snow it rolls onto lifts it, sooner than the hand would, but no more steeply than a ball can climb.
+  const lift = Math.min(LIFT_RATE * (ball.y - goal.y), STEEPEST_CLIMB * Math.abs(ball.vx));
+  if (goal.lifted) ball.vy = Math.min(ball.vy, -lift);
   // Down on a surface or in its snow it rolls under the hand; in the air its spin dies away.
   ball.spin = goal.rolling ? ball.vx / ball.radius : ball.spin * (1 - SPIN_FADE * h);
 }
 
 /** How hard the hand pulls, 1/s²: the less, the heavier the ball. */
 export function gripStiffness(radius: number, settings: Settings): number {
-  return (GRIP_STIFFNESS * settings.gripStrength) / (1 + (radius / GRIP_RADIUS) ** 2);
+  return (GRIP_STIFFNESS * settings.gripStrength) / (1 + (Math.min(radius, HEAVIEST) / GRIP_RADIUS) ** 2);
+}
+
+interface Goal {
+  x: number;
+  y: number;
+  rolling: boolean;
+  lifted: boolean; // it is the snow under the ball that keeps it as high as this
 }
 
 /**
  * The pointer minus the grab offset, moved out of anything solid first, so the hand never pulls into it. Snow never
  * holds it up: the ball goes where the hand is. Close above a surface it goes right down, which leaves a bare track.
  */
-export function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number; rolling: boolean } {
+export function reachableGoal(grip: Grip, scene: Scene, settings: Settings): Goal {
   const { radius } = grip.ball;
   let x = grip.goalX;
   let y = grip.goalY;
   let rolling = false;
+  let lifted = false;
   for (const surface of scene.surfaces) {
     if (!surface.active) continue;
     const { normalX, normalY, distance } = closestOnRounded(surface, surface.radius, x, y);
@@ -59,17 +75,19 @@ export function reachableGoal(grip: Grip, scene: Scene): { x: number; y: number;
       y += normalY * (radius - distance);
     }
     if (!surface.field || x < surface.x || x > surface.x + surface.width) continue;
-    const face = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
+    const bare = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
+    const face = bare - rideHeight(grip.ball, surface, settings);
     const beside = Math.min(topAt(surface, x - radius - CELL), topAt(surface, x + radius + CELL));
-    if (y - radius < face && y + radius > beside) rolling = true;
+    if (y - radius < bare && y + radius > beside) rolling = true;
     const clearance = face - (y + radius);
-    if (clearance > -0.5 && clearance < SCRAPE_REACH) {
+    if (clearance < SCRAPE_REACH && (clearance > -0.5 || face < bare)) {
       const drawn = Math.max(0, clearance - SCRAPE_TOUCH) * (SCRAPE_REACH / (SCRAPE_REACH - SCRAPE_TOUCH));
       y = face - radius - drawn;
       rolling = true;
+      lifted = face < bare;
     }
   }
-  return { x: Math.min(Math.max(x, radius), scene.width - radius), y, rolling };
+  return { x: Math.min(Math.max(x, radius), scene.width - radius), y, rolling, lifted };
 }
 
 export interface Point {

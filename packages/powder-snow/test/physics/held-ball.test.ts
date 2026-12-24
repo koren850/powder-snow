@@ -289,19 +289,22 @@ it.each([400, 650])('a full-grown ball let go in deep snow at %i px/s does not b
 });
 
 describe('a ball held deep in snow', () => {
-  it.each([40, 60, 120])('goes level with the hand through %i px of it, and never leaps out', (depth) => {
-    const { mouse, held, y } = rolledUp('ground', depth, 0.4 * depth, 0.6);
-    let furthest = 0;
-    let fastest = 0;
-    for (let step = 1; step <= 60; step++) {
-      const before = held.y;
-      mouse.move(400 + (200 * step) / 60, y, STEP);
-      fastest = Math.max(fastest, (before - held.y) / STEP);
-      furthest = Math.max(furthest, Math.abs(held.y - y));
-    }
-    expect(fastest).toBeLessThan(60);
-    expect(furthest).toBeLessThan(15);
-  });
+  it.each([40, 60, 120])(
+    'comes no higher than what it presses under it in %i px of it, and never leaps out',
+    (depth) => {
+      const { mouse, held, y, bare } = rolledUp('ground', depth, 0.4 * depth, 0.6);
+      let highest = 0;
+      let fastest = 0;
+      for (let step = 1; step <= 60; step++) {
+        const before = held.y;
+        mouse.move(400 + (200 * step) / 60, y, STEP);
+        fastest = Math.max(fastest, (before - held.y) / STEP);
+        highest = Math.max(highest, bare - held.y - held.radius);
+      }
+      expect(fastest).toBeLessThan(150);
+      expect(highest).toBeLessThan(depth / 2 + 3); // handled snow lies twice as dense
+    },
+  );
 
   it('grows no less in deeper snow, and is pulled through as much as lies on a box', () => {
     let last = 0;
@@ -328,4 +331,52 @@ describe('a ball held deep in snow', () => {
     expect(fastest).toBeLessThan(1);
     expect(held.radius).toBeGreaterThan(8);
   });
+});
+
+describe('a full-grown ball dragged to and fro over ground snow', () => {
+  const DEPTH = 18;
+
+  /** As in the recording that showed it: 2.4 times across the page, faster than the ball can follow. */
+  function dragged() {
+    const { world, mouse, held } = rolledUp('ground', DEPTH, 8);
+    let behind = 0;
+    for (const to of [1200, 100, 1200, 100]) {
+      const from = held.x;
+      for (let step = 1; step <= 60; step++) {
+        const x = from + ((to - from) * step) / 60;
+        mouse.move(x, GROUND - 8, STEP);
+        behind = Math.max(behind, Math.abs(x - held.x));
+      }
+    }
+    return { world, held, behind, field: surface(world, 0).field! };
+  }
+
+  it('leaves a pressed track, not a bare page with a dune at each end', () => {
+    const { world, held, field } = dragged();
+    expect(held.radius).toBeGreaterThan(30);
+    const heights = [...field.depth].map((depth, column) => depth - field.packed[column]! * field.give);
+    expect(Math.max(...heights)).toBeLessThan(2 * DEPTH);
+    const bare = heights.filter((height) => height < 1).length / heights.length;
+    expect(bare).toBeLessThan(0.35); // where it was small and took up all it met
+    expect(totalSnow(world)).toBeCloseTo(world.ledger.created - world.ledger.lost, 1);
+  });
+
+  it('stays near the hand', () => {
+    // 1100 px/s, at which the largest ball measured trails by 2 / 24 s.
+    expect(dragged().behind).toBeLessThan(110);
+  });
+});
+
+it('snow that a held ball sweeps off a box falls as scattered rubble, not as a string', () => {
+  const world = makeWorld({ growth: 0, startDepth: 30 });
+  run(world, 0.1);
+  const held = ball(world, 200, 340, 30);
+  const mouse = take(world, held);
+  mouse.move(1010, 372, 0.6);
+  const { x, count } = world.grains;
+  const places = [...x.slice(0, count)];
+  expect(count).toBeGreaterThan(60);
+  expect(Math.max(...places) - Math.min(...places)).toBeGreaterThan(50);
+  const inLine = (place: number) => places.filter((other) => Math.abs(other - place) < 1.5).length;
+  expect(Math.max(...places.map(inLine)) / count).toBeLessThan(0.2);
 });

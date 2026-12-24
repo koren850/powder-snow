@@ -14,6 +14,9 @@ const RESTING_SPEED = 8; // px/s under which a contact counts as resting and hol
 // Lever arm as a share of the radius; holds 8° slopes. Moving, it is small: on snow a rolling ball also has to set in
 // motion all it picks up, which is most of what slows it.
 const SNOW_ROLL = { moving: 0.028, resting: 0.15 };
+// The same for a ball fresh from the hand that stops on snow, to which its new surface freezes at once: it stays on up
+// to 45°. Chosen, so that it does not roll back down the track it has just made.
+const FRESH_HOLD = 1;
 const BALL_ROLL = 0.04; // the same between two moving balls, share of the smaller radius
 const ELEMENT_ROLL = { moving: 0.02, resting: 0.03 }; // bare elements are slick, so a gale clears ledges
 const CLING = 0.65; // snow on snow: a ball set gently on another stays up to 32° off the top, long enough to freeze
@@ -78,8 +81,10 @@ class ContactList {
     contact.normalX = normalX;
     contact.normalY = normalY;
     contact.gap = gap;
-    contact.friction = material.friction * this.settings.friction;
+    const cling = b ? 0 : clingOf(a, material, this.settings.stickiness);
+    contact.friction = Math.max(cling, material.friction * this.settings.friction);
     contact.rollArm = b ? ballArm(a, b, this.settings) : groundArm(a, material) * this.settings.rollingDrag;
+    contact.rollArm = Math.max(contact.rollArm, cling * a.radius);
     contact.surfaceId = surfaceId;
     contact.soft = material.soft;
     contact.closing = Math.max(0, -separatingSpeed(contact));
@@ -123,6 +128,12 @@ function isBlow(contact: Contact): boolean {
   if (!b && !(a as SettledBall).tumbled) return false;
   const along = (a.vx - (b ? b.vx : 0)) * normalY - (a.vy - (b ? b.vy : 0)) * normalX;
   return closing > (contact.soft ? STEEP_ON_SNOW : STEEP_ENOUGH_TO_CRUSH) * Math.abs(along);
+}
+
+/** How firmly a ball fresh from the hand holds on to the snow it has stopped on. */
+function clingOf(ball: Ball, material: Material, stickiness: number): number {
+  const clings = (ball as SettledBall).fresh && material.soft && isResting(ball);
+  return clings ? FRESH_HOLD * Math.min(1, stickiness) : 0;
 }
 
 function groundArm(ball: Ball, material: Material): number {

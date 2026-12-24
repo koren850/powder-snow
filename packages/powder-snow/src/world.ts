@@ -20,6 +20,7 @@ import {
 import { stepDust } from './physics/air/dust';
 import { createFlakes, stepFlakes } from './physics/air/flakes';
 import { createGrains, emitGrain, sprayGrains, stepGrains } from './physics/air/grains';
+import { throwRubble, type Thrown } from './physics/air/rubble';
 import { createStreaks, stepStreaks } from './physics/air/streaks';
 import { Wind } from './physics/air/wind';
 import { BallSet } from './physics/balls';
@@ -140,7 +141,8 @@ export class World implements HandContext {
     for (const { field } of scene.surfaces) if (field) remember(field);
     wind.step(STEP, settings, scene.surfaces, this.balls.list);
     this.hand.step(STEP);
-    this.balls.step(STEP, scene, wind, settings, this.spill, this.events, this.ledger);
+    this.balls.step(STEP, scene, wind, settings, this.pushOver, this.events, this.ledger);
+    throwRubble(this.grains, this.random, this.rubble, settings.spray > 0);
     stepGrains(this.grains, STEP, wind, scene, settings, this.ledger, this.balls.list);
     stepDust(this.dust, STEP, wind, scene);
     if (this.isQuiet()) this.flakes.count = this.streaks.count = 0;
@@ -246,6 +248,13 @@ export class World implements HandContext {
     // With spray off, as for a visitor who asks for less motion, a broken block goes as plain crumbs.
     if (lump && this.settings.spray > 0) emitGrain(this.grains, x, y, vx, 0, area, GRAIN.lump);
     else sprayGrains(this.grains, this.random, x, y, area, vx, FALLING);
+  };
+
+  /** What a ball pushes over an end in a step is kept until the step is done, and then falls as uneven rubble. */
+  private readonly rubble: Thrown[] = [];
+  private readonly pushOver: Spill = (x, y, area, vx, lump) => {
+    if (lump) this.rubble.push({ x, y, area, vx });
+    else this.spill(x, y, area, vx);
   };
 
   /** While minutes pass at once there is no time to fall: what drops off an end is gone. */

@@ -38,7 +38,7 @@ export function takeUp(grip: Grip, bonds: readonly Bond[]): Load | null {
 export function carryStack(grip: Grip, load: Load, scene: Scene, settings: Settings, h: number): void {
   const { ball } = grip;
   const weight = weigh(load.balls);
-  const goal = clearOfThings(reachableGoal(grip, scene), load, ball, scene);
+  const goal = clearOfThings(reachableGoal(grip, scene, settings), load, ball, scene);
   const stiffness = CARE * gripStiffness(Math.cbrt(weight.mass), settings);
   const divisor = 1 + 2 * h * Math.sqrt(stiffness) + h * h * stiffness;
   ball.vx = (ball.vx + h * stiffness * (goal.x - ball.x)) / divisor;

@@ -121,6 +121,7 @@ export class BallSet {
       foot: null,
       sheltered: false,
       balanced: true,
+      fresh: false,
       swings: false,
     };
     setBallArea(ball, area);
@@ -176,6 +177,7 @@ export class BallSet {
     if (!this.grip) return;
     const { ball } = this.grip;
     ball.held = false;
+    (ball as SettledBall).fresh = true;
     ball.calmFor = 0;
     this.grip = null;
     this.load = null;
