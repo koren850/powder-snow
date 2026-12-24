@@ -3,7 +3,7 @@ import type { Surface } from '../../src/model';
 import { createSnowPainter } from '../../src/render/snow-layer';
 import { themeFor } from '../../src/render/theme';
 import { resolveSettings } from '../../src/settings/resolve';
-import { createField, markChanged } from '../../src/snow/field';
+import { createField, markChanged, remember } from '../../src/snow/field';
 
 const SETTINGS = resolveSettings('claude-style');
 const FRAME = 1000 / 60;
@@ -62,16 +62,24 @@ function box(id: number): Surface {
   return { id, x: 0, y: 100 * id, width: 600, height: 80, radius: 20, kind: 'surface', active: true, field };
 }
 
+/** Changes the snow by enough to be seen. */
+function fall(surface: Surface, px = 1): void {
+  const field = surface.field!;
+  field.depth.forEach((depth, column) => (field.depth[column] = depth + px));
+  markChanged(field);
+}
+
 /** Draws one frame and returns what was asked of the page's canvas. */
 function frame(
   painter: ReturnType<typeof createSnowPainter>,
   context: { calls: string[]; canvas: CanvasRenderingContext2D },
   surfaces: Surface[],
   dark = true,
+  alpha = 1,
 ): string[] {
   context.calls.length = 0;
   now += FRAME;
-  painter.draw(context.canvas, surfaces, theme(dark), SETTINGS);
+  painter.draw(context.canvas, surfaces, theme(dark), SETTINGS, alpha);
   return context.calls;
 }
 
@@ -97,7 +105,7 @@ describe('the painter of lying snow', () => {
   it('draws a new shape at once and paints it again a little later', () => {
     const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
     frame(painter, context, surfaces);
-    markChanged(surfaces[0]!.field!);
+    fall(surfaces[0]!);
     expect(frame(painter, context, surfaces)).toContain('fill');
     expect(paints).toBe(1);
     expect(painter.pending).toBe(true);
@@ -112,7 +120,7 @@ describe('the painter of lying snow', () => {
     expect(paints).toBe(3); // nothing to show yet, so all at once
     const after: number[] = [];
     for (let i = 0; i < 12; i++) {
-      for (const surface of surfaces) markChanged(surface.field!);
+      for (const surface of surfaces) fall(surface);
       frame(painter, context, surfaces);
       after.push(paints);
     }
@@ -124,27 +132,54 @@ describe('the painter of lying snow', () => {
     const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1), box(2), box(3)]];
     frame(painter, context, surfaces);
     now += 1000;
-    for (const { field } of surfaces) {
-      markChanged(field!);
-      field!.awake = false;
+    for (const surface of surfaces) {
+      fall(surface);
+      surface.field!.awake = false;
     }
     frame(painter, context, surfaces);
     expect(paints).toBe(6);
     expect(painter.pending).toBe(false);
   });
 
-  it('draws the rim of moving snow itself on a light page, and paints it in once the snow stops', () => {
+  it('draws growth too small to be seen in the grain over the old picture, and does not wait to paint it', () => {
     const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
-    const field = surfaces[0]!.field!;
-    frame(painter, context, surfaces, false);
-    now += 1000;
-    markChanged(field);
-    expect(frame(painter, context, surfaces, false)).toContain('stroke');
-    field.awake = false;
-    for (let i = 0; i < 8; i++) frame(painter, context, surfaces, false);
-    const calls = frame(painter, context, surfaces, false);
-    expect(calls).not.toContain('stroke');
+    frame(painter, context, surfaces);
+    for (let i = 0; i < 60; i++) {
+      fall(surfaces[0]!, 0.003);
+      expect(frame(painter, context, surfaces)).toContain('fill');
+    }
+    expect(paints).toBe(1);
+    surfaces[0]!.field!.awake = false;
+    frame(painter, context, surfaces);
     expect(painter.pending).toBe(false);
+    for (let i = 0; i < 60; i++) {
+      fall(surfaces[0]!, 0.003);
+      frame(painter, context, surfaces);
+    }
+    expect(paints).toBe(2);
+  });
+
+  it('draws the edge of snow on a light page in every frame, so that it never blinks', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
+    const strokes = () => frame(painter, context, surfaces, false).filter((call) => call === 'stroke').length;
+    expect(strokes()).toBe(1);
+    expect(strokes()).toBe(1);
+    fall(surfaces[0]!, 0.1);
+    expect(strokes()).toBe(1);
+    fall(surfaces[0]!, 5);
+    for (let i = 0; i < 8; i++) expect(strokes()).toBe(1);
+    expect(frame(painter, context, surfaces)).not.toContain('stroke'); // a dark page has no such edge
+  });
+
+  it('draws moving snow between its last two steps', () => {
+    const [painter, context, surfaces] = [createSnowPainter(), page(), [box(1)]];
+    remember(surfaces[0]!.field!);
+    frame(painter, context, surfaces);
+    fall(surfaces[0]!);
+    // At the earlier step it is where the picture has it, on the way to the later one it is not.
+    expect(frame(painter, context, surfaces, true, 0)).not.toContain('fill');
+    expect(painter.pending).toBe(true);
+    expect(frame(painter, context, surfaces, true, 0.5)).toContain('fill');
   });
 
   it('lights slowly changing snow in its picture only, and fast moving snow as it is drawn', () => {

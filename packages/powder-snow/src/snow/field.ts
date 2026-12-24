@@ -37,15 +37,18 @@ export function createField(width: number, radius: number): SnowField {
     ceiling: new Float64Array(columns).fill(Infinity),
     flow: new Float64Array(columns),
     flux: 0,
+    passing: new Float32Array(columns),
     awake: false,
     version: 0,
+    before: new Float64Array(columns),
+    versionBefore: 0,
   };
 }
 
 /** Fits a field to a new size, keeping its total area. Its capacity must then be worked out again. */
 export function layoutField(field: SnowField, width: number, radius: number): void {
   const fresh = createField(width, radius);
-  const before = columnSum(field.depth);
+  const amount = columnSum(field.depth);
   for (let column = 0; column < fresh.columns; column++) {
     const source = ((column + 0.5) / fresh.columns) * field.columns - 0.5;
     fresh.depth[column] = valueBetween(field.depth, source);
@@ -57,18 +60,19 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
   const after = columnSum(fresh.depth);
   for (let column = 0; column < fresh.columns; column++) {
     if (after > 0) {
-      fresh.depth[column]! *= before / after;
-      fresh.firm[column]! *= before / after;
-      fresh.packed[column]! *= before / after;
+      fresh.depth[column]! *= amount / after;
+      fresh.firm[column]! *= amount / after;
+      fresh.packed[column]! *= amount / after;
     } else {
       // Every sample fell between the snow, so lay it out evenly rather than lose it.
-      fresh.depth[column] = before / fresh.columns;
+      fresh.depth[column] = amount / fresh.columns;
     }
   }
 
-  const { columns, base, depth, firm, packed, bonded, cap, ceiling, flow } = fresh;
-  Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, ceiling, flow });
+  const { columns, base, depth, firm, packed, bonded, cap, ceiling, flow, passing, before } = fresh;
+  Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, ceiling, flow, passing, before });
   markChanged(field);
+  remember(field); // snow that is fitted to a new size has not moved
 }
 
 /** The column under world position `x`, or -1 outside the field. */
@@ -99,6 +103,13 @@ export function columnTop(surface: Surface, column: number): number {
 /** How high every column stands. */
 export function heightsOf(field: SnowField): Float64Array {
   return field.depth.map((depth, column) => depth - field.packed[column]! * field.give);
+}
+
+/** Call before a step, so that the snow can be drawn on its way from here to where the step leaves it. */
+export function remember(field: SnowField): void {
+  if (field.versionBefore === field.version) return;
+  for (let column = 0; column < field.columns; column++) field.before[column] = height(field, column);
+  field.versionBefore = field.version;
 }
 
 /** The amount of this column's snow that lies below `height`: the dense part counts as lying at the bottom. */

@@ -4,6 +4,9 @@ import { resolveSettings } from '../src/settings/resolve';
 import { totalArea } from '../src/snow/field';
 import { World } from '../src/world';
 
+/** For a simulation of minutes: its own time limit, as a busy machine is several times slower. */
+export const LONG = { timeout: 180_000 };
+
 const PAGE = { width: 1300, height: 900 };
 // The size of the measured message box, in the middle of the page.
 const BOX: SurfaceSpec = { id: 1, x: 320, y: 400, width: 656, height: 100, radius: 20, kind: 'surface', active: true };

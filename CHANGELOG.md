@@ -6,6 +6,10 @@ First version.
 
 - Falling snow, lying snow on any element and on the ground, wind and drifting.
 - Gusts that cross the page and curl the flakes, snow that blows round elements, and swirls behind a swipe.
+- Calm air: flakes meander together, a passing hand stirs them gently, and the smallest fall behind elements and come out
+  below. Storms get up and die down over a couple of seconds.
+- In a wind, lying snow skates along in streamers and streams off edges as spindrift, fed by snow from upwind.
+- Lying snow moves as smoothly as balls on fast screens, and its edge on light pages is steady.
 - Snow slides with speed: a loaded face hangs until something touches it, then runs down and stops.
 - Heaps and furrows are lit from the upper left, and balls shade the snow and each other.
 - The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it

@@ -45,8 +45,16 @@ describe('the air a flake feels', () => {
     return out;
   };
 
-  it('is still with no wind', () => {
-    expect(at(windWith({}), 500, 100)).toEqual({ x: 0, y: 0 });
+  it('stirs a little with no wind, less than a flake falls, and only where it is told to', () => {
+    const wind = windWith({});
+    const speeds = Array.from({ length: 200 }, (_, i) => at(wind, i * 37, i * 23));
+    const fastest = Math.max(...speeds.map(({ x, y }) => Math.hypot(x, y)));
+    expect(fastest).toBeGreaterThan(3);
+    expect(fastest).toBeLessThan(9);
+    // Heavy things do not feel it.
+    for (let x = 0; x < 1300; x += 50) expect(wind.speedAt(x, 500)).toBe(0);
+    const steady = at(windWith({ gustiness: 0 }), 500, 100);
+    expect(Math.hypot(steady.x, steady.y)).toBe(0);
   });
 
   it('does not blow into an element', () => {
@@ -70,10 +78,10 @@ describe('the air a flake feels', () => {
   });
 
   it('swirls behind a swipe in any direction, forward in the middle and back at the sides', () => {
-    const wind = windWith({});
+    const wind = windWith({ gustiness: 0 });
     wind.stir(500, 500, 0, -2000);
-    expect(at(wind, 500, 500).y).toBeLessThan(-100);
-    expect(at(wind, 540, 500).y).toBeGreaterThan(20);
+    expect(at(wind, 500, 500).y).toBeLessThan(-50);
+    expect(at(wind, 540, 500).y).toBeGreaterThan(5);
     expect(at(wind, 700, 500)).toEqual({ x: 0, y: 0 });
   });
 });

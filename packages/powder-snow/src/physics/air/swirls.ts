@@ -8,9 +8,9 @@ import type { Velocity } from '../../model';
 
 const SLOW = 100; // px/s; below this the air is not disturbed
 const FAST = 400; // px/s; from here on the whole speed counts
-const DRAGGED = 0.3; // share of the speed given to the air; swirls laid along a path overlap to more than this
-const MOST = 240; // px/s, so that a flick of the mouse does not blow the sky away
-const FADE = 0.6; // s time constant; a swirl is still turning a second after the hand has gone
+const DRAGGED = 0.15; // share of the speed given to the air; swirls laid along a path overlap to more than this
+const MOST = 70; // px/s, two or three times what a flake falls: a hand stirs the snowfall, it does not blow it away
+const FADE = 0.22; // s time constant, so that the air is calm again half a second after the hand has gone
 const ADVANCE = 0.3; // share of its core speed at which a pair of eddies carries itself forward
 const SPREAD = 30; // px/s by which it widens as it dies
 const MERGE = 0.5; // of the radius; samples closer than this feed the same swirl

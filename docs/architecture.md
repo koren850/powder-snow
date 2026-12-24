@@ -205,8 +205,11 @@ and moving elements are read every frame. All reads happen before any write.
 
 `STEP = 1/60` s. Balls take 8 substeps of 1/480 s, so at the 3000 px/s speed limit a ball moves 6 px per substep.
 `advance` adds the frame time (at most 0.1 s) times `timeScale` to a store, runs whole steps (at most 8, the rest is
-dropped), and returns `alpha`, the fraction left over. Balls and crumbs are drawn between their last two positions;
-flakes are drawn at `position - velocity · STEP · (1 - alpha)`.
+dropped), and returns `alpha`, the fraction left over. A frame within 2 ms of a whole number of steps counts as exactly
+that many, since Safari tells the time in whole ms and frames at 60 Hz would run no step or two in every third. The
+store starts all but full, so that at 60 Hz a frame shows the step it has just run and not the one before. Balls and
+crumbs are drawn between their last two positions, lying snow between its last two heights (`field.before`), and flakes
+at `position - velocity · STEP · (1 - alpha)`.
 
 ### 4.2 Order of one step
 
@@ -217,7 +220,7 @@ flakes are drawn at `position - velocity · STEP · (1 - alpha)`.
 4. Footprints, at the end of every substep: balls take the loose snow inside them and set the ceiling. Once per step,
    a fast ball ran up loose heaps as if they were ramps.
 5. Breaking, bonding, stack and ball limits, sleeping.
-6. Crumbs, then flakes.
+6. Crumbs, then flakes, then blowing snow.
 7. Snow: slide every step, drift every 2nd; grow and creep every 30th.
 
 ### 4.3 Balls and contacts
@@ -438,17 +441,19 @@ dropping by 0.5 px, wind above its resting resistance, or a settings change.
 ### 4.8 Wind, one field
 
 ```
-U         = wind + 250 · storm (same direction as wind)
+U         → wind + 250 · storm (same direction as wind), at most 500 px/s², in about 2 s
 E         = a 64 x 64 tile of turbulent air (air/eddies.ts), sideways speed at most 1
 gust      = U · max(0, 1 + 0.55 · gustiness · E((x - U t) / 1800))
 heavy     = gust · shelter + pointer puffs                       (balls, crumbs, lying snow)
-curls     = gustiness · (22 · fade(|U|) + 0.12 · |U|) · E((x - U t) / 500, sinking at 14 px/s)
+curls     = gustiness · (5 + 22 · fade(|U|) + 0.12 · |U|) · E((x - U t) / 500, sinking at 3 px/s)
 flake     = detour(gust + curls) + swirls                        (two speeds: sideways and down)
 ```
 
 `E` is the curl of a stream function, so it gathers nothing: gusts that only varied sideways piled the flakes into
 curtains and emptied lanes between them. The gusts are fixed in the air and carried at `U`, so you can watch one cross
-the page. With no wind and no storm the air is still (`fade` rises from 0 to 1 over the first 20 px/s). Only balls
+the page. With no wind and no storm only the weakest curls are left, 5 px/s at most, and only flakes feel them: they bend
+a flake's path by a few px, and its neighbours' alike (`fade` rises from 0 to 1 over the first 20 px/s). A new setting
+is a wind getting up or dying down (`Wind.average`); a new world starts in its weather. Only balls
 slower than 60 px/s cast shelter, the strongest lee wins, and an element's lee starts below its corner radius.
 
 - **Shelter:** downwind of an element or a ball of height `H`, at distance `d` up to `15 H` and level with it, the air
@@ -458,11 +463,16 @@ slower than 60 px/s cast shelter, the strongest lee wins, and an element's lee s
 - **Detour** (air/detour.ts): within one element height (24 to 120 px) of an element, the air goes over and under it and
   closes behind it; it never blows into it. Flakes only.
 - **Swirls** (air/swirls.ts): a pointer faster than 100 px/s, or a ball faster than 250 px/s, leaves pairs of eddies
-  that drag air along its way and back round the sides, drift on and die within a second or two. Flakes only.
+  that drag air along its way and back round the sides, at most 70 px/s, and die within about half a second. A hand
+  stirs the snowfall and moves flakes by some 20 px; it does not blow them away. Flakes only.
 - **Flakes:** speed approaches their share of the air (0.75 for the smallest, the furthest off, to 1) plus their own
-  drift (-4 to +8 px/s) and flutter, with a 0.12 s time constant (a real flake's: fall speed over g). Fall speed is
-  `(6 + 11 · size) · fallSpeed` px/s, 17 to 30 as measured. In moving air a flake that meets any face of an element
-  has landed, and one leaving a side of the view comes back anywhere along the opposite one.
+  drift (1.3 to 2.3 px/s) and flutter, with a 0.12 s time constant (a real flake's: fall speed over g). In still air
+  that is -4 to +8 px/s sideways, as measured. Fall speed is `(6 + 11 · size) · fallSpeed` px/s, 17 to 30 through the
+  air. In moving air a flake that meets any face of an element has landed, and one leaving a side of the view comes back
+  anywhere along the opposite one. The smallest 30 % of the sizes are behind the elements: they are hidden while there
+  and come out below, so that the air under a box is not empty.
+- **More or fewer flakes:** a new sky is filled at once. After that new flakes grow from nothing over 1.2 s, as if they
+  came nearer, at most 4 % more in a step; those too many are not replaced as they land or leave.
 - **Crumbs:** as heavy things, with a 0.6 s time constant (divided by `airDrag`), plus gravity. Snow leaving a field is
   split into up to six crumbs of scattered speed and size, so it sprays instead of drawing a dotted line.
 - **Balls:** `acceleration = AIR · airDrag · |w| w / radius`, where `w = 3.5 · air - velocity`. One formula is both
@@ -486,7 +496,8 @@ The standard model for blowing sand and snow. Walk the columns downwind, carryin
 
 ```
 exposed  = depth - average depth within 24 px
-u        = |air at this column| · (1 + 0.6 · clamp(exposed / 20, -0.5, 1))   crests are windier
+hill     = 2 · (depth - average depth within 150 px) / 150                   and broad hills too
+u        = |air at this column| · (1 + 0.6 · clamp(exposed / 20, -0.5, 1) + clamp(hill, 0, 1))
 limit    = 45 · sqrt(steepness)                                              below this, snow stays
 capacity = min(900, 240 · (max(0, u - limit) / 200)³) · drift
 change   = (capacity - q) · (1 - exp(-3 / 36))
@@ -495,13 +506,37 @@ if change > 0: change = min(change, loose · 3 / (2 dt))                      ta
 depth -= change · dt / 3 ;  q += change
 ```
 
+In a wind of more than 40 px/s, the storm's share included, the page is not the whole world. The air arrives at each surface's
+upwind end already holding all it can at the wind there, from snow that lies beyond; what arrives is booked as created,
+and what of it is still carried at the downwind end goes on as lost. Without this the upwind end of everything was
+stripped bare within a minute. Only what an element lost itself falls off it as crumbs, 16 px² at a time. In a calm,
+when only a passing pointer stirs the snow, nothing arrives: an element starts from nothing and the ground takes back
+upwind what it sent off downwind.
+
+In that wind the air also leaves a crest that drops away: under a line falling 0.2 px per px from it (11°, Tabler
+2003), half of the capacity is gone, and after coming down the air gets back its lifting over 150 px. Drifts get a
+face, and no trench is dug behind them.
+
+What arrives does not depend on the `growth` setting: it is snow that already lies upwind. It settles only where a
+drift still has room, so it cannot pile without end.
+
 - The 36 px lag smooths anything shorter than itself, so no spikes grow. The crest term moves mounds downwind.
+- Wind speeds up over a hill by about twice its height over its half-length (Jackson and Hunt 1975). That is what stops
+  the drift in the lee of a box: after three minutes of a full storm it stands some 60 px high.
 - Less capacity in shelter means snow drops there: drifts.
 - A drift stands no higher than 1.4 times the natural depth, so where nothing can grow nothing drifts. Snow blown from an element onto a ground drift that is
   full leaves the page.
-- It is exactly conserving. Snow leaving the end of an element becomes crumbs. On the ground it re-enters upwind,
-  carried in `field.flux`, so flat ground stays flat.
+- It is exactly conserving, with the ledger. In a calm the ground's flux re-enters upwind, carried in `field.flux`;
+  in a wind what arrives equals what leaves over flat snow, so flat ground stays flat either way.
 - Firm snow moves five times slower.
+
+**Seen** (`physics/air/streaks.ts`): `field.passing` keeps the flux over each column, and grains are emitted by the
+root of it, in streamers about 130 px long that travel at 0.7 of the wind. Most hop 1 to 12 px high (real saltation
+is 1 to 10 cm, and 1 m is about 150 px here) and take up the air's speed in 0.2 s. At the downwind end of an element
+they stream off as spindrift, which floats in the same air as the flakes and sinks at 45 px/s. Each is drawn as the
+2 or 3 px it travels in 0.01 s, finer than a flake, and thins out over its last half second.
+At most 600 live, only near the view. They hold no snow, so they change nothing: they have their own random
+numbers, and there are none in still air or for a visitor who asks for less motion.
 
 ### 4.10 Sliding and creep
 
@@ -709,8 +744,11 @@ export interface SnowField {
   hold: number;               // px of vertical face that frozen snow holds up; 0 without cling
   freezing: boolean;          // something has moved and not yet frozen again
   flux: number;               // snow lifted by the wind and not yet put down, px²
+  passing: Float32Array;      // px²/s the wind last carried over each column, for drawing it
   awake: boolean;             // may still slide
   version: number;            // increases when the shape changes
+  before: Float64Array;       // how high every column stood before the last step, for drawing between steps
+  versionBefore: number;      // and the version that was
 }
 export interface Scene { surfaces: Surface[]; width: number; height: number }
 export interface Ball {
@@ -729,13 +767,17 @@ export interface Bond { a: Ball; b: Ball; age: number; load: number; dirA: numbe
 export interface Grip { ball: Ball; goalX: number; goalY: number; offsetX: number; offsetY: number }
 export interface Pusher { x: number; y: number; vx: number; vy: number; radius: number }
 export interface Flakes { count: number; x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array;
-  size: Float32Array; phase: Float32Array }
+  size: Float32Array; fullSize: Float32Array;             // one that has just joined is still growing
+  drift: Float32Array; phase: Float32Array;
+  hidden: Uint8Array;         // 1 while it falls behind an element
+  begun: boolean }            // the sky has been filled once
 export interface Grains { count: number; x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array;
   previousX: Float32Array; previousY: Float32Array; area: Float64Array; kind: Uint8Array; age: Float32Array;
   splashX: Float32Array; splashY: Float32Array; turn: Float32Array }
 export interface Velocity { x: number; y: number }
-export interface Air { speedAt(x: number, y: number): number }                // horizontal, px/s
-export interface FlakeAir { velocityAt(x: number, y: number, out: Velocity): void }  // as a falling flake feels it
+export interface Air { average: number; travelled: number;                    // without gusts, px/s and px
+  speedAt(x: number, y: number): number }                                    // horizontal, px/s
+export interface FlakeAir { average: number; velocityAt(x: number, y: number, out: Velocity): void }  // as a falling flake feels it
 export type Spill = (x: number, y: number, area: number, vx: number, lump?: boolean) => void; // snow leaving a field
 export interface Ledger { created: number; lost: number }
 export type BreakReason = 'impact' | 'size' | 'limit' | 'stack' | 'bond';
@@ -797,6 +839,7 @@ export function takeNear(surface: Surface, x: number, halfWidth: number, area: n
 export function totalArea(field: SnowField): number;
 export function columnX(surface: Surface, column: number): number; // world x of a column's middle
 export function markChanged(field: SnowField): void; // after writing depth or firm directly
+export function remember(field: SnowField): void; // before a step, so that it can be drawn between steps
 export function heightsOf(field: SnowField): Float64Array; // how high each column stands
 export function amountBelow(field: SnowField, column: number, height: number): number;
 export function trim(field: SnowField, column: number): void; // keeps firm and packed within depth
@@ -814,7 +857,7 @@ export function applyStartDepth(surface: Surface, settings: Settings): number; /
 // grow.ts
 export function grow(surface: Surface, dt: number, age: number, settings: Settings): number; // area created
 // flow.ts
-export function flow(field: SnowField, settings: Settings, dt: number): boolean; // true if snow moved
+export function flow(field: SnowField, settings: Settings, dt: number, broke?: Broke): boolean; // true if snow moved
 export function speedAt(field: SnowField, settings: Settings, column: number): number;
 export function throwGrains(surface: Surface, settings: Settings, spill: Spill): void;
 // cohesion.ts, cornice.ts: what frozen snow holds, and how it breaks (section 4.10)
@@ -823,7 +866,8 @@ export function slide(surface: Surface, settings: Settings, spill: Spill, portio
 export function relax(surface: Surface, settings: Settings, spill: Spill): void; // the same, at once
 export function creep(surface: Surface, dt: number): void;
 // drift.ts
-export function drift(surface: Surface, dt: number, air: Air, settings: Settings, spill: Spill): void;
+export function isBlowing(air: Air, settings: Settings): boolean;
+export function drift(surface: Surface, dt: number, air: Air, settings: Settings, spill: Spill, ledger: Ledger): void;
 // plough.ts
 export function plough(
   surface: Surface,
@@ -928,9 +972,11 @@ export class Wind implements Air, FlakeAir {
   step(dt: number, settings: Settings, surfaces: readonly Surface[], balls: readonly Ball[]): void;
   speedAt(x: number, y: number): number; // as heavy things feel it
   velocityAt(x: number, y: number, out: Velocity): void; // as a flake feels it
+  hasSettled(settings: Settings): boolean; // not still getting up or dying down
   stir(x: number, y: number, vx: number, vy?: number): void;
 }
 // air/eddies.ts, air/swirls.ts, air/detour.ts, air/rows.ts: what the wind is made of
+// air/streaks.ts: blowing snow as it is seen (4.9); render/streaks-layer.ts draws it
 // air/flakes.ts
 export function createFlakes(capacity: number): Flakes; // 3000
 export function stepFlakes(
@@ -1023,7 +1069,7 @@ export class World implements HandContext {
   addSnowman(x: number, surfaceId: number | null, balls: number, size: number): boolean;
   pile(minutes: number): void;
   clear(): void;
-  readonly resting: boolean; // no flakes, crumbs, awake balls, sliding or drifting, and no press
+  readonly resting: boolean; // no flakes, crumbs, blowing snow, awake balls, sliding or drifting, and no press
 }
 ```
 
@@ -1031,8 +1077,9 @@ export class World implements HandContext {
 
 `total snow = fields + balls (waiting ones too) + crumbs = ledger.created - ledger.lost`.
 
-Created only by growth, `startDepth`, `pile`, `addBall` and `addSnowman`. Lost only by leaving the world, `clear`,
-removing an element that is out of sight, dropping a field that cannot be turned into crumbs, or
+Created only by growth, `startDepth`, `pile`, `addBall`, `addSnowman` and what a steady wind brings from upwind (4.9). Lost only by leaving the world, `clear`,
+removing an element that is out of sight, dropping a field that cannot be turned into crumbs, being carried on
+past the downwind end by a steady wind (4.9), or
 blowing onto a ground drift that is full (4.9). Every other change takes from one place exactly what it gives
 to another.
 
@@ -1056,34 +1103,13 @@ export interface Renderer {
   setTheme(theme: Theme): void;
   draw(world: World, view: Rect, alpha: number): void;
   destroy(): void;
+  readonly animating: boolean; // an arm is waving or snow waits for its repaint, so the loop must not sleep
 }
 export function createRenderer(canvas: HTMLCanvasElement): Renderer | null; // null: no 2D context
-// Renderer.animating: an arm is waving or snow still waits for its repaint, so the loop must not sleep.
-// render/snow-layer.ts, balls-layer.ts, particles-layer.ts, dust-layer.ts
-export function createSnowPainter(): {
-  draw(context: CanvasRenderingContext2D, surfaces: readonly Surface[], theme: Theme, settings: Settings): void;
-  readonly pending: boolean;
-};
-export function createBallPainter(): {
-  draw(
-    context: CanvasRenderingContext2D,
-    balls: readonly Ball[],
-    theme: Theme,
-    settings: Settings,
-    alpha: number,
-    surfaces?: readonly Surface[],
-    time?: number,
-    bonds?: readonly Bond[],
-  ): void;
-};
-export function drawParticles(
-  context: CanvasRenderingContext2D,
-  flakes: Flakes,
-  grains: Grains,
-  theme: Theme,
-  settings: Settings,
-  alpha: number,
-): void;
+// Each layer is a painter made once per renderer, which keeps the pictures it stamps: createSnowPainter (snow-layer),
+// createBallPainter (balls-layer), createParticlePainter (particles-layer; its lumps are drawn before the snow) and
+// createDustPainter (dust-layer).
+// streaks-layer keeps nothing and is a plain function.
 
 // page/stage.ts
 export interface Stage {
@@ -1149,21 +1175,25 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
 
 - **Data:** particles and snow columns are typed arrays; balls are plain objects. Particles, snow and contacts are
   reused; a step with balls still allocates a few small lists.
-- **Condition:** the times above are with a canvas drawn by the graphics chip. Without it, or on a much slower
-  processor, a storm costs two to four times as much per frame.
+- **Condition:** the times above are with a canvas drawn by the graphics chip. Without it a storm costs far more than the
+  budget: 8 to 13 times was measured for the worst frames before repainting was made cheaper, and still 4 to 6 times.
 - **Cached:** each field is painted to its own offscreen canvas. Painting is the dear part, so while snow slides a
-  picture is repainted 15 times a second (10 for calm changes), one sliding field per frame. Until then every frame
+  picture is repainted 15 times a second (10 for calm changes), one sliding field per frame, and only once a column has
+  changed by more than 0.25 px: growing snow is repainted every few seconds. Until then every frame
   draws the field's current outline and colours it with the old picture, so edges move at the display rate and only
   the soft folds and grain lag. The light on the slopes is painted into the picture; only while snow moves more than
   3 px between repaints (a plough, a hit) is it left out and drawn live: a map of one texel per column by 4 px,
   stretched over the snow, about 0.2 ms of script for a ground 1440 px wide. Snow that lies still is one copy of its
-  picture. Ball sprites are rebuilt when the radius changes by 0.5 px. The grain texture is built once per theme.
+  picture. The soft edge on a light page is in no picture: it is stroked in every frame, or it would blink with each
+  repaint. The grain is laid only over the rows that hold snow, as colouring air costs as much as colouring snow. Ball sprites are rebuilt when the radius changes by 0.5 px. The grain texture is built once per theme.
   Element positions are read only when something may have moved.
-- **Drawing:** small flakes are `fillRect` in three opacity groups; larger ones `arc`. No `shadowBlur`, filters or
-  per-frame gradients. Only what is in view is drawn.
+- **Drawing:** small flakes are `fillRect` in three opacity groups; larger ones `arc`. No `shadowBlur` or
+  filters, and no per-frame gradients but the edge of the snow at a ball's foot on a light page. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 45 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 52 kB today, so that check fails. The
+  script-tag file has the names of internal properties shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e`
+  runs the browser tests against it. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings
@@ -1237,7 +1267,7 @@ export function totalSnow(world: World): number;
 | wind, flakes, crumbs                       | wind table of 4.8; shelter; eddies and swirls spread nothing; flakes stay even and out of elements; flakes stay in view; crumbs return all their area                                                                                                                                                                                      |
 | hand                                       | gather, carry, throw, stack; 200 px through 14 px of snow gives a ball 24 to 34 px across, through 25 px 36 to 50 px; the follow times in the behaviour page within 10 %                                                                                           |
 | world                                      | 8 seeds of random play: finite, in bounds, conserved; same state after equal steps fed at 30, 60 and 144 Hz; every setting at both ends; a quiet world rests                                                                                                       |
-| speed, size                                | 60 balls in a storm: `step` under 2 ms in Node; bundle under 20 kB                                                                                                                                                                                                 |
+| speed, size                                | `npm run bench` for the times (below); bundle under 20 kB                                                                                                                                                                                                 |
 | page (Playwright: Chrome, Firefox, Safari) | links and text selection work; touch scrolls or plays; resize, scroll, sticky header, scrolling target, no extra scroll length; late and removed elements; two instances; `destroy()` leaves nothing; server import; frame time                                    |
 
 ### Gates

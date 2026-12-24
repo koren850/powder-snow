@@ -13,29 +13,38 @@ import {
   type Scene,
   type Settings,
   type Spill,
+  type Streaks,
   type SurfaceSpec,
   type WorldEvent,
 } from './model';
 import { stepDust } from './physics/air/dust';
 import { createFlakes, stepFlakes } from './physics/air/flakes';
 import { createGrains, emitGrain, sprayGrains, stepGrains } from './physics/air/grains';
+import { createStreaks, stepStreaks } from './physics/air/streaks';
 import { Wind } from './physics/air/wind';
 import { BallSet } from './physics/balls';
 import { placeBall, placeSnowman, type Placing } from './physics/placing';
 import { fitGround, fitSurfaces, refreshCapacity, type SurfaceWorld } from './physics/surfaces';
 import { applyStartDepth } from './snow/capacity';
 import { HOLD_HEIGHT } from './snow/cohesion';
-import { drift, DRIFTING_WIND } from './snow/drift';
-import { markChanged, totalArea } from './snow/field';
+import { drift, isBlowing } from './snow/drift';
+import { markChanged, remember, totalArea } from './snow/field';
 import { grow } from './snow/grow';
 import { throwGrains } from './snow/flow';
 import { creep, relax, slide } from './snow/settle';
 
 const FLAKE_CAPACITY = 3000;
 const GRAIN_CAPACITY = 600;
+const STREAK_CAPACITY = 600;
 const LONGEST_FRAME = 0.1; // s; after a stall the world carries on rather than racing to catch up
 const MOST_STEPS = 8; // per call; the rest is dropped
 const TIME_TOLERANCE = 1e-9; // s of rounding, so that 30, 60 and 144 Hz frames add up to the same steps
+// s that the browser's clock may be off a whole number of steps with the frame still counted as that many. Safari gives
+// whole ms: taken at their word, frames at 60 Hz ran no step or two in every third one, which shows as a stutter.
+const CLOCK_TOLERANCE = 0.002;
+// s in store at the start: all but a step, so that at 60 Hz each frame shows the step it has just run. With an empty
+// store it would show the one before, and snow would trail the hand by a frame.
+const HEAD_START = STEP - 1e-6;
 const SLIDE_EVERY = 2; // steps; for drifting, and for checking the ends for snow that falls off
 const GROW_EVERY = 30; // steps; growth is far too slow to need more
 const PILE_STEP = 5; // s per step when snow is piled ahead of time
@@ -50,6 +59,7 @@ export class World implements HandContext {
   readonly flakes: Flakes = createFlakes(FLAKE_CAPACITY);
   readonly grains: Grains = createGrains(GRAIN_CAPACITY);
   readonly dust: Mote[] = [];
+  readonly streaks: Streaks = createStreaks(STREAK_CAPACITY);
   readonly hand: Hand;
   readonly ledger: Ledger = { created: 0, lost: 0 };
   readonly events: WorldEvent[] = []; // the caller empties it
@@ -58,14 +68,16 @@ export class World implements HandContext {
 
   private readonly seed: number;
   private readonly random: () => number;
+  private readonly streakRandom: () => number; // its own, so that what is only seen changes nothing else
   private chosen: Settings; // as given; `settings` is what is in force
   private motionReduced = false;
   private steps = 0;
-  private stored = 0; // s of frame time not yet simulated
+  private stored = HEAD_START; // s of frame time not yet simulated
 
   constructor(settings: Settings, seed: number) {
     this.seed = seed;
     this.random = createRandom(seed);
+    this.streakRandom = createRandom(seed + 2);
     this.chosen = settings;
     this.settings = settings;
     this.balls = new BallSet(createRandom(seed + 1), { grains: this.grains, dust: this.dust });
@@ -109,12 +121,13 @@ export class World implements HandContext {
 
   /** Runs whole steps for the time passed. Returns alpha, the fraction of a step left over. */
   advance(seconds: number): number {
-    this.stored += clamp(seconds, 0, LONGEST_FRAME) * this.settings.timeScale;
+    if (this.settings.timeScale === 0) return 1; // standing still, all there is to see is the last step
+    this.stored += clamp(steadied(seconds), 0, LONGEST_FRAME) * this.settings.timeScale;
     for (let step = 0; step < MOST_STEPS && this.stored >= STEP - TIME_TOLERANCE; step++) {
       this.step();
       this.stored -= STEP;
     }
-    if (this.stored >= STEP - TIME_TOLERANCE) this.stored = 0;
+    if (this.stored >= STEP - TIME_TOLERANCE) this.stored = HEAD_START;
     this.stored = Math.max(0, this.stored);
     return this.stored / STEP;
   }
@@ -124,13 +137,17 @@ export class World implements HandContext {
     this.steps++;
     this.age += STEP;
     const { scene, settings, wind } = this;
+    for (const { field } of scene.surfaces) if (field) remember(field);
     wind.step(STEP, settings, scene.surfaces, this.balls.list);
     this.hand.step(STEP);
     this.balls.step(STEP, scene, wind, settings, this.spill, this.events, this.ledger);
     stepGrains(this.grains, STEP, wind, scene, settings, this.ledger, this.balls.list);
     stepDust(this.dust, STEP, wind);
-    if (this.isQuiet()) this.flakes.count = 0;
-    else stepFlakes(this.flakes, STEP, this.view, wind, scene, settings, this.random);
+    if (this.isQuiet()) this.flakes.count = this.streaks.count = 0;
+    else {
+      stepFlakes(this.flakes, STEP, this.view, wind, scene, settings, this.random);
+      stepStreaks(this.streaks, STEP, this.view, wind, scene, settings, this.balls.list, this.streakRandom);
+    }
     this.moveLyingSnow();
   }
 
@@ -201,15 +218,15 @@ export class World implements HandContext {
     for (let i = 0; i < this.grains.count; i++) this.ledger.lost += this.grains.area[i]!;
     this.grains.count = 0;
     this.dust.length = 0;
+    this.streaks.count = 0;
   }
 
-  /** No flakes, crumbs, awake balls, sliding or drifting, and no press. */
+  /** No flakes, crumbs, blowing snow, awake balls, sliding or drifting, and no press. */
   get resting(): boolean {
-    if (this.flakes.count > 0 || this.grains.count > 0 || this.dust.length > 0 || this.balls.grip || this.balls.pusher)
-      return false;
-    if (this.balls.list.some((ball) => !ball.asleep)) return false;
-    const { wind, storm, drift: drifting } = this.settings;
-    const blowing = drifting > 0 && (Math.abs(wind) > DRIFTING_WIND || storm > 0);
+    if (this.flakes.count > 0 || this.grains.count > 0 || this.dust.length > 0 || this.streaks.count > 0) return false;
+    if (this.balls.grip || this.balls.pusher || this.balls.list.some((ball) => !ball.asleep)) return false;
+    if (!this.wind.hasSettled(this.settings)) return false;
+    const blowing = isBlowing(this.wind, this.settings);
     // Snow that has just moved is given the few seconds it takes to freeze, or it would be loose for ever.
     return this.scene.surfaces.every(
       ({ active, field }) => !active || !field || (!field.awake && !(field.hold > 0 && field.freezing) && !blowing),
@@ -254,7 +271,7 @@ export class World implements HandContext {
       slide(surface, settings, this.spill, 1 / SLIDE_EVERY, this.steps % SLIDE_EVERY === 0);
       if (this.steps % SLIDE_EVERY === 0) {
         throwGrains(surface, settings, this.spill);
-        drift(surface, SLIDE_EVERY * STEP, wind, settings, this.spill);
+        drift(surface, SLIDE_EVERY * STEP, wind, settings, this.spill, this.ledger);
       }
       if (this.steps % GROW_EVERY === 0) {
         this.ledger.created += grow(surface, GROW_EVERY * STEP, this.age, settings);
@@ -272,4 +289,10 @@ export class World implements HandContext {
     const { scene, balls, settings } = this;
     return { scene, balls, settings, viewTop: this.view.y };
   }
+}
+
+/** The time of a frame as whole steps when it is as good as that. */
+function steadied(seconds: number): number {
+  const whole = Math.round(seconds / STEP) * STEP;
+  return whole > 0 && Math.abs(seconds - whole) <= CLOCK_TOLERANCE ? whole : seconds;
 }

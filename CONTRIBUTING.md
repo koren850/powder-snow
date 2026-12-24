@@ -35,7 +35,7 @@ give it a second checkout with its packages installed: `npm run bench -- --again
 draws on the processor there, so the times are higher than on a machine with a GPU, and today they are over the 4 ms
 budget.
 
-`npm run size` compares the script-tag file with a budget of 20 kB gzipped. The library is about 45 kB today, so this
+`npm run size` compares the script-tag file with a budget of 20 kB gzipped. The library is about 52 kB today, so this
 check fails; do not make it larger without a reason.
 
 Browser tests need Chrome and Playwright's Firefox and WebKit:
@@ -44,6 +44,9 @@ Browser tests need Chrome and Playwright's Firefox and WebKit:
 npx playwright install chrome firefox webkit
 npm run e2e
 ```
+
+The script-tag file is built with shorter names for internal properties. After a change to the build, run the same tests
+against that file: `E2E_FILE=script-tag npm run e2e`.
 
 The playground has its own browser tests, in Chrome. Build the library first:
 

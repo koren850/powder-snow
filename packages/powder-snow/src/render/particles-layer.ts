@@ -65,11 +65,7 @@ export function traceCrumb(context: CanvasRenderingContext2D, x: number, y: numb
   context.closePath();
 }
 
-let emojiPicture: { text: string; color: string; canvas: HTMLCanvasElement } | null = null;
-
-/** Text is slow to draw, so the emoji is drawn once and stamped. */
-function pictureOf(text: string, color: string): HTMLCanvasElement {
-  if (emojiPicture?.text === text && emojiPicture.color === color) return emojiPicture.canvas;
+function drawnText(text: string, color: string): HTMLCanvasElement {
   const canvas = createCanvas(EMOJI_PICTURE, EMOJI_PICTURE);
   const context = canvas.getContext('2d')!;
   context.font = `${EMOJI_PICTURE * 0.8}px sans-serif`;
@@ -78,7 +74,6 @@ function pictureOf(text: string, color: string): HTMLCanvasElement {
   // Letters and plain symbols take this colour, or they would be black and unseen on a dark page.
   context.fillStyle = color;
   context.fillText(text, EMOJI_PICTURE / 2, EMOJI_PICTURE / 2, EMOJI_PICTURE);
-  emojiPicture = { text, color, canvas };
   return canvas;
 }
 
@@ -94,9 +89,9 @@ function traceFlakes(
 ): void {
   context.beginPath();
   for (let index = 0; index < flakes.count; index++) {
-    const base = flakes.size[index]!;
-    if (base < smallest || base >= upTo) continue;
-    const size = base * settings.flakeSize + grow;
+    const full = flakes.fullSize[index]!;
+    if (full < smallest || full >= upTo || flakes.hidden[index]) continue;
+    const size = flakes.size[index]! * settings.flakeSize + (grow * flakes.size[index]!) / full;
     const x = drawnAt(flakes.x[index]!, flakes.vx[index]!, alpha);
     const y = drawnAt(flakes.y[index]!, flakes.vy[index]!, alpha);
     if (size < ROUND_FROM) {
@@ -135,13 +130,13 @@ function drawDots(
 function drawEmoji(
   context: CanvasRenderingContext2D,
   flakes: Flakes,
-  color: string,
+  picture: HTMLCanvasElement,
   settings: Settings,
   alpha: number,
 ): void {
-  const picture = pictureOf(settings.emoji, color);
   context.globalAlpha = Math.min(1, settings.flakeOpacity);
   for (let index = 0; index < flakes.count; index++) {
+    if (flakes.hidden[index]) continue;
     const size = flakes.size[index]! * settings.flakeSize * EMOJI_SCALE;
     const x = drawnAt(flakes.x[index]!, flakes.vx[index]!, alpha);
     const y = drawnAt(flakes.y[index]!, flakes.vy[index]!, alpha);
@@ -271,10 +266,14 @@ function drawGrains(context: CanvasRenderingContext2D, grains: Grains, theme: Th
   flush();
 }
 
-let shadeDot: { color: string; picture: HTMLCanvasElement } | null = null;
-
 /** Draws lumps. Before the snow, so that it covers the part of them that is in it, and at last all of them. */
-export function drawLumps(context: CanvasRenderingContext2D, grains: Grains, theme: Theme, alpha: number): void {
+function drawLumps(
+  context: CanvasRenderingContext2D,
+  grains: Grains,
+  theme: Theme,
+  dot: () => HTMLCanvasElement,
+  alpha: number,
+): void {
   context.save();
   startSnow(context, theme);
   for (let i = 0; i < grains.count; i++) {
@@ -285,32 +284,65 @@ export function drawLumps(context: CanvasRenderingContext2D, grains: Grains, the
     // Bumps that go with its snow would change as it slumps.
     traceRounded(context, x, y, radius, LUMP_OUTLINE, LUMP_BUMPS, grains.turn[i]!);
     flushSnow(context, theme);
-    shadeLump(context, x, y, radius, theme.shade);
+    shadeLump(context, x, y, radius, dot());
   }
   context.restore();
 }
 
 /** A soft darker lower right side, as on the balls, so that a lump has a body and is not a flat cut-out. */
-function shadeLump(context: CanvasRenderingContext2D, x: number, y: number, radius: number, shade: string): void {
-  if (shadeDot?.color !== shade) shadeDot = { color: shade, picture: createSoftDot(shade) };
+function shadeLump(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  dot: HTMLCanvasElement,
+): void {
   const size = radius * LUMP_SHADE_SIZE;
   context.globalAlpha = SHADE_OPACITY;
-  context.drawImage(shadeDot.picture, x + radius * 0.2 - size / 2, y + radius * 0.25 - size / 2, size, size);
+  context.drawImage(dot, x + radius * 0.2 - size / 2, y + radius * 0.25 - size / 2, size, size);
   context.globalAlpha = 1;
 }
 
-export function drawParticles(
-  context: CanvasRenderingContext2D,
-  flakes: Flakes,
-  grains: Grains,
-  theme: Theme,
-  settings: Settings,
-  alpha: number,
-): void {
-  context.save();
-  if (grains.count > 0) drawGrains(context, grains, theme, alpha);
-  // A plain symbol has no ring, so on a light page it takes the ring's colour.
-  if (settings.emoji) drawEmoji(context, flakes, theme.flakeEdge || theme.flake, settings, alpha);
-  else drawDots(context, flakes, theme, settings, alpha);
-  context.restore();
+/** A picture that is slow to make and stamped many times: made again only when what it shows changes. */
+function keptPicture(make: (...of: string[]) => HTMLCanvasElement) {
+  let kept: { of: string; picture: HTMLCanvasElement } | null = null;
+  return (...of: string[]): HTMLCanvasElement => {
+    const key = of.join('\n');
+    if (kept?.of !== key) kept = { of: key, picture: make(...of) };
+    return kept.picture;
+  };
+}
+
+export interface ParticlePainter {
+  /** The part of the lumps that is in the snow; call it before the snow is drawn. */
+  drawLumps(context: CanvasRenderingContext2D, grains: Grains, theme: Theme, alpha: number): void;
+  draw(
+    context: CanvasRenderingContext2D,
+    flakes: Flakes,
+    grains: Grains,
+    theme: Theme,
+    settings: Settings,
+    alpha: number,
+  ): void;
+}
+
+export function createParticlePainter(): ParticlePainter {
+  const textPicture = keptPicture((text, color) => drawnText(text!, color!));
+  const shadePicture = keptPicture((color) => createSoftDot(color!));
+  return {
+    drawLumps(context, grains, theme, alpha) {
+      drawLumps(context, grains, theme, () => shadePicture(theme.shade), alpha);
+    },
+    draw(context, flakes, grains, theme, settings, alpha) {
+      context.save();
+      if (grains.count > 0) drawGrains(context, grains, theme, alpha);
+      // A plain symbol has no ring, so on a light page it takes the ring's colour.
+      if (settings.emoji) {
+        drawEmoji(context, flakes, textPicture(settings.emoji, theme.flakeEdge || theme.flake), settings, alpha);
+      } else {
+        drawDots(context, flakes, theme, settings, alpha);
+      }
+      context.restore();
+    },
+  };
 }

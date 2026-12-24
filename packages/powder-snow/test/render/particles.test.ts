@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { GRAIN, STEP } from '../../src/model';
+import { GRAIN, STEP, type Grains } from '../../src/model';
 import { emitGrain } from '../../src/physics/air/grain-store';
 import { createFlakes } from '../../src/physics/air/flakes';
 import { createGrains } from '../../src/physics/air/grains';
-import { crumbSize, drawnAt, drawParticles, traceCrumb } from '../../src/render/particles-layer';
+import { createParticlePainter, crumbSize, drawnAt, traceCrumb } from '../../src/render/particles-layer';
 import { themeFor } from '../../src/render/theme';
 import { resolveSettings } from '../../src/settings/resolve';
 
@@ -18,7 +18,7 @@ function outlineOf(y: number, kind: number, area: number): number[] {
   const grains = createGrains(1);
   emitGrain(grains, 320, y, 1, 0, area, kind);
   const settings = resolveSettings('claude-style', { theme: 'dark' });
-  drawParticles(context, createFlakes(1), grains, themeFor(settings, true), settings, 1);
+  createParticlePainter().draw(context, createFlakes(1), grains, themeFor(settings, true), settings, 1);
   return seen;
 }
 
@@ -38,6 +38,24 @@ describe('particles', () => {
   it('are drawn between their last two steps', () => {
     expect(drawnAt(100, 60, 1)).toBe(100);
     expect(drawnAt(100, 60, 0)).toBeCloseTo(100 - 60 * STEP);
+  });
+
+  it('leave out flakes that are behind an element', () => {
+    const flakes = createFlakes(2);
+    flakes.count = 2;
+    flakes.size.fill(1);
+    flakes.fullSize.fill(1);
+    flakes.x.set([10, 20]);
+    flakes.hidden[0] = 1;
+    const drawn: number[] = [];
+    const calls = { rect: (x: number, _y: number, width: number) => drawn.push(x + width / 2) };
+    const context = new Proxy(calls, {
+      get: (target, name) => Reflect.get(target, name) ?? (() => {}),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    const settings = resolveSettings('claude-style');
+    createParticlePainter().draw(context, flakes, { count: 0 } as Grains, themeFor(settings, true), settings, 1);
+    expect(drawn).toEqual([20]);
   });
 
   it('draw every crumb as an irregular outline, never as a square block', () => {

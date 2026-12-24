@@ -1,6 +1,6 @@
 /** Surfaces and measurements for the lying snow tests. */
 import { heightOf } from '../../src/geometry';
-import { CELL, type Settings, type Spill, type Surface, type SurfaceKind } from '../../src/model';
+import { CELL, type Ledger, type Settings, type Spill, type Surface, type SurfaceKind } from '../../src/model';
 import { resolveSettings } from '../../src/settings/resolve';
 import { setCapacity } from '../../src/snow/capacity';
 import { columnAt, createField, heightsOf, totalArea } from '../../src/snow/field';
@@ -75,4 +75,8 @@ export function sharpestCrest(surface: Surface): number {
     sharpest = Math.max(sharpest, here - depth[column - 2]!, here - depth[column + 2]!);
   }
   return sharpest;
+}
+
+export function ledger(): Ledger {
+  return { created: 0, lost: 0 };
 }

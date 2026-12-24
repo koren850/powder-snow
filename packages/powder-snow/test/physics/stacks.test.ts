@@ -98,7 +98,8 @@ it.each([5, 10, 15, 20])('a ball set down %i degrees off the top is not drawn to
 
 describe('a page or box that gets narrower', () => {
   function open(preset: (typeof PRESET_NAMES)[number]) {
-    const world = new World(resolveSettings(preset, { amount: 0 }), 1);
+    // Without drifting snow, which in a wind keeps coming and going past the ends and is booked as it goes.
+    const world = new World(resolveSettings(preset, { amount: 0, drift: 0 }), 1);
     const fit = (width: number, box: number) => {
       world.view = { x: 0, y: 0, width, height: 900 };
       world.resize(width, 900, true);

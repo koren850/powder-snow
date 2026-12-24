@@ -3,6 +3,7 @@ import { createRandom } from '../../../src/math';
 import type { Scene, Settings, Surface } from '../../../src/model';
 import { createFlakes, stepFlakes } from '../../../src/physics/air/flakes';
 import { addSnow, topAt } from '../../../src/snow/field';
+import { LONG } from '../../helpers';
 import { box, settings, solid, VIEW, windWith } from './scene';
 
 const STEP = 1 / 60;
@@ -36,8 +37,8 @@ describe('flakes', () => {
     expect(sky({ amount: 10, storm: 1 }).flakes.count).toBe(3000);
   });
 
-  it('fall at 17 to 30 px/s', () => {
-    const speeds = alive(sky({}, 2).flakes, 'vy');
+  it('fall at 17 to 30 px/s through the air', () => {
+    const speeds = alive(sky({ gustiness: 0 }, 2).flakes, 'vy');
     expect(Math.min(...speeds)).toBeGreaterThanOrEqual(16.9);
     expect(Math.min(...speeds)).toBeLessThan(19);
     expect(Math.max(...speeds)).toBeGreaterThan(28);
@@ -78,12 +79,22 @@ describe('flakes', () => {
     expect(upperHalf / flakes.count).toBeLessThan(0.65);
   });
 
-  it('vanish on an element instead of falling through it', () => {
+  it('vanish on an element, but for the smallest, which fall behind it and come out below', () => {
     const { flakes, blow } = sky({ amount: 5 }, 0, [solid(-20, 450, VIEW.width + 40, 50)]);
-    const above = () => alive(flakes, 'y').filter((y) => y < 450).length;
-    // Those that started below the top keep falling; after a minute none are left and none have come through.
+    // Those that started below the top keep falling; after a minute none of them are left.
     blow(60);
-    expect(above()).toBe(flakes.count);
+    let below = 0;
+    for (let i = 0; i < flakes.count; i++) {
+      const [y, size] = [flakes.y[i]!, flakes.size[i]!];
+      if (y >= 450) expect(size).toBeLessThan(1.37);
+      if (Math.abs(y - 475) < 24) expect(flakes.hidden[i]).toBe(1);
+      if (y > 501) {
+        below++;
+        expect(flakes.hidden[i]).toBe(0);
+      }
+    }
+    const perMillion = below / ((VIEW.width * 400) / 1e6) / 5;
+    expect(perMillion).toBeGreaterThan(30);
   });
 
   it('vanish on top of lying snow', () => {
@@ -95,7 +106,8 @@ describe('flakes', () => {
       blow(STEP);
       for (let i = 0; i < flakes.count; i++) {
         const x = flakes.x[i]!;
-        const inside = x > 340 && x < 950 && flakes.y[i]! > topAt(lying, x) + 1 && flakes.y[i]! < 500;
+        const inside =
+          !flakes.hidden[i] && x > 340 && x < 950 && flakes.y[i]! > topAt(lying, x) + 1 && flakes.y[i]! < 500;
         expect(inside).toBe(false);
       }
     }
@@ -112,7 +124,7 @@ describe('flakes', () => {
     ['a wind of 120', { wind: 120, amount: 6 }],
     ['a storm', { storm: 1, amount: 1.5 }],
   ] as const) {
-    it(`stay evenly spread after three minutes of ${weather}`, () => {
+    it(`stay evenly spread after three minutes of ${weather}`, LONG, () => {
       const shares = columns(alive(sky(changes, 180).flakes, 'x'));
       expect(Math.min(...shares)).toBeGreaterThan(0.5);
       expect(Math.max(...shares)).toBeLessThan(1.6);
@@ -127,6 +139,7 @@ describe('flakes', () => {
     for (let second = 0; second < 20; second++) {
       blow(1);
       for (let i = 0; i < flakes.count; i++) {
+        if (flakes.hidden[i]) continue;
         const [x, y] = [flakes.x[i]!, flakes.y[i]!];
         if (y > 330 && y < 390 && x > 410 && x < 790) inside++;
         if (y > 330 && y < 390 && x > 850 && x < 1230) behind++;
@@ -153,21 +166,86 @@ describe('flakes', () => {
     expect(apart / pairs).toBeLessThan(0.1);
   });
 
-  it('are swept along by a fast swipe upwards', () => {
-    const still = sky({ amount: 6 }, 3);
-    const swiped = sky({ amount: 6 }, 3);
-    for (let y = 800; y >= 100; y -= 2000 * STEP) {
-      swiped.wind.stir(650, y, 0, -2000);
-      swiped.blow(STEP);
-      still.blow(STEP);
+  /** How far a pass of the hand moved each flake near its way, and how fast each then went, against a sky left alone. */
+  function swiped(speed: number) {
+    const still = sky({ amount: 10 }, 3);
+    const stirred = sky({ amount: 10 }, 3);
+    const { flakes } = stirred;
+    const near = Array.from({ length: flakes.count }, (_, i) => i).filter(
+      (i) => Math.abs(flakes.y[i]! - 300) < 50 && flakes.x[i]! > 350 && flakes.x[i]! < 850,
+    );
+    const both = (seconds: number) => [still, stirred].forEach(({ blow }) => blow(seconds));
+    const apart = (i: number, a: 'x' | 'vx', b: 'y' | 'vy') =>
+      Math.hypot(flakes[a][i]! - still.flakes[a][i]!, flakes[b][i]! - still.flakes[b][i]!);
+    let fastest = 0;
+    for (let x = 200; x < 1000; x += speed * STEP) {
+      stirred.wind.stir(x, 300, speed);
+      both(STEP);
+      for (const i of near) fastest = Math.max(fastest, Math.hypot(flakes.vx[i]!, flakes.vy[i]!));
     }
-    swiped.blow(1);
-    still.blow(1);
-    let moved = 0;
-    for (let i = 0; i < still.flakes.count; i++) {
-      const shift = Math.hypot(swiped.flakes.x[i]! - still.flakes.x[i]!, swiped.flakes.y[i]! - still.flakes.y[i]!);
-      if (shift > 15 && shift < 500) moved++;
+    both(0.6);
+    const late = near.map((i) => apart(i, 'vx', 'vy')).sort((a, b) => a - b);
+    both(1);
+    const moved = near.map((i) => apart(i, 'x', 'y')).sort((a, b) => a - b);
+    return { fastest, late: late[Math.floor(near.length / 2)]!, moved: moved[Math.floor(near.length / 2)]! };
+  }
+
+  it.each([400, 700])('are stirred and not blown away by a hand passing at %d px/s', (speed) => {
+    const { fastest, late, moved } = swiped(speed);
+    expect(moved).toBeGreaterThan(8);
+    expect(moved).toBeLessThan(40);
+    expect(fastest).toBeLessThan(80);
+    expect(late).toBeLessThan(3);
+  });
+
+  it('wander in still air, together with their neighbours', () => {
+    const { flakes, blow } = sky({ amount: 6 }, 5);
+    const paths = Array.from({ length: flakes.count }, () => [] as [number, number][]);
+    for (let tenth = 0; tenth < 120; tenth++) {
+      blow(0.1);
+      paths.forEach((path, i) => path.push([flakes.x[i]!, flakes.y[i]!]));
     }
-    expect(moved).toBeGreaterThan(30);
+    const strays = paths
+      .filter((path) => path.every(([x, y], k) => k === 0 || Math.hypot(x - path[k - 1]![0], y - path[k - 1]![1]) < 20))
+      .map((path) => {
+        const [[x, y], [endX, endY]] = [path[0]!, path[path.length - 1]!];
+        const length = Math.hypot(endX - x, endY - y);
+        return Math.max(...path.map(([a, b]) => Math.abs((endX - x) * (b - y) - (endY - y) * (a - x)) / length));
+      })
+      .sort((a, b) => a - b);
+    const middle = strays[Math.floor(strays.length / 2)]!;
+    expect(middle).toBeGreaterThan(3);
+    expect(middle).toBeLessThan(12);
+  });
+
+  it('thicken into a storm and thin out after it, with no step that shows', () => {
+    const flakes = createFlakes(3000);
+    const wind = windWith({});
+    const random = createRandom(1);
+    const empty = { surfaces: [], width: VIEW.width, height: VIEW.height };
+    const go = (changes: Partial<Settings>, seconds: number) => {
+      let largest = 0;
+      let strongest = 0;
+      for (let step = 0; step < seconds / STEP; step++) {
+        const [count, average] = [flakes.count, wind.average];
+        wind.step(STEP, settings(changes), [], []);
+        stepFlakes(flakes, STEP, VIEW, wind, empty, settings(changes), random);
+        if (count > 0) largest = Math.max(largest, Math.abs(flakes.count - count) / count);
+        strongest = Math.max(strongest, Math.abs(wind.average - average));
+      }
+      return { largest, strongest };
+    };
+    go({}, 5);
+    const on = go({ storm: 1 }, 2.5);
+    expect(on.largest).toBeLessThan(0.05);
+    expect(on.strongest).toBeLessThan(10);
+    expect(wind.average).toBe(250);
+    expect(flakes.count).toBe(761);
+    for (let i = 0; i < flakes.count; i++) expect(flakes.size[i]).toBeGreaterThan(0.99 * flakes.fullSize[i]!);
+    const off = go({}, 60);
+    expect(off.largest).toBeLessThan(0.05);
+    expect(off.strongest).toBeLessThan(10);
+    expect(wind.average).toBe(0);
+    expect(flakes.count).toBe(152);
   });
 });

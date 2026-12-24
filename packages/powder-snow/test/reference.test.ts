@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { areaForRadius, heightOf } from '../src/geometry';
 import { CELL, STEP, type Ball, type Settings, type SurfaceSpec } from '../src/model';
 import { outlineScale } from '../src/render/ball-shape';
-import { drawParticles } from '../src/render/particles-layer';
+import { createParticlePainter } from '../src/render/particles-layer';
 import { snowRuns } from '../src/render/snow-shape';
 import { isWaving, waveAngle } from '../src/render/snowman-features';
 import { findSnowmen } from '../src/render/snowman-layout';
@@ -105,7 +105,7 @@ describe('falling snow', () => {
     };
     const theme = themeFor(world.settings, true);
     const drawing = context as unknown as CanvasRenderingContext2D;
-    drawParticles(drawing, flakes, world.grains, theme, world.settings, 1);
+    createParticlePainter().draw(drawing, flakes, world.grains, theme, world.settings, 1);
     expect(Math.min(...opacities)).toBeGreaterThan(0.3);
     expect(Math.min(...opacities)).toBeLessThan(0.9);
   });

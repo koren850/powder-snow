@@ -1,4 +1,7 @@
-/** Falling flakes. They are decoration: they ride the wind, vanish where they land and add no snow. */
+/**
+ * Falling flakes. They are decoration: they ride the wind, vanish where they land and add no snow. The smallest are the
+ * furthest off: those fall behind the elements and come out below them.
+ */
 import { roundedTop } from '../../geometry';
 import { LIP, topAt } from '../../snow/field';
 import type { FlakeAir, Flakes, Rect, Scene, Settings, Surface } from '../../model';
@@ -10,12 +13,15 @@ const LARGEST = 2.2; // px across, as measured
 const FALL_BASE = 6; // px/s; with FALL_PER_SIZE this gives the measured 17 to 30 px/s
 const FALL_PER_SIZE = 11; // px/s per px of size: bigger looks nearer, and falls faster
 const RESPONSE_TIME = 0.12; // s for a flake to take up the air's speed: it falls near 1 m/s, so 1 m/s over g
-const DRIFT_LOW = -3; // px/s; a flake's own sideways speed, which with the sway stays in the measured -4 to 8
-const DRIFT_HIGH = 7;
+const DRIFT_LOW = 1.3; // px/s; a flake's own sideways speed: with the sway and the eddies of still air it stays in
+const DRIFT_HIGH = 2.3; // the measured -4 to 8
 const SWAY_SPEED = 1; // px/s of side-to-side flutter at flutter 1
 const SWAY_RATE = 1.6; // rad/s; one sway every four seconds
-const GOLDEN_STEP = 0.618034; // spreads the flakes' own drifts evenly without storing them
 const FURTHEST_WIND = 0.75; // share of the wind's screen speed a smallest flake, the furthest off, shows
+const FAR_SHARE = 0.3; // of the sizes, from the smallest, that fall behind elements: bare air below them looks cut out
+const FAR_SIZE = SMALLEST + FAR_SHARE * (LARGEST - SMALLEST);
+const ARRIVAL = 1.2; // s in which a flake that joins when the weather thickens grows from nothing, as if it came nearer
+const MOST_JOINING = 0.04; // of the flakes there are, in one step, so that a storm thickens and does not switch on
 const EDGE = 8; // px beyond the view, so a flake never pops in or out at the edge
 const wind = { x: 0, y: 0 }; // filled anew for every flake, so that stepping allocates nothing
 
@@ -27,7 +33,11 @@ export function createFlakes(capacity: number): Flakes {
     vx: new Float32Array(capacity),
     vy: new Float32Array(capacity),
     size: new Float32Array(capacity),
+    fullSize: new Float32Array(capacity),
+    drift: new Float32Array(capacity),
     phase: new Float32Array(capacity),
+    hidden: new Uint8Array(capacity),
+    begun: false,
   };
 }
 
@@ -40,32 +50,46 @@ export function stepFlakes(
   settings: Settings,
   random: () => number,
 ): void {
-  matchCount(flakes, view, air, settings, random);
+  const wanted = Math.min(countFor(view, settings), flakes.x.length);
+  join(flakes, wanted, view, air, settings, random);
   const blend = 1 - Math.exp(-dt / RESPONSE_TIME);
   const reachable = surfacesInView(scene.surfaces, view);
-  for (let i = 0; i < flakes.count; i++) {
+  const moving = air.average !== 0;
+  // Backwards, because removing a flake moves the last one into its place.
+  for (let i = flakes.count - 1; i >= 0; i--) {
     const x = flakes.x[i]!;
     const y = flakes.y[i]!;
     const phase = flakes.phase[i]! + SWAY_RATE * dt;
     flakes.phase[i] = phase;
     const sway = SWAY_SPEED * settings.flutter * Math.sin(phase);
-    const size = flakes.size[i]!;
+    const full = flakes.fullSize[i]!;
+    const size = Math.min(full, flakes.size[i]! + (full * dt) / ARRIVAL);
+    flakes.size[i] = size;
     const near = nearness(size);
     air.velocityAt(x, y, wind);
-    const vx = flakes.vx[i]! + (near * wind.x + ownDrift(i) + sway - flakes.vx[i]!) * blend;
+    const vx = flakes.vx[i]! + (near * wind.x + flakes.drift[i]! + sway - flakes.vx[i]!) * blend;
     const vy = flakes.vy[i]! + (near * wind.y + fallSpeed(size, settings) - flakes.vy[i]!) * blend;
     flakes.vx[i] = vx;
     flakes.vy[i] = vy;
 
     const nextX = x + vx * dt;
     const nextY = y + vy * dt;
-    const moving = wind.x !== 0 || wind.y !== 0;
-    if (lands(reachable, x, y, nextX, nextY, moving)) {
-      spawn(flakes, i, view, view.y - EDGE, air, settings, random);
-    } else {
-      carryOn(flakes, i, nextX, nextY, view, moving, random);
+    const far = full < FAR_SIZE;
+    const landed = lands(reachable, x, y, nextX, nextY, moving, far);
+    // When the weather has thinned, those too many are not replaced as they land or leave.
+    if (flakes.count > wanted && (landed || !within(view, nextX, nextY))) {
+      remove(flakes, i);
+      continue;
     }
+    if (landed) spawn(flakes, i, view, view.y - EDGE, air, settings, random);
+    else carryOn(flakes, i, nextX, nextY, view, moving, random);
+    flakes.hidden[i] = far && isBehind(reachable, flakes.x[i]!, flakes.y[i]!) ? 1 : 0;
   }
+}
+
+function within(view: Rect, x: number, y: number): boolean {
+  const aside = x < view.x - EDGE || x >= view.x + view.width + EDGE;
+  return !aside && y >= view.y - EDGE && y < view.y + view.height + EDGE;
 }
 
 /**
@@ -95,15 +119,33 @@ function carryOn(
   else flakes.x[i] = view.x + random() * view.width;
 }
 
-/** Adds or drops flakes until there are as many as the view and the weather call for. */
-function matchCount(flakes: Flakes, view: Rect, air: FlakeAir, settings: Settings, random: () => number): void {
+function countFor(view: Rect, settings: Settings): number {
   const weather = settings.amount * (1 + STORM_FLAKES * settings.storm);
-  const wanted = Math.round(FLAKES_PER_PIXEL * view.width * view.height * weather);
-  const target = Math.min(wanted, flakes.x.length);
-  for (let i = flakes.count; i < target; i++) {
+  return Math.round(FLAKES_PER_PIXEL * view.width * view.height * weather);
+}
+
+/** Adds flakes all over the view until there are enough: at once in a new sky, gradually when the weather thickens. */
+function join(
+  flakes: Flakes,
+  wanted: number,
+  view: Rect,
+  air: FlakeAir,
+  settings: Settings,
+  random: () => number,
+): void {
+  const most = flakes.begun ? Math.ceil(flakes.count * MOST_JOINING) || 1 : wanted;
+  for (let left = Math.min(wanted - flakes.count, most); left > 0; left--) {
+    const i = flakes.count++;
     spawn(flakes, i, view, view.y + random() * view.height, air, settings, random);
+    if (flakes.begun) flakes.size[i] = 0;
   }
-  flakes.count = target;
+  flakes.begun ||= view.width * view.height > 0;
+}
+
+function remove(flakes: Flakes, i: number): void {
+  const last = --flakes.count;
+  const { x, y, vx, vy, size, fullSize, drift, phase, hidden } = flakes;
+  for (const values of [x, y, vx, vy, size, fullSize, drift, phase, hidden]) values[i] = values[last]!;
 }
 
 /** Puts a new flake at height `y`, already moving with the air. */
@@ -121,18 +163,17 @@ function spawn(
   flakes.x[i] = x;
   flakes.y[i] = y;
   flakes.size[i] = size;
+  flakes.fullSize[i] = size;
   flakes.phase[i] = random() * 2 * Math.PI;
+  flakes.drift[i] = DRIFT_LOW + (DRIFT_HIGH - DRIFT_LOW) * random();
+  flakes.hidden[i] = 0;
   air.velocityAt(x, y, wind);
-  flakes.vx[i] = nearness(size) * wind.x + ownDrift(i);
+  flakes.vx[i] = nearness(size) * wind.x + flakes.drift[i]!;
   flakes.vy[i] = nearness(size) * wind.y + fallSpeed(size, settings);
 }
 
 function fallSpeed(size: number, settings: Settings): number {
   return (FALL_BASE + FALL_PER_SIZE * size) * settings.fallSpeed;
-}
-
-function ownDrift(i: number): number {
-  return DRIFT_LOW + (DRIFT_HIGH - DRIFT_LOW) * ((i * GOLDEN_STEP) % 1);
 }
 
 /** A small flake is one further off, so the same wind carries it less far across the screen. */
@@ -150,7 +191,8 @@ function surfacesInView(surfaces: readonly Surface[], view: Rect): Surface[] {
 
 /**
  * Whether a flake moving from (fromX, fromY) to (x, y) comes to rest on something: down on a top, or, riding the wind,
- * into a side or underside. In still air it passes in front, as does one already inside, as after the page moved.
+ * into a side or underside. In still air it passes in front, as does one already inside, as after the page moved. A
+ * `far` one is behind the elements and lands on the ground alone.
  */
 function lands(
   surfaces: readonly Surface[],
@@ -159,8 +201,10 @@ function lands(
   x: number,
   y: number,
   moving: boolean,
+  far: boolean,
 ): boolean {
   for (const surface of surfaces) {
+    if (far && surface.kind !== 'ground') continue;
     if (!surface.active || x < surface.x - LIP || x > surface.x + surface.width + LIP) continue;
     // No top is lower than the rounded corners, so a flake already past them cannot cross it.
     if (fromY < surface.y + surface.radius + 1) {
@@ -171,6 +215,14 @@ function lands(
     if (moving && inside(surface, x, y) && !inside(surface, fromX, fromY)) return true;
   }
   return false;
+}
+
+/** Whether an element, or the snow lying on it, covers this point. */
+function isBehind(surfaces: readonly Surface[], x: number, y: number): boolean {
+  return surfaces.some((surface) => {
+    if (!surface.active || y >= surface.y + surface.height) return false;
+    return surface.field ? y > topAt(surface, x) : inside(surface, x, y);
+  });
 }
 
 function inside(surface: Surface, x: number, y: number): boolean {

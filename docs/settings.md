@@ -68,9 +68,9 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 |---|---|---|---|
 | `gravity` | 0.05 to 3 (step 0.01) × | `1` | How strongly balls and crumbs are pulled down. Low feels like the Moon: slow, high arcs and soft landings. High makes falls hard enough to break balls. |
 | `wind` | -300 to 300 (step 10) px/s | `0` | Wind from one side. It moves flakes, balls and lying snow. Negative blows left, positive right. A breeze only tilts flakes. From about 100 balls roll, and a gale strips snow. |
-| `gustiness` | 0 to 2 (step 0.1) × | `1` | How uneven the wind is. At 0 the wind is steady. Gusts can be seen crossing the page. It does nothing without wind or a storm. |
-| `storm` | 0 to 1 (step 0.05) | `0` | More flakes, faster piling and strong wind, all at once. At 1 there are five times the flakes and the pile grows three times as fast, while wind scours it off. |
-| `drift` | 0 to 4 (step 0.1) × | `1` | How much the wind moves lying snow. Heaps wander downwind and can blow off the edges. Needs a fair wind. At 0 lying snow ignores it. |
+| `gustiness` | 0 to 2 (step 0.1) × | `1` | How uneven the wind is. At 0 the wind is steady. Gusts can be seen crossing the page. In still air it only lets the flakes wander a little. |
+| `storm` | 0 to 1 (step 0.05) | `0` | More flakes, faster piling and strong wind, all at once. At 1 there are five times the flakes and the pile grows three times as fast, while wind scours it off. It gets up in about two seconds. |
+| `drift` | 0 to 4 (step 0.1) × | `1` | How much the wind moves lying snow. Heaps wander downwind, snow skates along them and streams off edges, and a steady wind brings more from beyond the page. Needs a fair wind. At 0 lying snow ignores it. |
 | `airDrag` | 0 to 20 (step 0.5) × | `1` | How strongly air slows balls and wind pushes balls and crumbs. Small balls feel it more than big ones. At 0 balls and crumbs fly as in empty space and ignore the wind. |
 | `timeScale` | 0 to 4 (step 0.1) × | `1` | Speed of the whole scene. Below 1× is slow motion, good for watching a ball break. At 0 nothing moves, not even what you drag. |
 | `theme` | auto, dark, light | `"auto"` | Snow colors for a dark or a light page. "auto" looks at the background behind the snow. "dark" gives off-white snow, "light" a bluish one. |

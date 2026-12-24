@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsdown';
+import { internalNames } from './internal-names.js';
 import manifest from './package.json' with { type: 'json' };
 
 // The script-tag file travels alone, so it carries its own licence notice.
@@ -20,7 +21,11 @@ export default defineConfig([
     entry: { 'powder-snow': 'src/script-tag.ts' },
     format: 'iife',
     globalName: 'PowderSnow',
-    minify: true,
+    minify: {
+      compress: true,
+      mangle: true,
+      mangleProps: { include: new RegExp(`^(?:${internalNames().join('|')})$`) },
+    },
     dts: false,
     // The ESM build above has already emptied dist.
     clean: false,

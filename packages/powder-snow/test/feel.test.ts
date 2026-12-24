@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { areaForRadius, heightOf } from '../src/geometry';
 import { CELL } from '../src/model';
 import type { World } from '../src/world';
-import { hand, makeWorld, run, totalSnow } from './helpers';
+import { hand, LONG, makeWorld, run, totalSnow } from './helpers';
 
 const GROUND = 0; // index of the ground in the scene
 const BOX = 1;
@@ -129,7 +129,7 @@ describe('a snowman in a storm', () => {
     ['on the box', 1, 640],
     ['on the ground', 0, 150],
   ] as const) {
-    it(`stands for a minute ${name}`, { timeout: 60_000 }, () => {
+    it(`stands for a minute ${name}`, LONG, () => {
       const world = makeWorld({ startDepth: 24, amount: 1 });
       run(world, 0.1);
       world.addSnowman(x, surface, 3, 1);

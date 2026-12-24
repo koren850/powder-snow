@@ -10,7 +10,8 @@ import type { Theme } from './theme';
 import { uprightOf, Wardrobe, type Worn } from './worn';
 
 const FOOTING_WIDTH = 0.85; // half the width of the snow over a resting ball's foot, in radii
-const FOOTING_HEIGHT = 0.15; // how far up the ball it reaches, in radii
+const FOOTING_HEIGHT = 0.12; // how far up the ball it reaches, in radii
+const FOOTING_EDGE = 0.3; // share of its width, at each side, over which its outline fades out towards the ball
 const FOOTING_DEPTH = 2; // px of snow under which there is nothing to sit in
 const TILT_SEEN = 0.03; // rad of rocking under which the flat is drawn level
 const SETTLED_FLAT = 0.08; // the flatness of a ball that has fully settled
@@ -49,26 +50,29 @@ function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Sur
   const left = Math.max(leftTop, outline);
   const right = Math.max(rightTop, outline);
   const height = FOOTING_HEIGHT * ball.radius * settled;
-  // The top of the mound, from the snow on the left to the snow on the right.
+  // The top of the mound, one low curve from the snow on the left to the snow on the right. The two handles make up
+  // three quarters of a curve's middle and its ends the rest, so this lays the middle `height` above the sole.
+  const crest = (sole - height - (left + right) / 8) / 0.75;
   const top = new Path2D();
   top.moveTo(ball.x - half, left + 1);
-  if (leftTop < outline && rightTop < outline) {
-    // Deep in snow, the ball is only parted from it by an even curve under it.
-    top.quadraticCurveTo(ball.x, 2 * sole - height - (left + right) / 2, ball.x + half, right + 1);
-  } else {
-    top.quadraticCurveTo(ball.x - 0.6 * half, sole - height * 2, ball.x, sole - height * 0.5);
-    top.quadraticCurveTo(ball.x + 0.6 * half, sole - height * 1.6, ball.x + half, right + 1);
-  }
+  top.bezierCurveTo(ball.x - 0.5 * half, crest, ball.x + 0.5 * half, crest, ball.x + half, right + 1);
   const mound = new Path2D(top);
   // Its underside passes just below the ball, however high the two ends are.
   mound.quadraticCurveTo(ball.x, 2 * (sole + height) - (left + right) / 2, ball.x - half, left + 1);
   context.fillStyle = theme.snow;
   context.fill(mound);
   if (theme.rim <= 0) return;
-  // On a light page the mound needs the same soft edge as the snow around it, or it reads as a sticker.
+  // On a light page the mound runs out of the soft edge of the snow beside it. In front of the ball, where a line would
+  // be read as part of the ball, there is none.
+  const clear = `${theme.shade}00`; // the shade is always given as #rrggbb
+  const edge = context.createLinearGradient(ball.x - half, 0, ball.x + half, 0);
+  edge.addColorStop(0, theme.shade);
+  edge.addColorStop(FOOTING_EDGE, clear);
+  edge.addColorStop(1 - FOOTING_EDGE, clear);
+  edge.addColorStop(1, theme.shade);
   context.save();
   context.globalAlpha = theme.rim;
-  context.strokeStyle = theme.shade;
+  context.strokeStyle = edge;
   context.lineWidth = 1;
   context.stroke(top);
   context.restore();

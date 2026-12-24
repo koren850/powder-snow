@@ -69,6 +69,18 @@ describe('random play', () => {
   }
 });
 
+describe('a wind that is set while all is still', () => {
+  it('gets up instead of waiting for something else to move', () => {
+    const world = makeWorld({ startDepth: 10, growth: 0 });
+    run(world, 20);
+    expect(world.resting).toBe(true);
+    world.setSettings({ ...world.settings, wind: 200 });
+    expect(world.resting).toBe(false);
+    run(world, 0.1);
+    expect(world.resting).toBe(false);
+  });
+});
+
 describe('frame rate', () => {
   function after(framesPerSecond: number): string {
     const world = makeWorld({ startDepth: 10, wind: 150, amount: 1, growth: 10 });
@@ -84,6 +96,17 @@ describe('frame rate', () => {
     const at60 = after(60);
     expect(after(30)).toBe(at60);
     expect(after(144)).toBe(at60);
+  });
+
+  it('runs one step for every frame of a 60 Hz screen, however roughly the browser tells the time', () => {
+    const world = makeWorld();
+    const random = createRandom(4);
+    for (let frame = 0; frame < 300; frame++) {
+      const age = world.age;
+      const shown = world.advance((15 + Math.floor(4 * random())) / 1000);
+      expect(shown).toBeGreaterThan(0.999); // the step just run, not the one before
+      expect(world.age - age).toBeCloseTo(STEP);
+    }
   });
 
   it('draws between steps, and drops what a stall left over', () => {

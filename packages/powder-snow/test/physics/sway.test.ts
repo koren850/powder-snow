@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { GRAIN } from '../../src/model';
 import type { World } from '../../src/world';
-import { hand, makeWorld, run, totalSnow } from '../helpers';
+import { hand, LONG, makeWorld, run, totalSnow } from '../helpers';
 import { ball, laySnow } from './scenes';
 
 const BOX = 1;
@@ -143,7 +143,7 @@ it('a snowman put down on the move, from the side, stays whole', () => {
   }
 });
 
-it('a gale sways a snowman and does not walk it', () => {
+it('a gale sways a snowman and does not walk it', LONG, () => {
   const world = standing();
   const x = world.balls.list[0]!.x;
   world.setSettings({ ...world.settings, wind: 300, storm: 1, gustiness: 2 });

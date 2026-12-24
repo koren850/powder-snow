@@ -3,7 +3,7 @@ import { chanceOf, clamp } from '../../math';
 import { GRAIN, GRAVITY, STEP } from '../../model';
 import { closestOnRounded, roundedTop } from '../../geometry';
 import type { Air, Ball, Grains, Ledger, Scene, Settings, Surface } from '../../model';
-import { driftRoom, DRIFTING_WIND } from '../../snow/drift';
+import { driftRoom, isBlowing } from '../../snow/drift';
 import { addSnow, columnAt, LIP, restingX, topAt } from '../../snow/field';
 import { emitGrain, removeGrain } from './grain-store';
 import { liftOf, rollLump, stepLying } from './lumps';
@@ -74,7 +74,7 @@ export function stepGrains(
   // Air drag couples a crumb to the wind, so with no air (airDrag 0) it flies freely.
   const blend = 1 - Math.exp((-dt * settings.airDrag) / RESPONSE_TIME);
   const fall = GRAVITY * settings.gravity * dt;
-  const blowing = settings.drift > 0 && (settings.storm > 0 || Math.abs(settings.wind) > DRIFTING_WIND);
+  const blowing = isBlowing(air, settings);
   // Blown onto a ground drift that can stand no higher, snow carries on off the page. Snow from a box would
   // otherwise pile up in its lee for as long as the storm lasts.
   const full = (surface: Surface, i: number): boolean => {

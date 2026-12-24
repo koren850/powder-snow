@@ -50,8 +50,11 @@ export interface SnowField {
   ceiling: Float64Array; // maximum allowed by balls above; Infinity when free
   flow: Float64Array; // px/s of a slide across the edge after each column, or SHAKEN
   flux: number; // snow lifted by the wind and not yet put down, px²
+  passing: Float32Array; // px²/s the wind last carried over each column, for drawing it
   awake: boolean; // may still slide
   version: number; // increases when the shape changes
+  before: Float64Array; // how high every column stood before the last step, for drawing between steps
+  versionBefore: number; // and the version that was
 }
 
 export interface Scene {
@@ -125,8 +128,12 @@ export interface Flakes {
   y: Float32Array;
   vx: Float32Array;
   vy: Float32Array;
-  size: Float32Array; // diameter in px before the flakeSize setting
+  size: Float32Array; // diameter in px before the flakeSize setting; one that has just joined is still growing
+  fullSize: Float32Array; // what it grows to
+  drift: Float32Array; // px/s sideways of its own
   phase: Float32Array; // where the flake is in its flutter, rad
+  hidden: Uint8Array; // 1 while it falls behind an element
+  begun: boolean; // the sky has been filled once
 }
 
 /** Crumbs: snow in the air. Unlike flakes, each carries an area that is conserved. */
@@ -163,17 +170,34 @@ export interface Mote {
   life: number; // s
 }
 
+/**
+ * Snow seen racing along in the wind. It is only a picture of what `SnowField.passing` carries, and holds no area.
+ * Only the first `count` entries are alive.
+ */
+export interface Streaks {
+  count: number;
+  x: Float32Array;
+  y: Float32Array;
+  vx: Float32Array;
+  vy: Float32Array;
+  life: Float32Array; // s left
+  home: (Surface | null)[]; // the surface it hops along; null once it has left it and floats
+}
+
 export interface Velocity {
   x: number;
   y: number;
 }
 
 export interface Air {
+  readonly average: number; // px/s sideways, as steady as the weather: no gusts, puffs or shelter
+  readonly travelled: number; // px the air has moved so far
   speedAt(x: number, y: number): number; // horizontal, px/s
 }
 
 /** The air as falling flakes feel it: light enough to follow it up, down and round. */
 export interface FlakeAir {
+  readonly average: number; // px/s, 0 in still air
   velocityAt(x: number, y: number, out: Velocity): void; // px/s
 }
 

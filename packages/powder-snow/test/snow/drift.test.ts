@@ -2,18 +2,23 @@ import { describe, expect, it } from 'vitest';
 import type { Air, Settings, Surface } from '../../src/model';
 import { drift } from '../../src/snow/drift';
 import { creep, slide } from '../../src/snow/settle';
-import { area, box, collector, cover, depthAt, ground, settings, steepestStep } from './surfaces';
+import { area, box, collector, cover, depthAt, ground, ledger, settings, steepestStep } from './surfaces';
+import { LONG, makeWorld, run } from '../helpers';
 
 const DT = 1 / 30;
 
-const steady = (speed: number): Air => ({ speedAt: () => speed });
+/** Air that only something passing by has stirred: on average it is calm, so it brings no snow from upwind. */
+const stirred = (speedAt: Air['speedAt']): Air => ({ average: 0, travelled: 0, speedAt });
+const steady = (speed: number): Air => stirred(() => speed);
+/** A wind over the whole page. */
+const windy = (speed: number): Air => ({ ...steady(speed), average: speed });
 
 /** Drift as the world runs it: with sliding every time and creep twice a second. */
 function blow(surface: Surface, seconds: number, air: Air, changes?: Partial<Settings>) {
   const fallen = collector();
   for (let call = 0; call < seconds / DT; call++) {
     slide(surface, settings(changes), fallen.spill);
-    drift(surface, DT, air, settings(changes), fallen.spill);
+    drift(surface, DT, air, settings(changes), fallen.spill, ledger());
     if (call % 15 === 0) creep(surface, 0.5);
   }
   return fallen;
@@ -42,7 +47,7 @@ describe('lying snow in the wind', () => {
   it('stays put in a breeze of 40', () => {
     const surface = moundOnGround();
     const before = Float64Array.from(surface.field!.depth);
-    for (let call = 0; call < 60 / DT; call++) drift(surface, DT, steady(40), settings(), collector().spill);
+    for (let call = 0; call < 60 / DT; call++) drift(surface, DT, steady(40), settings(), collector().spill, ledger());
     surface.field!.depth.forEach((depth, column) => expect(Math.abs(depth - before[column]!)).toBeLessThan(0.5));
   });
 
@@ -67,7 +72,7 @@ describe('lying snow in the wind', () => {
   it('piles up in shelter', () => {
     const surface = ground();
     surface.field!.depth.fill(20);
-    const sheltered: Air = { speedAt: (x) => (x > 600 && x < 750 ? 90 : 220) };
+    const sheltered = stirred((x) => (x > 600 && x < 750 ? 90 : 220));
     blow(surface, 20, sheltered);
     expect(depthAt(surface, 630)).toBeGreaterThan(24);
   });
@@ -87,9 +92,9 @@ describe('lying snow in the wind', () => {
     const surface = ground();
     surface.field!.depth.fill(20);
     const before = area(surface);
-    drift(surface, 1 / 30, steady(300), settings(), collector().spill);
-    drift(surface, 1 / 10, steady(-300), settings(), collector().spill);
-    drift(surface, 1 / 60, steady(0), settings(), collector().spill);
+    drift(surface, 1 / 30, steady(300), settings(), collector().spill, ledger());
+    drift(surface, 1 / 10, steady(-300), settings(), collector().spill, ledger());
+    drift(surface, 1 / 60, steady(0), settings(), collector().spill, ledger());
     expect(area(surface)).toBeCloseTo(before, 6);
   });
 
@@ -99,8 +104,8 @@ describe('lying snow in the wind', () => {
     loose.field!.depth.fill(20);
     firm.field!.depth.fill(20);
     firm.field!.firm.fill(20);
-    drift(loose, DT, steady(300), settings(), collector().spill);
-    drift(firm, DT, steady(300), settings(), collector().spill);
+    drift(loose, DT, steady(300), settings(), collector().spill, ledger());
+    drift(firm, DT, steady(300), settings(), collector().spill, ledger());
     expect(20 - firm.field!.depth[0]!).toBeLessThan((20 - loose.field!.depth[0]!) / 4);
   });
 
@@ -108,9 +113,10 @@ describe('lying snow in the wind', () => {
     const surface = ground();
     surface.field!.depth.fill(20);
     surface.field!.ceiling.fill(30, 200, 240);
-    const slowDownThere: Air = { speedAt: (x) => (x > 600 && x < 720 ? 60 : 250) };
+    const slowDownThere = stirred((x) => (x > 600 && x < 720 ? 60 : 250));
     // Drift alone: sliding may still move snow under a ball, up to its ceiling.
-    for (let call = 0; call < 5 / DT; call++) drift(surface, DT, slowDownThere, settings(), collector().spill);
+    for (let call = 0; call < 5 / DT; call++)
+      drift(surface, DT, slowDownThere, settings(), collector().spill, ledger());
     for (let column = 200; column < 240; column++) expect(surface.field!.depth[column]).toBeLessThan(20.5);
   });
 
@@ -119,15 +125,88 @@ describe('lying snow in the wind', () => {
     surface.field!.depth.fill(20, 0, 200);
     surface.field!.cap.fill(40).fill(0, 200, 240);
     // The wind drops there, so without the limit this is where all of the snow would go.
-    const lull: Air = { speedAt: (x) => (x > 600 && x < 720 ? 0 : 250) };
-    for (let call = 0; call < 5 / DT; call++) drift(surface, DT, lull, settings(), collector().spill);
+    const lull = stirred((x) => (x > 600 && x < 720 ? 0 : 250));
+    for (let call = 0; call < 5 / DT; call++) drift(surface, DT, lull, settings(), collector().spill, ledger());
     expect(Math.max(...surface.field!.depth.subarray(200, 240))).toBe(0);
   });
 
   it('is left alone when the drift setting is 0', () => {
     const surface = moundOnGround();
     const before = Float64Array.from(surface.field!.depth);
-    drift(surface, DT, steady(300), settings({ drift: 0 }), collector().spill);
+    drift(surface, DT, steady(300), settings({ drift: 0 }), collector().spill, ledger());
     expect(surface.field!.depth).toEqual(before);
+  });
+});
+
+describe('a wind that brings snow with it', () => {
+  const gale = settings({ wind: 220 });
+
+  function gust(surface: Surface, seconds: number, air: Air) {
+    const books = ledger();
+    const fallen = collector();
+    for (let call = 0; call < seconds / DT; call++) {
+      slide(surface, gale, fallen.spill);
+      drift(surface, DT, air, gale, fallen.spill, books);
+      if (call % 15 === 0) creep(surface, 0.5);
+    }
+    return { books, fallen };
+  }
+
+  it.each([1, -1])('takes nothing from the upwind end of an element (direction %d)', (direction) => {
+    const surface = box();
+    cover(surface, 20);
+    const before = area(surface);
+    const { books, fallen } = gust(surface, 30, windy(220 * direction));
+    expect(depthAt(surface, direction > 0 ? 344 : 952)).toBeGreaterThan(10);
+    expect(books.created).toBeGreaterThan(1000);
+    expect(area(surface) + fallen.total()).toBeCloseTo(before + books.created - books.lost, 5);
+  });
+
+  it('books what arrives and what goes on', () => {
+    const surface = ground();
+    surface.field!.depth.fill(20);
+    const before = area(surface);
+    const { books } = gust(surface, 10, windy(220));
+    expect(steepestStep(surface)).toBeLessThan(0.5);
+    expect(area(surface)).toBeCloseTo(before, 5);
+    expect(books.created).toBeGreaterThan(1000);
+    expect(books.lost).toBeCloseTo(books.created, 5);
+  });
+
+  it('leaves a crest on a gentle line, not down the face', () => {
+    const surface = ground();
+    const depth = surface.field!.depth;
+    depth.forEach((_, column) => (depth[column] = 14 + 40 * Math.exp(-(((column - 130) / 14) ** 2))));
+    gust(surface, 20, windy(220));
+    let steepest = 0;
+    // The face of the mound, which without the separated air stays steeper.
+    for (let column = 140; column < 200; column++) {
+      steepest = Math.max(steepest, (depth[column]! - depth[column + 1]!) / 3);
+    }
+    expect(steepest).toBeLessThan(0.3);
+  });
+});
+
+describe('a page left in a gale', () => {
+  it('does not sweep its ground up into a tower at the edge', LONG, () => {
+    const world = makeWorld({ wind: 220 });
+    run(world, 180);
+    const ground = world.scene.surfaces[0]!.field!;
+    // Without snow arriving from upwind, what left the upwind side stood 136 px high at the other by now.
+    expect(Math.max(...ground.depth)).toBeLessThan(100);
+  });
+
+  // Seed 1 on this page: 57 px here, 85 without the wind speeding up over a hill, 229 with no snow from upwind.
+  it.each([
+    ['storm', { storm: 1 }],
+    ['wind of 200', { wind: 200 }],
+  ])('leaves nothing bare and no high hill after three minutes of a %s', LONG, (_, weather) => {
+    const world = makeWorld({ startDepth: 20, ...weather });
+    run(world, 180);
+    for (const { kind, field } of world.scene.surfaces) {
+      const inner = Array.from(field!.depth.subarray(7, field!.columns - 7));
+      expect(inner.filter((depth) => depth < 1).length / inner.length).toBeLessThan(0.03);
+      if (kind === 'ground') expect(Math.max(...inner)).toBeLessThan(75);
+    }
   });
 });

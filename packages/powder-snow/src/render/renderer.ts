@@ -3,7 +3,8 @@ import type { Rect } from '../model';
 import type { World } from '../world';
 import { createBallPainter } from './balls-layer';
 import { createDustPainter } from './dust-layer';
-import { drawLumps, drawParticles } from './particles-layer';
+import { createParticlePainter } from './particles-layer';
+import { drawStreaks } from './streaks-layer';
 import { createSnowPainter } from './snow-layer';
 import type { Theme } from './theme';
 
@@ -23,6 +24,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   if (!context) return null;
   const snow = createSnowPainter();
   const balls = createBallPainter();
+  const particles = createParticlePainter();
   const drawDust = createDustPainter();
   let theme: Theme | null = null;
   let ratio = 1;
@@ -52,12 +54,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, canvas.width, canvas.height);
       context.setTransform(ratio, 0, 0, ratio, -view.x * ratio, -view.y * ratio);
-      drawLumps(context, world.grains, theme, alpha);
-      snow.draw(context, world.scene.surfaces, theme, world.settings);
+      particles.drawLumps(context, world.grains, theme, alpha);
+      snow.draw(context, world.scene.surfaces, theme, world.settings, alpha);
       const time = world.reducedMotion ? undefined : world.age;
       const { list, bonds } = world.balls;
       balls.draw(context, list, theme, world.settings, alpha, world.scene.surfaces, time, bonds);
-      drawParticles(context, world.flakes, world.grains, theme, world.settings, alpha);
+      drawStreaks(context, world.streaks, theme, alpha);
+      particles.draw(context, world.flakes, world.grains, theme, world.settings, alpha);
       drawDust(context, world.dust, theme, alpha);
     },
     destroy() {
