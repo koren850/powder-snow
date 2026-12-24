@@ -1,8 +1,21 @@
 /** All balls and their joints, and one step of their lives (architecture, section 4.2, steps 3 to 5). */
 import { GRAVITY } from '../model';
-import type { Air, Ball, Bond, BreakReason, Grip, Ledger, Pusher, Scene, Settings, Spill, WorldEvent } from '../model';
+import type {
+  Air,
+  Ball,
+  Bond,
+  BreakReason,
+  Grains,
+  Grip,
+  Ledger,
+  Pusher,
+  Scene,
+  Settings,
+  Spill,
+  WorldEvent,
+} from '../model';
 import { bondLoad, prepareBond, solveBond } from './bonds';
-import { checkImpact, crumble } from './breaking';
+import { checkImpact, crumble, type Broken, type Hit } from './breaking';
 import { findContacts } from './collide';
 import { rollUp, stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
@@ -35,13 +48,18 @@ export class BallSet {
   private readonly contacts: Contact[] = [];
   private contactCount = 0;
   private readonly lowestFirst: SettledBall[] = [];
-  private readonly broken = new Map<Ball, number>(); // with the sideways speed each had before the hit
-  private readonly markBroken = (ball: Ball): void => void this.broken.set(ball, ball.vx);
+  private readonly broken = new Map<Ball, Hit>(); // with the hardest hit on each
+  private readonly markBroken: Broken = (ball, hit) => {
+    if (hit.speed > (this.broken.get(ball)?.speed ?? 0)) this.broken.set(ball, hit);
+  };
   private readonly awakeBonds: Bond[] = [];
   private readonly snowmen = new SnowmanWatch();
   private nextId = 1;
 
-  constructor(random: () => number) {
+  constructor(
+    random: () => number,
+    private readonly grains: Grains, // where broken balls go
+  ) {
     this.random = random;
   }
 
@@ -144,8 +162,8 @@ export class BallSet {
     return found;
   }
 
-  breakApart(ball: Ball, reason: BreakReason, spill: Spill, events: WorldEvent[]): void {
-    this.crumbleAway(ball, ball.vx, reason, spill, events);
+  breakApart(ball: Ball, reason: BreakReason, events: WorldEvent[]): void {
+    this.crumbleAway(ball, null, reason, events);
   }
 
   /** Moves everything resting on a surface along with it, without giving it any speed. */
@@ -219,7 +237,7 @@ export class BallSet {
     const links = this.rest(dt);
     this.joints.form(this.contacts, this.contactCount, this.bonds, settings.stickiness, dt);
     this.joints.age(this.bonds, dt);
-    enforceLimits(this, settings, spill, events);
+    enforceLimits(this, settings, events);
     this.snowmen.announce(this.list, this.bonds, events);
     fallAsleep(this.settled(), links, scene);
   }
@@ -263,7 +281,7 @@ export class BallSet {
     const gravity = GRAVITY * settings.gravity;
     for (let i = 0; i < this.contactCount; i++) correctOverlap(this.contacts[i]!, h, gravity);
 
-    for (const [ball, vx] of this.broken) this.crumbleAway(ball, vx, 'impact', spill, events);
+    for (const [ball, hit] of this.broken) this.crumbleAway(ball, hit, 'impact', events);
     // Every substep, so that a rolling ball ploughs into loose snow before it can run up it like a ramp.
     stampBalls(this.list, scene, settings, spill);
   }
@@ -367,10 +385,10 @@ export class BallSet {
     }
   }
 
-  private crumbleAway(ball: Ball, vx: number, reason: BreakReason, spill: Spill, events: WorldEvent[]): void {
+  private crumbleAway(ball: Ball, hit: Hit | null, reason: BreakReason, events: WorldEvent[]): void {
     if (!this.list.includes(ball)) return;
     events.push({ type: 'break', x: ball.x, y: ball.y, radius: ball.radius, reason });
-    crumble(ball, vx, spill, this.random);
+    crumble(ball, hit, this.grains, this.random);
     this.remove(ball);
   }
 }

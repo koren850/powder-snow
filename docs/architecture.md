@@ -250,7 +250,15 @@ its whole radius, so a snowman stands in a gusty wind.
 A ball breaks when the speed change it takes in one hit exceeds
 `BREAK_SPEED · toughness · (14 / radius)^0.25`. For two balls the speed change is shared by mass, so a light ball
 cannot break a heavy one. Loose snow cushions a landing: use `sqrt(max(0, v² - 10000 · min(loose, radius / 2)))`.
-A broken ball becomes crumbs that carry exactly its area.
+A broken ball becomes crumbs that carry exactly its area. A hit one splashes where it touched: snow has almost no
+bounce, so the crumbs keep 0.7 of the ball's speed along the surface and fan out along it at 0.4 to 0.75 of the impact
+speed, 0.3 to 1.25 rad off it (less far off an upright face). Above 900 px/s only half of the extra speed throws; the
+rest crushes. Two balls that both break splash about their shared velocity; one that stands is what the other splashes
+on. A ball that breaks without a hit falls apart where it is.
+
+A crumb that flies into a ball from outside glances off it. One left too slow to glance off, or drifting up from
+below, passes in front, so none hangs on a ball. Snow that has hopped once and still finds no room, because balls lie
+there, goes to their feet.
 
 ### 4.4 Balls on soft snow
 
@@ -674,13 +682,13 @@ export class BallSet {
   readonly waiting: Map<number, { balls: Ball[]; bonds: Bond[] }>; // out of sight, by surface
   grip: Grip | null;
   pusher: Pusher | null;
-  constructor(random: () => number);
+  constructor(random: () => number, grains: Grains); // grains: where broken balls go
   add(x: number, y: number, area: number, vx?: number, vy?: number): Ball; // does not touch the ledger
   remove(ball: Ball): void;
   under(x: number, y: number, slack: number): Ball | null;
   grab(ball: Ball, x: number, y: number): void;
   release(): void;
-  breakApart(ball: Ball, reason: BreakReason, spill: Spill, events: WorldEvent[]): void;
+  breakApart(ball: Ball, reason: BreakReason, events: WorldEvent[]): void;
   carry(surfaceId: number, dx: number, dy: number): void;
   hide(surfaceId: number): void; // takes what rests there out of the world, frozen
   show(surfaceId: number): readonly Ball[]; // puts it back
@@ -725,7 +733,8 @@ export function stepGrains(
   scene: Scene,
   settings: Settings,
   ledger: Ledger,
-): void; // lands with addSnow
+  balls?: readonly Ball[],
+): void; // lands with addSnow; glances off balls
 ```
 
 Further files in `physics/`: `snow-contacts`, `joints`, `forces`, `rest`, `breaking`, `limits`, `placing`,
@@ -924,7 +933,7 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 32 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 33 kB today, so that check fails. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings

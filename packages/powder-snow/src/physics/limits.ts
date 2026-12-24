@@ -1,6 +1,6 @@
 /** How big, how many and how tall (architecture, section 4.6), and noticing that a snowman has been built. */
 import { areaForRadius } from '../geometry';
-import type { Ball, Bond, Settings, Spill, WorldEvent } from '../model';
+import type { Ball, Bond, Settings, WorldEvent } from '../model';
 import type { BallSet } from './balls';
 
 const CALM_STACK = 0.2; // s of calm before a loose ball counts towards the height of a stack
@@ -8,21 +8,21 @@ const SNOWMAN = 3; // balls that make a snowman
 const ROUNDING = 1; // px² over the largest size before it counts
 
 /** Breaks the balls that are one too many, too large, or too high in a stack. */
-export function enforceLimits(balls: BallSet, settings: Settings, spill: Spill, events: WorldEvent[]): void {
+export function enforceLimits(balls: BallSet, settings: Settings, events: WorldEvent[]): void {
   const largest = areaForRadius(settings.maxRadius) + ROUNDING;
   // Backwards, because breaking removes from the list.
   for (let i = balls.list.length - 1; i >= 0; i--) {
     const ball = balls.list[i]!;
     if (ball.held) continue; // nothing breaks in the hand
-    if (ball.area > largest) balls.breakApart(ball, 'size', spill, events);
+    if (ball.area > largest) balls.breakApart(ball, 'size', events);
     else if (ball.level > settings.maxStack && isStacked(ball, balls.bonds)) {
-      balls.breakApart(ball, 'stack', spill, events);
+      balls.breakApart(ball, 'stack', events);
     }
   }
   while (balls.list.length > settings.maxBalls) {
     const oldest = balls.list.find((ball) => !ball.held);
     if (!oldest) break;
-    balls.breakApart(oldest, 'limit', spill, events);
+    balls.breakApart(oldest, 'limit', events);
   }
 }
 

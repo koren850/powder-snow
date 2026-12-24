@@ -61,7 +61,7 @@ export class World implements HandContext {
     this.random = createRandom(seed);
     this.chosen = settings;
     this.settings = settings;
-    this.balls = new BallSet(createRandom(seed + 1));
+    this.balls = new BallSet(createRandom(seed + 1), this.grains);
     this.wind = new Wind(seed);
     this.hand = new Hand(this);
   }
@@ -118,7 +118,7 @@ export class World implements HandContext {
     wind.step(STEP, settings, scene.surfaces, this.balls.list);
     this.hand.step(STEP);
     this.balls.step(STEP, scene, wind, settings, this.spill, this.events, this.ledger);
-    stepGrains(this.grains, STEP, wind, scene, settings, this.ledger);
+    stepGrains(this.grains, STEP, wind, scene, settings, this.ledger, this.balls.list);
     if (this.isQuiet()) this.flakes.count = 0;
     else stepFlakes(this.flakes, STEP, this.view, wind, scene, settings, this.random);
     this.moveLyingSnow();

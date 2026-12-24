@@ -182,7 +182,7 @@ Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 | ---------------------- | --------------------------------------- |
 | Calm snow, one surface | about 1.2 ms per frame                  |
 | 60 balls in a blizzard | about 3.5 ms per frame (budget: 4 ms)   |
-| Download, gzipped      | 32 kB script tag, 32 kB in a Vite build |
+| Download, gzipped      | 33 kB script tag, 35 kB in a Vite build |
 | Run-time dependencies  | none                                    |
 
 It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a canvas drawn

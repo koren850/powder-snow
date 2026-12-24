@@ -624,10 +624,8 @@ describe('what every change keeps', () => {
     expect(restsAfterPlay({ growth: 0 })).toBe(true);
   });
 
-  const restsWhileGathering = restsAfterPlay({});
-
-  it.fails('MISS, now over 5 minutes: it also comes to rest within 20 s while snow is still gathering', () => {
-    expect(restsWhileGathering).toBe(true);
+  it('also comes to rest within 20 s while snow is still gathering', () => {
+    expect(restsAfterPlay({})).toBe(true);
   });
 
   it('an untouched page comes to rest while snow is still gathering', () => {

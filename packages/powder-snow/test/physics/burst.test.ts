@@ -1,0 +1,124 @@
+/** Where a broken ball's snow goes (architecture, section 4.6). */
+import { describe, expect, it } from 'vitest';
+import { closestOnRounded } from '../../src/geometry';
+import { STEP, type Ball } from '../../src/model';
+import { emitGrain } from '../../src/physics/air/grains';
+import type { World } from '../../src/world';
+import { makeWorld, run, totalSnow } from '../helpers';
+import { ball, surface } from './scenes';
+
+const STILL = { growth: 0 };
+
+/** Steps until something breaks, and then once more. */
+function breakOn(world: World): void {
+  for (let step = 0; step < 60 && world.events.length === 0; step++) world.step();
+  expect(world.events.map((event) => event.type)).toContain('break');
+  world.step();
+}
+
+const crumbs = (world: World) =>
+  Array.from({ length: world.grains.count }, (_, i) => ({
+    x: world.grains.x[i]!,
+    y: world.grains.y[i]!,
+    vx: world.grains.vx[i]!,
+    vy: world.grains.vy[i]!,
+  }));
+
+const meanSpeed = (world: World) =>
+  crumbs(world).reduce((sum, { vx, vy }) => sum + Math.hypot(vx, vy), 0) / world.grains.count;
+
+describe('a burst', () => {
+  it('flies faster after a harder hit', () => {
+    const after = (speed: number) => {
+      const world = makeWorld(STILL);
+      ball(world, 640, 400 - 17, 14, 0, speed);
+      breakOn(world);
+      return meanSpeed(world);
+    };
+    expect(after(700)).toBeGreaterThan(150);
+    expect(after(1500) / after(600)).toBeGreaterThan(1.5);
+  });
+
+  it.each([8, 14, 26])('of radius %i appears no higher than half a radius above what it hit', (radius) => {
+    const world = makeWorld(STILL);
+    ball(world, 640, 400 - radius - 3, radius, 0, 900);
+    for (let step = 0; step < 60 && world.events.length === 0; step++) world.step();
+    // Before the first flight: a crumb born this step has already moved once.
+    for (const crumb of crumbs(world)) expect(400 - (crumb.y - crumb.vy * STEP)).toBeLessThan(radius / 2 + 2);
+  });
+
+  it('leaves a low mound under a big ball, not a heap as tall as the ball', () => {
+    const world = makeWorld({ ...STILL, startDepth: 20 });
+    const before = Math.max(...surface(world, 1).field!.depth);
+    ball(world, 640, 400 - 20 - 26 - 40, 26, 0, 800);
+    breakOn(world);
+    run(world, 10);
+    expect(Math.max(...surface(world, 1).field!.depth) - before).toBeLessThan(52 - 4);
+  });
+
+  it('of a big ball thrown gently at the page side leaves no column over 80 px', () => {
+    for (const [y, speed] of [
+      [780, 600],
+      [600, 700],
+      [300, 900],
+    ] as const) {
+      const world = makeWorld(STILL);
+      ball(world, 29, y, 26, -speed);
+      breakOn(world);
+      run(world, 15);
+      expect(Math.max(...surface(world, 0).field!.depth)).toBeLessThan(80);
+    }
+  });
+
+  it.each([
+    ['the side of the box', 320 - 17, 450, 900],
+    ['the side of the page', 17, 700, -900],
+  ])('against %s leaves no crumb inside it, comes to rest, and leaves no tower', (_, x, y, vx) => {
+    const world = makeWorld(STILL);
+    ball(world, x, y, 14, vx);
+    breakOn(world);
+    const box = surface(world, 1);
+    run(world, 3);
+    for (const crumb of crumbs(world)) {
+      expect(closestOnRounded(box, box.radius, crumb.x, crumb.y).distance).toBeGreaterThan(-1);
+    }
+    run(world, 17);
+    expect(world.resting).toBe(true);
+    expect(Math.max(...surface(world, 0).field!.depth)).toBeLessThan(40);
+    expect(Math.abs(totalSnow(world) - (world.ledger.created - world.ledger.lost))).toBeLessThan(1);
+  });
+
+  it('leaves no crumb hopping for ever between balls that leave no room to land', () => {
+    const world = makeWorld(STILL);
+    for (const x of [600, 625, 650, 675]) ball(world, x, 400 - 13, 13);
+    run(world, 3);
+    for (let i = 0; i < 40; i++) {
+      emitGrain(world.grains, 595 + i * 2, 340, (i % 5) * 8 - 16, 0, 5);
+      world.ledger.created += 5;
+    }
+    run(world, 8);
+    expect(world.grains.count).toBe(0);
+  });
+
+  it('goes round a snowman, not through it', () => {
+    const world = makeWorld(STILL);
+    world.addSnowman(640, 1, 3, 1);
+    run(world, 3);
+    const snowman = world.balls.list.map(({ x, y, radius }) => ({ x, y, radius }));
+    const base = snowman[0]!;
+    const inside = (crumb: { x: number; y: number }, ball: Pick<Ball, 'x' | 'y' | 'radius'>) =>
+      Math.hypot(crumb.x - ball.x, crumb.y - ball.y) < ball.radius - 2;
+
+    world.events.length = 0;
+    ball(world, base.x - base.radius - 20, base.y - 6, 10, 1100);
+    breakOn(world);
+    let most = 0;
+    for (let step = 0; step < 1 / STEP; step++) {
+      most = Math.max(most, crumbs(world).filter((crumb) => snowman.some((one) => inside(crumb, one))).length);
+      world.step();
+    }
+    expect(most).toBeLessThan(world.balls.list.length * 3);
+    run(world, 19);
+    expect(world.resting).toBe(true);
+  });
+});
