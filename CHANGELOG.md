@@ -9,6 +9,8 @@ First version.
 - Calm air: flakes meander together, a passing hand stirs them gently, and the smallest fall behind elements and come out
   below. Storms get up and die down over a couple of seconds.
 - In a wind, lying snow skates along in streamers and streams off edges as spindrift, fed by snow from upwind.
+- A storm levels the snow on an element at about a third of a snowman's height, and leaves a low tail behind the snowman.
+- A rolling ball runs on the floor of its own track.
 - Lying snow moves as smoothly as balls on fast screens, and its edge on light pages is steady.
 - Snow slides with speed: a loaded face hangs until something touches it, then starts from rest, runs down and
   out, and stops.

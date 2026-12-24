@@ -2,11 +2,11 @@
  * Lying snow carried by the wind (architecture, section 4.9): the usual model for blowing sand and snow. Walking
  * downwind, the air carries a flux of snow that rises or falls towards what the wind can hold there.
  *
- * `field.flux` is the area (px²) lifted and not yet put down. It falls off an element's downwind end once there is
- * enough for a crumb.
+ * `field.flux` is the area (px²) lifted and not yet put down in a calm. It falls off an element's downwind end once
+ * there is enough for a crumb.
  *
  * In a wind that blows, the air arrives already carrying all it can, from snow upwind of the page: what arrives is
- * booked as created, and what only passes through leaves as lost. In a calm, when only a passing pointer stirs the
+ * booked as created, and what it carries off the downwind end leaves as lost. In a calm, when only a passing pointer stirs the
  * snow, the ground takes back upwind what it sent off downwind and nothing arrives.
  */
 import { heightOf } from '../geometry';
@@ -43,11 +43,11 @@ const TRAPPED = 0.5;
 // it dug a trench behind every drift.
 const WAKE_LENGTH = 150; // px
 const DRIFT_DEPTH = 1.4; // a drift stands this far above the natural depth, then the wind carries past it
-// A drift in the lee of a solid obstacle stops short of its top (Tabler 2003), where the wind reaches it.
-const LEE_HEIGHT = 0.7; // of the height of a ball or a snowman above the snow it stands in
+// The wind goes round a ball or a snowman, not only over it, and so leaves a low tail of snow behind it that runs out
+// along that same line, where a wall would have a drift nearly up to its top (Tabler 2003).
+const LEE_HEIGHT = 0.25; // of the height of that line above the snow in the open, chosen by eye
 const FIRM_SLOWNESS = 5; // pressed snow is lifted this many times slower
 const MIN_CRUMB = 4; // px² collected before snow drops off an element
-const WINDY_CRUMB = 16; // px² in a steady wind: crumbs as small as that, one after another, drew a dotted line
 const PROBES = 8; // places where the wind direction is sampled
 const VISIBLE = 0.001; // px; smaller changes need no repaint
 
@@ -85,11 +85,11 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
   let wide: Float64Array | null = null;
   let flux = blowing ? inflow : ground ? field.flux / dt : 0;
   let separation = -Infinity; // height of the line along which the air has left the surface
-  let lee = -Infinity; // height of the same line behind balls, and how high snow may drift under it
-  let leeLimit = Infinity;
+  let lee = -Infinity; // height of the same line behind balls
   let open = 0; // height of the last snow in the open
   let wake = 0; // share of its lifting that the air has yet to get back after that
   let largest = 0;
+  const half = Math.max(surface.width / 2, HILL_REACH * CELL);
 
   for (let step = 0; step < field.columns; step++) {
     const column = downwind === 1 ? step : field.columns - 1 - step;
@@ -98,9 +98,8 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     separation = Math.max(separation - SEPARATION * CELL, top);
     lee -= SEPARATION * CELL;
     if (field.ceiling[column]! < Infinity) {
-      const crown = field.roof[column]! - field.base[column]!;
-      if (crown > lee) [lee, leeLimit] = [crown, Math.max(open, open + LEE_HEIGHT * (crown - open))];
-    } else if (lee <= open) [lee, leeLimit, open] = [-Infinity, Infinity, top];
+      lee = Math.max(lee, field.roof[column]! - field.base[column]!);
+    } else if (lee <= open) [lee, open] = [-Infinity, top];
     const speed = Math.abs(air.speedAt(columnX(surface, column), columnTop(surface, column)));
     field.passing[column] = flux;
     // Too calm to lift even off a crest, and nothing to put down: skip the look around.
@@ -110,7 +109,9 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
       near = averagesWithin(heights, CREST_REACH);
       wide = averagesWithin(heights, HILL_REACH);
     }
-    let capacity = capacityOf(speed * crestAt(depth, near[column]!, wide[column]!), limit, settings);
+    // The snow on an element is itself a hill that the air has to climb, fastest from the middle on.
+    const raised = ground ? 0 : ((HILL_WIND * depth) / half) * Math.min(1, (step * CELL) / half);
+    let capacity = capacityOf(speed * crestAt(depth, near[column]!, wide[column]!, raised), limit, settings);
     if (blowing) {
       const still = TRAPPED * smoothstep(SEPARATION_SLACK, SEPARATION_DEPTH, separation - top);
       wake = Math.max(still, wake - CELL / WAKE_LENGTH);
@@ -120,7 +121,10 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     // A ball shelters what it stands on: nothing settles under it, and nothing is blown from under it.
     if (field.ceiling[column]! < Infinity) change = 0;
     else if (change > 0) change = liftable(field, column, change * (1 - wake), dt);
-    else change = Math.max(change, (-Math.min(driftRoom(field, column), Math.max(0, leeLimit - top)) * CELL) / dt);
+    else {
+      const inLee = lee > open ? open + LEE_HEIGHT * (lee - open) - top : Infinity; // px of room in the lee of a ball
+      change = Math.max(change, (-Math.min(driftRoom(field, column), Math.max(0, inLee)) * CELL) / dt);
+    }
 
     const depthChange = (change * dt) / CELL;
     field.depth[column] = Math.max(0, field.depth[column]! - depthChange);
@@ -129,16 +133,10 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     largest = Math.max(largest, Math.abs(depthChange));
   }
 
-  // What the air brought and still carries goes on its way; only what it took from here falls off the end.
-  const passed = Math.min(flux, inflow) * dt;
-  ledger.lost += passed;
-  if (ground) {
-    if (blowing) ledger.lost += flux * dt - passed;
-    else field.flux = flux * dt;
-  } else {
-    field.flux += flux * dt - passed;
-    if (field.flux >= (blowing ? WINDY_CRUMB : MIN_CRUMB)) blowOff(surface, downwind, air, spill);
-  }
+  // Snow this fine sinks so slowly that a wind carries it off the page before it comes down.
+  if (blowing) ledger.lost += flux * dt;
+  else field.flux = flux * dt + (ground ? 0 : field.flux);
+  if (!ground && field.flux >= MIN_CRUMB) blowOff(surface, downwind, air, spill);
   if (largest > VISIBLE) markChanged(field);
 }
 
@@ -147,11 +145,11 @@ function capacityOf(wind: number, limit: number, settings: Settings): number {
   return Math.min(MAX_CAPACITY, CAPACITY * (Math.max(0, wind - limit) / REFERENCE) ** 3) * settings.drift;
 }
 
-/** How much stronger the wind is on what sticks out, and weaker in a hollow. */
-function crestAt(top: number, near: number, wide: number): number {
+/** How much stronger the wind is on what sticks out, and weaker in a hollow. `raised` is the share a whole pile adds. */
+function crestAt(top: number, near: number, wide: number, raised: number): number {
   const crest = clamp((top - near) / CREST_HEIGHT, -0.5, 1);
   const hill = (HILL_WIND * (top - wide)) / (HILL_REACH * CELL);
-  return 1 + CREST_WIND * crest + clamp(hill, 0, FASTEST_ON_HILL);
+  return 1 + CREST_WIND * crest + clamp(Math.max(hill, raised), 0, FASTEST_ON_HILL);
 }
 
 /** The average height of the snow within `reach` columns of each column. */

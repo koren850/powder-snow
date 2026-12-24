@@ -7,6 +7,8 @@ import { Rows } from './rows';
 
 const SHELTER_STRENGTH = 0.75; // share of the wind stopped right behind an obstacle
 const RECOVERY_HEIGHTS = 5; // obstacle heights over which the wind comes back, as behind a snow fence
+// Air closes in again round the sides of a ball: the still wake of a sphere is about one and a half diameters long.
+const RECOVERY_DIAMETERS = 1.5;
 const REACH_HEIGHTS = 15; // obstacle heights after which the lee no longer matters
 const LEVEL_MARGIN = 2; // px; a ball and the snow it rests on count as level
 const WAKE_SPEED = 60; // px/s; a ball moving faster leaves no lee, and so can never fly into its own
@@ -40,18 +42,18 @@ export class Shelter {
       if (y <= surface.y + surface.radius || y > surface.y + surface.height) continue;
       const leeEdge = direction > 0 ? surface.x + surface.width : surface.x;
       // Only the strongest lee counts, so a row of obstacles never stops the wind completely.
-      factor = Math.min(factor, leeFactor((x - leeEdge) * direction, surface.height));
+      factor = Math.min(factor, leeFactor((x - leeEdge) * direction, surface.height, RECOVERY_HEIGHTS));
     }
     if (y < this.highest || y > this.lowest) return factor;
     for (const ball of this.restingBalls) {
       if (Math.abs(y - ball.y) > ball.radius + LEVEL_MARGIN) continue;
-      factor = Math.min(factor, leeFactor((x - ball.x) * direction - ball.radius, 2 * ball.radius));
+      factor = Math.min(factor, leeFactor((x - ball.x) * direction - ball.radius, 2 * ball.radius, RECOVERY_DIAMETERS));
     }
     return factor;
   }
 }
 
-function leeFactor(distance: number, height: number): number {
+function leeFactor(distance: number, height: number, recovery: number): number {
   if (distance <= 0 || distance > REACH_HEIGHTS * height) return 1;
-  return 1 - SHELTER_STRENGTH * Math.exp(-distance / (RECOVERY_HEIGHTS * height));
+  return 1 - SHELTER_STRENGTH * Math.exp(-distance / (recovery * height));
 }

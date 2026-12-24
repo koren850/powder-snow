@@ -27,7 +27,7 @@ const MOST_CRUMBS = 180; // of the 600 the world can hold, so that other snow in
 const KEPT_ALONG = 0.7; // share of the speed along the surface that the snow keeps: friction takes the rest
 const SPLASH = [0.5, 0.8] as const; // shares of the impact speed that crumbs leave the hit at, lumps to fine bits
 const ANGLE = [0.3, 1.25] as const; // rad off the surface, mostly low, so that the splash is a fan and not a bounce
-const UPRIGHT_DAMPING = 0.2; // share of the speed back off an upright face that is taken away, so snow drops near it
+const LEVELS_OFF = 0.35; // how much less than in proportion the speed along the surface grows towards the ball's rim
 const FULL_SPEED = 900; // px/s of impact above which more goes into crushing the snow than into throwing it
 const BEYOND_FULL = 0.5; // share of the speed above that which still throws
 const GOLDEN = 2.39996; // rad, the golden angle: pieces set out by it fill a disc evenly
@@ -148,10 +148,9 @@ function splash(
 ): void {
   const tangentX = -normalY;
   const tangentY = normalX;
+  // As in a jet that meets a wall, what arrives in the middle all but stays there and what is further out leaves the
+  // faster. The ball is spread out wider so, and its heap is highest where it hit.
   const across = clamp((fromX * tangentX + fromY * tangentY) / ball.radius, -1, 1);
-  // The more a piece is squeezed, the more of the full speed it gets however near the middle it was. How much is chance:
-  // all alike, they would leave either a cone where the ball hit or a gap.
-  const side = Math.sign(across) * Math.abs(across) ** random();
   const height = 1 + (fromX * normalX + fromY * normalY) / ball.radius; // radii above what was hit
 
   const impact = Math.min(speed, FULL_SPEED) + BEYOND_FULL * Math.max(0, speed - FULL_SPEED);
@@ -160,9 +159,9 @@ function splash(
   const burst = impact * pace * (SPLASH[0] + (SPLASH[1] - SPLASH[0]) * lightness * random() ** 0.3);
   const angle = ANGLE[0] + (ANGLE[1] - ANGLE[0]) * random() ** 1.2;
   const slid = KEPT_ALONG * ((vx - alongX) * tangentX + (vy - alongY) * tangentY);
-  const along = slid * pace + side * Math.cos(angle) * burst;
-  // Thrown back off an upright face, snow would sail far before it fell; most of it drops near the foot.
-  const off = Math.sin(angle) * burst * (1 - UPRIGHT_DAMPING * Math.abs(normalX));
+  const along = slid * pace + across * (1 + LEVELS_OFF * (1 - across * across)) * Math.cos(angle) * burst;
+  // Off an upright face snow comes back at anything from that speed to none: some of it just drops down along the face.
+  const off = Math.sin(angle) * burst * (1 - Math.abs(normalX) * random() ** 2);
 
   // Back to where the ball was as this step began: the crumbs still have all of it before them.
   const i = emitGrain(grains, ball.previousX + fromX, ball.previousY + fromY, vx, vy, area, kind);

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { GRAVITY, type Ball } from '../../src/model';
 import { findContacts } from '../../src/physics/collide';
+import { topAt } from '../../src/snow/field';
 import type { Contact } from '../../src/physics/solver';
 import { makeWorld, run } from '../helpers';
 import { ball, GROUND, laySnow, surface } from './scenes';
@@ -109,6 +110,26 @@ describe('a ball rolling freely', () => {
     const track = [...surface(world, 0).field!.depth].slice(100, 250);
     const steps = track.slice(1).map((depth, i) => Math.abs(depth - track[i]!));
     expect(Math.max(...steps)).toBeLessThan(1);
+  });
+
+  it.each([
+    [14, 260, {}],
+    [20, 400, {}],
+    [14, 260, { compaction: 1 }],
+  ])('of radius %i from %i px/s runs on the floor of its own track (%o)', (radius, speed, changes) => {
+    const world = makeWorld({ growth: 0, ...changes });
+    laySnow(world, 0, () => 20, loose);
+    const one = ball(world, 100, GROUND - 20 + 1 - radius, radius, speed);
+    one.spin = speed / radius;
+    run(world, 0.4);
+    while (Math.abs(one.vx) > 60) {
+      world.step();
+      const underside = one.y + one.radius;
+      // Before, the floor lay 3.3 px lower from just behind the ball on, as if it rolled along a ledge.
+      for (const behind of [0.5, 1, 1.5]) {
+        expect(Math.abs(topAt(surface(world, 0), one.x - behind * one.radius) - underside)).toBeLessThan(2);
+      }
+    }
   });
 
   for (const depth of [2, 14]) {

@@ -38,6 +38,28 @@ describe('snow against the side of the page', () => {
     expect(steepestNearWall(world)).toBeLessThan(45);
   });
 
+  it.each([1200, 1800])('rises as fast as a hand at %i px/s pushes it there, not all at once', (speed) => {
+    const world = makeWorld({ growth: 0 });
+    world.scene.surfaces[0]!.field!.depth.fill(40);
+    const pointer = hand(world);
+    let fastest = 0;
+    for (let push = 0; push < 3; push++) {
+      pointer.move(100, 600, 0);
+      run(world, 0.4);
+      pointer.move(100, 880, 0.2);
+      const steps = Math.round(1200 / speed / STEP);
+      for (let step = 1; step <= steps; step++) {
+        const before = groundDepths(world);
+        pointer.move(100 + (1200 * step) / steps, 880, STEP);
+        groundDepths(world).forEach((height, column) => (fastest = Math.max(fastest, height - before[column]!)));
+      }
+      run(world, 1);
+      pointer.move(1300, 600, 0.3);
+    }
+    // A bank as steep as snow lies passes at that pace. It was 48 and 57 px: the heap shot up as the bank reached it.
+    expect(fastest).toBeLessThan(1.35 * speed * STEP);
+  });
+
   it.each([0, 4, 14, 24, 40])('is not thrown back onto a box %i px from it, to stand there as a needle', (x) => {
     const world = makeWorld();
     world.setSurfaces([{ id: 1, x, y: 400, width: 300, height: 110, radius: 20, kind: 'surface', active: true }]);

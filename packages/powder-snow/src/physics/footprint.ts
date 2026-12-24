@@ -10,6 +10,7 @@ import {
   amountBelow,
   columnTop,
   columnX,
+  cutAbove,
   firmHeight,
   heightsOf,
   heightUnder,
@@ -49,9 +50,10 @@ const MASS_PER_AREA = 1.5; // a ball's mass is the cube of its radius, so a shar
 const HEAP_AHEAD = 2; // radii, the half width of the heap before a ball: broad, as it slides on ahead of it
 const SHELL = 0.01; // px that a ball is thick at least, where snow passes over its very edge
 const HEAP_SPREAD = 6; // px, the least half width of the heap pushed ahead
-const ROLL_LAYER = 4.7; // px of the track behind that sticks to a rolling ball that keeps all it touches
+const ROLL_LAYER = 4.7; // px of snow that sticks to a rolling ball that keeps all it touches
+const DIGS_IN = 0.15; // s in which a ball that starts to roll comes to peel all of that layer
 const STEEP_CLIMB = 0.15; // rise per px: climbing anything steeper, a ball leaves its track alone
-const ROLLING = 45; // px/s under which nothing sticks, or a ball rocking in place would wear a hole
+const ROLLING = 45; // px/s from which a full layer sticks; slower, ever less, or a ball rocking in place would wear a hole
 // The pick-up from which a rolling ball keeps all it presses; below it the share falls evenly to nothing. 0.75 is the
 // default, so that by default nothing is left lying in a rolling ball's way.
 const KEEPS_ALL = 0.75;
@@ -129,46 +131,57 @@ function keptShare(ball: Ball, ploughed: number, settings: Settings): number {
 }
 
 /**
- * A rolling ball peels a thin layer off the track it has just left, pressed or not. Taken from behind, so that the
- * snow under it stays as it is and it cannot dig itself in. The snow was at rest, so the ball slows as it takes it up.
+ * A rolling ball peels a thin layer off the snow, pressed or not, just where its front comes down on it, and so runs in
+ * the groove that it leaves. The snow was at rest, so the ball slows as it takes it up.
  */
 export function rollUp(balls: readonly Ball[], scene: Scene, settings: Settings): void {
-  for (const ball of balls) {
-    if (ball.asleep || ball.held || ball.level !== 1) continue;
-    const travel = ball.x - ball.previousX;
-    // Comes in gradually, or a ball slowing down would end its groove in a step.
-    const eagerness = clamp(Math.abs(travel) / (STEP * ROLLING) - 1, 0, 1);
-    // Downhill is where a ball grows best; only a groove behind a climbing ball would upset how it rolls back.
-    if (eagerness === 0 || ball.previousY - ball.y > STEEP_CLIMB * Math.abs(travel)) continue;
-    const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
-    if (!surface?.field) continue;
+  for (const ball of balls as readonly SettledBall[]) {
+    // The groove deepens no faster than the ball can come down into it, or it would find itself in the air.
+    ball.peeling = Math.min(peelingOf(ball), ball.peeling + STEP / DIGS_IN);
+    const surface = ball.peeling > 0 && scene.surfaces.find((candidate) => candidate.id === ball.support);
+    if (!surface || !surface.field) continue;
     // Where snow compacts, the track also gives what elsewhere is taken from the band the ball sinks into.
     const band = surface.field.yields > 0 ? sinkOf(ball.radius) : 0;
-    takeTrack(ball as SettledBall, surface, eagerness * (ROLL_LAYER + band) * settings.pickup, settings);
+    peel(ball, surface, ball.peeling * (ROLL_LAYER + band) * settings.pickup, settings);
   }
 }
 
-/** Every column the ball's tail passed in this step gives the same layer, so that a fast ball leaves no teeth. */
-function takeTrack(ball: SettledBall, surface: Surface, layer: number, settings: Settings): void {
+/** The share of a full layer that sticks to a ball. It comes in gradually, or a ball slowing down would meet a step. */
+function peelingOf(ball: Ball): number {
+  if (ball.asleep || ball.held || ball.level !== 1) return 0;
+  const travel = Math.abs(ball.x - ball.previousX);
+  // Downhill is where a ball grows best; only a groove behind a climbing ball would upset how it rolls back.
+  return ball.previousY - ball.y > STEEP_CLIMB * travel ? 0 : Math.min(1, travel / (STEP * ROLLING));
+}
+
+/**
+ * Takes the layer in the shape of the ball's front: where the ball is to stand after the next step all of it is gone,
+ * and further ahead as much as the outline has come down. So each column gives the same layer in the end, and only once.
+ */
+function peel(ball: SettledBall, surface: Surface, layer: number, settings: Settings): void {
   const field = surface.field!;
-  const direction = Math.sign(ball.x - ball.previousX);
-  const tail = direction * (ball.radius + CELL);
-  // On from where the last step left off: a ball that has just grown has a longer tail, which must not reach back into
-  // columns already picked up, or they would be dug twice.
-  let from = ball.previousX - tail;
-  const taken = (ball.tailX - from) * direction;
-  if (taken > 0 && taken < 2 * CELL) from = ball.tailX;
-  const to = direction * Math.max(direction * from, direction * (ball.x - tail));
-  ball.tailX = to;
-  const last = columnIndex(surface, to);
-  for (let column = columnIndex(surface, from) + direction; (last - column) * direction >= 0; column += direction) {
+  const travel = ball.x - ball.previousX;
+  const direction = Math.sign(travel);
+  const patch = Math.sqrt(2 * ball.radius * sinkOf(ball.radius));
+  const to = ball.x + travel + direction * patch;
+  // On from where it left off, even after a halt or a little rocking: peeled twice, a column would become a hole.
+  const isNear = Math.abs(ball.peeledTo - to) < ball.radius + 2 * Math.abs(travel);
+  const from = isNear ? ball.peeledTo : ball.x - travel;
+  if ((to - from) * direction <= 0) return;
+  ball.peeledTo = to;
+  /** Px that a column has given once the ball has come this far, `ahead` px short of it. */
+  const given = (ahead: number) => Math.max(0, layer - Math.max(0, ahead) ** 2 / (2 * ball.radius));
+  const last = columnIndex(surface, to + direction * Math.sqrt(2 * ball.radius * layer));
+  for (let column = columnIndex(surface, from); (last - column) * direction >= 0; column += direction) {
     if (column < 0 || column >= field.columns) continue;
-    const gained = growthOf(ball, Math.min(layer, field.depth[column]!) * CELL, settings);
+    const x = columnX(surface, column);
+    const due = given((x - to) * direction) - given((x - from) * direction);
+    const gained = growthOf(ball, Math.min(due, field.depth[column]!) * CELL, settings);
     if (gained <= NEGLIGIBLE) continue;
     // Packed snow holds more in each px of height, so it is cut less deep for the same amount.
     const fluffy = field.depth[column]! - field.packed[column]!;
     const cut = gained / CELL - Math.max(0, gained / CELL - fluffy) * field.give;
-    gather(ball, takeAbove(surface, column, columnTop(surface, column) + cut));
+    gather(ball, cutAbove(surface, column, columnTop(surface, column) + cut));
   }
 }
 
@@ -412,7 +425,7 @@ function pushAhead(ball: Ball, surface: Surface, area: number, ahead: boolean, s
   for (const side of sides) {
     const share = area / sides.length;
     // As broad as the ball that pushes it, or a heap pushed slowly stands up as a nub.
-    const spread = Math.max(HEAP_SPREAD, ahead ? HEAP_AHEAD * ball.radius : 0, Math.sqrt(2 * share));
+    const spread = Math.max(HEAP_SPREAD, ahead || ball.held ? HEAP_AHEAD * ball.radius : 0, Math.sqrt(2 * share));
     const x = restingX(surface, ball.x + side * (ball.radius + spread), steepness);
     const refused = addSnow(surface, x, share, spread);
     if (refused <= 0) continue;

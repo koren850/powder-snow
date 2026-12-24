@@ -26,6 +26,7 @@ export interface Pour {
   crown: number; // how flat it is: the crest stands REPOSE / crown of its length high, and no higher than `height`
   lean: number; // rise per px of the side against the face
   steepness: number; // the setting
+  highest?: Float64Array; // height to which each column can have risen by now
   length?: number; // px that the bank reaches, near enough to begin the search with; pourBank leaves what it found
 }
 
@@ -158,7 +159,8 @@ function gapUnder(surface: Surface, pour: Pour, column: number, length: number):
   const bow = crest * (1 - below * below * below);
   // Past the end of an element the bank goes on in the air, where nothing it lays ever stays.
   if (column < 0 || column >= columns) return bow;
-  const top = Math.min(before[column]! + bow, faceAt(surface, pour, column), ceiling[column]!);
+  const highest = pour.highest?.[column] ?? Infinity;
+  const top = Math.min(before[column]! + bow, faceAt(surface, pour, column), ceiling[column]!, highest);
   return Math.max(0, top - heightOf(field, column));
 }
 

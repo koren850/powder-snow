@@ -99,8 +99,10 @@ export function plough(
 ): number {
   const { speed, steepness = 1 } = motion;
   if (!surface.field) return 0;
+  const lastX = strokes.get(surface.field)?.x ?? x;
   const stroke = strokeAt(surface, x, y, radius, direction);
   const tool: Tool = { x, y, radius, speed, steepness };
+  const highest = reachableHeights(surface, stroke, tool, Math.abs(x - lastX));
   const { moved, fresh, deepest } = cutDisc(surface, tool, stroke, direction);
   if (moved <= 0) return 0;
 
@@ -109,7 +111,7 @@ export function plough(
   const sprayed = fresh * flying < MIN_CRUMB ? 0 : fresh * flying;
   const sides: readonly (-1 | 1)[] = direction === 0 ? [-1, 1] : [direction];
   for (const side of sides) {
-    const over = push(surface, stroke, tool, side, (moved - sprayed) / sides.length, spill);
+    const over = push(surface, stroke, tool, side, (moved - sprayed) / sides.length, spill, highest);
     if (over > 0) runOver(surface, stroke, tool, side, over, OVER_FLYING * flying, spill);
     if (sprayed > 0) {
       const crest = crestAhead(surface, x + side * radius, radius, side);
@@ -185,7 +187,15 @@ function thrownShare(speed: number | undefined, depth: number): number {
  * Lays what was cut in front of the disc, as far as the tool can carry it, and lets what lies past the end of an
  * element fall. Returns the snow that is too much for the tool.
  */
-function push(surface: Surface, stroke: Stroke, tool: Tool, direction: -1 | 1, area: number, spill: Spill): number {
+function push(
+  surface: Surface,
+  stroke: Stroke,
+  tool: Tool,
+  direction: -1 | 1,
+  area: number,
+  spill: Spill,
+  highest?: Float64Array,
+): number {
   if (area <= 0) return 0;
   const { x, y, radius, speed, steepness } = tool;
   const { uncut } = stroke;
@@ -201,6 +211,7 @@ function push(surface: Surface, stroke: Stroke, tool: Tool, direction: -1 | 1, a
     crown: CROWN + (HEAPED_CROWN - CROWN) * jam,
     lean: AGAINST_BLADE * (1 - jam) + REPOSE * jam,
     steepness,
+    highest,
     length: stroke.bank,
   };
   pour.area += shearFace(surface, pour, givesWay(jam));
@@ -215,6 +226,16 @@ function push(surface: Surface, stroke: Stroke, tool: Tool, direction: -1 | 1, a
   if (surface.kind === 'ground') return wanted - pour.area + left;
   if (left > 0) spillOverEnd(surface, direction, y, left, spill, speed);
   return wanted - pour.area;
+}
+
+/**
+ * How high every column can stand once the tool has come `way` px further into a bank that leans on the side of the page:
+ * snow there rises no faster than the front of a moving bank lifts it. In the open the bank's own shape sees to that.
+ */
+function reachableHeights(surface: Surface, stroke: Stroke, tool: Tool, way: number): Float64Array | undefined {
+  if (jammed(surface, stroke, tool, stroke.direction) === 0) return undefined;
+  const rise = REPOSE * tool.steepness * way;
+  return heightsOf(surface.field!).map((height) => height + rise);
 }
 
 /** How far ahead of the tool the bank reaches when it holds all that this can carry, px. */

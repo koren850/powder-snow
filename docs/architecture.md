@@ -271,7 +271,8 @@ A broken ball becomes debris that carries exactly its area (`physics/burst.ts`).
 round ball. In a hit ball it goes on at the ball's speed until it reaches what was hit (`air/pieces.ts`), so the near
 side splashes at once and the far side comes down behind it, 1 to 4 steps later. There it is thrown off:
 snow has almost no bounce, so the pieces keep 0.7 of the ball's speed along the surface and fan out along it, 0.3 to
-1.25 rad off it (less far off an upright face), to its own side of the middle. Above 900 px/s only half of the extra speed throws; the rest crushes.
+1.25 rad off it, to their own side of the middle: the further from it, the faster, as in a jet that meets a wall, so that
+the heap is highest where the ball hit. Off an upright face some of them just drop down along it. Above 900 px/s only half of the extra speed throws; the rest crushes.
 Two balls that both break splash about their shared velocity; one that stands is what the other splashes on. A ball
 that breaks without a hit falls apart where it is.
 
@@ -349,9 +350,10 @@ already been pressed. The rest is `loose`.
   it bursts.
 - Less than 0.1 px² of rest stays with the ball, unless it is full-grown. Pushed off the end of an element speck by
   speck, it would fall as a stream of crumbs.
-- A rolling ball also picks up a thin layer (up to `4.7 · pickup` px, coming in between 45 and 90 px/s) from the track
-  it has just left, pressed or not, except where it climbs more steeply than 0.15. Every column its tail passes gives
-  the same layer, once. Taken from behind, it cannot make the ball dig in.
+- A rolling ball also peels a thin layer (up to `4.7 · pickup` px, all of it from 45 px/s on) off the snow it comes to,
+  pressed or not, except where it climbs more steeply than 0.15. It takes it in the shape of its own front, so ball and
+  groove fit, and it runs on the floor of its track. The ball remembers how far it has peeled, so every column gives the
+  same layer once and it cannot dig itself in. The layer comes in over 0.15 s, no faster than the ball can drop.
 - When a ball grows, speed and spin drop so momentum is conserved (the new snow was at rest). This, more than rolling
   resistance, is what stops a ball on snow. A ball standing on something grows round its underside, not into it.
 
@@ -467,7 +469,8 @@ is a wind getting up or dying down (`Wind.average`); a new world starts in its w
 slower than 60 px/s cast shelter, the strongest lee wins, and an element's lee starts below its corner radius.
 
 - **Shelter:** downwind of an element or a ball of height `H`, at distance `d` up to `15 H` and level with it, the air
-  is multiplied by `1 - 0.75 · exp(-d / (5 H))`.
+  is multiplied by `1 - 0.75 · exp(-d / (5 H))`. Behind a ball, where the air also closes in from the sides, it is
+  `1.5 H` instead of `5 H`.
 - **Puffs:** a pointer faster than 100 px/s adds its sideways speed times `mouseWind` nearby (at most 300 px/s times
   `mouseWind`); it fades in 0.4 s. Puffs do not add up.
 - **Detour** (air/detour.ts): within one element height (24 to 120 px) of an element, the air goes over and under it and
@@ -519,7 +522,8 @@ depth -= change · dt / 3 ;  q += change
 In a wind of more than 40 px/s, the storm's share included, the page is not the whole world. The air arrives at each surface's
 upwind end already holding all it can at the wind there, from snow that lies beyond; what arrives is booked as created,
 and what of it is still carried at the downwind end goes on as lost. Without this the upwind end of everything was
-stripped bare within a minute. Only what an element lost itself falls off it as crumbs, 16 px² at a time. In a calm,
+stripped bare within a minute. Snow this fine sinks at 45 px/s, so what blows off the end of an element comes down
+beyond the page; only in a calm does it fall there as crumbs. In a calm,
 when only a passing pointer stirs the snow, nothing arrives: an element starts from nothing and the ground takes back
 upwind what it sent off downwind.
 
@@ -534,10 +538,13 @@ drift still has room, so it cannot pile without end.
 - Wind speeds up over a hill by about twice its height over its half-length (Jackson and Hunt 1975). That is what stops
   the drift in the lee of a box: after three minutes of a full storm it stands some 60 px high.
 - Less capacity in shelter means snow drops there: drifts.
-- A drift stands no higher than 1.4 times the natural depth, so where nothing can grow nothing drifts. Snow blown from an element onto a ground drift that is
-  full leaves the page.
-- The drift behind a ball or a snowman stops at 0.7 of its height above the snow in front of it: higher up the wind
-  reaches it (Tabler 2003).
+- A drift stands no higher than 1.4 times the natural depth, so where nothing can grow nothing drifts. Crumbs that fall from an element onto a
+  ground drift that is full leave the page.
+- The wind goes round a ball or a snowman, so the drift behind one is a low tail: it comes up to a quarter of a line that
+  falls 0.2 px per px from the crown. A wall would have a drift nearly up to its top (Tabler 2003).
+- The snow on an element is itself a hill: `hill` is at least `2 · depth / half its width` (at least 150 px), coming in
+  from the windward end to the middle. So a storm carries off more the deeper the snow lies, and a box of 656 px settles
+  at about 30 px, a third of a snowman, instead of filling up.
 - Within 24 px of a side that the wind blows against the air is held up, so what falls off the windward end drops down
   that side and is not blown back in.
 - It is exactly conserving, with the ledger. In a calm the ground's flux re-enters upwind, carried in `field.flux`;
@@ -694,6 +701,8 @@ video[controls], [contenteditable], [draggable=true], [data-snow-ignore]`, or an
   it has met. In 24 px of snow that is full after some 280 px. The surplus runs back over the disc in small slides and
   lies down behind it, part of it as crumbs when fast. At the side of the page the room ahead
   runs out. The nearer the pointer comes the less snow gives way to it, so it rides up over a heap that leans on the side.
+  Snow there rises at most `0.89 · steepness` px for each px the pointer comes nearer, as the front of a moving bank
+  does; what finds no room so soon runs back over the disc.
   Off the end of an element falls what the bank holds past it, no faster than the pointer goes: 0.45 of it as clods of
   about 160 px², the rest as crumbs.
 - A stab straight down parts the snow to both sides, unless the hand was just moving sideways.

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Air, Settings, Surface } from '../../src/model';
 import { resolveSettings } from '../../src/settings/resolve';
 import { drift } from '../../src/snow/drift';
+import { heightsOf } from '../../src/snow/field';
 import { creep, slide } from '../../src/snow/settle';
 import { area, box, collector, cover, depthAt, ground, ledger, settings, steepestStep } from './surfaces';
-import { LONG, makeWorld, run } from '../helpers';
+import { LONG, makeWorld, run, totalSnow } from '../helpers';
 
 const DT = 1 / 30;
 
@@ -209,6 +210,25 @@ describe('a page left in a gale', () => {
       expect(inner.filter((depth) => depth < 1).length / inner.length).toBeLessThan(0.03);
       if (kind === 'ground') expect(Math.max(...inner)).toBeLessThan(75);
     }
+  });
+});
+
+describe('a storm of two minutes', () => {
+  it.each([
+    ['storm', resolveSettings('claude-style', { amount: 0, storm: 1, startDepth: 20 })],
+    ['blizzard', resolveSettings('blizzard', { amount: 0 })],
+  ])('levels the snow on an element far below its snowman (%s)', LONG, (_, weather) => {
+    const world = makeWorld(weather);
+    world.addSnowman(520, 1, 3, 1);
+    run(world, 120);
+    const surface = world.scene.surfaces[1]!;
+    const crown = surface.y - Math.min(...world.balls.list.map((ball) => ball.y - ball.radius));
+    const heights = [...heightsOf(surface.field!)].sort((a, b) => a - b);
+    // Before, half of the box lay under 77 px of snow, and 95 px is all that the snowman has.
+    expect(heights[Math.floor(heights.length / 2)]).toBeLessThan(0.45 * crown);
+    expect(heights.at(-1)).toBeLessThan(0.75 * crown);
+    expect(heights[Math.floor(heights.length / 10)]).toBeGreaterThan(10);
+    expect(totalSnow(world)).toBeCloseTo(world.ledger.created - world.ledger.lost, 5);
   });
 });
 

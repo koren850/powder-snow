@@ -99,6 +99,33 @@ describe('a burst', () => {
     expect(grains.count).toBe(0);
   });
 
+  it('leaves its heap where it hit, not two with a hole between them', () => {
+    const holes = [500, 560, 620, 680, 740, 800].map((x) => {
+      const world = makeWorld({ ...STILL, startDepth: 14 });
+      const before = heightsOf(surface(world, 1).field!);
+      ball(world, x, 400 - 14 - 16 - 20, 16, 0, 800);
+      breakOn(world);
+      run(world, 7);
+      const heap = [...heightsOf(surface(world, 1).field!)].map((height, column) => height - before[column]!);
+      const deepest = Math.max(
+        ...heap.map((height, at) => Math.min(Math.max(...heap.slice(0, at + 1)), Math.max(...heap.slice(at))) - height),
+      );
+      return deepest / Math.max(...heap);
+    });
+    // The deepest hole as a share of the heap's height: 0.7 on average when all of the ball flew off to the sides.
+    expect(holes.reduce((sum, hole) => sum + hole, 0) / holes.length).toBeLessThan(0.5);
+  });
+
+  it('on an upright face lets some of its snow drop down along it', () => {
+    const world = makeWorld(STILL);
+    ball(world, 320 - 40, 450, 18, 1300);
+    breakOn(world);
+    run(world, 0.2);
+    const gaps = crumbs(world).map(({ x }) => 320 - x);
+    expect(Math.min(...gaps)).toBeLessThan(10);
+    expect(Math.max(...gaps)).toBeGreaterThan(40);
+  });
+
   it('leaves a low mound under a big ball, not a heap as tall as the ball', () => {
     const world = makeWorld({ ...STILL, startDepth: 20 });
     const before = Math.max(...surface(world, 1).field!.depth);

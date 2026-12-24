@@ -33,9 +33,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     wind: 120,
     storm: 0.7,
     gustiness: 1.1,
-    growth: 5,
-    // Any stronger and the storm strips elements bare faster than it can cover them.
-    drift: 0.6,
+    growth: 2, // about as much as the storm can level: any more, and it buries the elements within a minute
     startDepth: 16,
     compaction: 1,
   },
