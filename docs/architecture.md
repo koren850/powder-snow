@@ -244,8 +244,17 @@ Contacts are solved with accumulated impulses.
 | `MAX_LIFT`      | 120 px/s         | overlap is eased out without popping                                          |
 
 Two balls under 40 px/s of each other cling while `stickiness > 0` (rolling arm `0.65 r`), so that one set on
-another does not roll off before a joint forms; moving faster, `c` is 0.04. A base carrying others (flattened more than 9 %) has a rolling arm of
-its whole radius, so a snowman stands in a gusty wind.
+another does not roll off before a joint forms; moving faster, `c` is 0.04. A base has a rolling arm of its whole
+radius once it is flattened more than 9 %, or from the moment another ball is joined on top of it while it moves at
+under 20 px/s, so a snowman stands from the first and through a gusty wind. A ball resting on the highest ball a stack
+may have gets neither friction nor rolling arm from it, and slides off.
+
+**A blow crushes.** Snow that meets hard packs and locks where it met. A contact closing at over 90 px/s, and at over
+0.75 of the speed it slides at (1.25 on lying snow, which gives way), is stopped at once, with friction 1 and a
+rolling arm of `0.3 r` while the blow lasts. It also knocks a flat onto the ball: a rolling arm of at least `0.1 r` until it has turned
+4 radians. A landing on anything but a ball does this only to a ball that has touched another since it last slept or
+was held: what drops off a pile neither skids nor rolls far, and a ball tossed by itself keeps going. Nothing is
+crushed under a hand, or while `stickiness` is 0. The numbers are chosen by eye and by where dumped piles come to rest.
 
 A ball breaks when the speed change it takes in one hit exceeds
 `BREAK_SPEED · toughness · (14 / radius)^0.25`. For two balls the speed change is shared by mass, so a light ball
@@ -317,7 +326,8 @@ A ball counts as standing on another only within 60° of straight above it; furt
 adds no height to a stack and wears no face.
 
 Two balls get a bond when they touch, one within 32° of straight above the other, with relative speed under 40 px/s
-for 0.25 s. It is one joint that holds position and angle. Over 0.4 s the upper ball sinks 18 % of its radius into the lower one,
+for 0.05 s: wet grains freeze together at once. A pair whose joint has broken under load waits 0.25 s, unless the upper
+ball carries nothing and nothing presses from the side. No bond forms on the highest ball a stack may have. It is one joint that holds position and angle. Over 0.4 s the upper ball sinks 18 % of its radius into the lower one,
 so a snowman reads as one body and not as beads. A held ball does not turn inside a joint.
 
 `load = max(pull, shear) / (neck² S) + bending / (1.6 · neck³ S)`, with `neck = 0.55 · min(r1, r2)` and
@@ -341,8 +351,9 @@ A stack higher than `maxStack` collapses. Above `maxBalls` the oldest ball break
 
 ### 4.7 Sleeping
 
-Balls joined by contacts or bonds form a group, which rests on whatever any of them rests on. It sleeps when every member has speed and `spin · radius` under
-5 px/s for 0.5 s. It wakes on a moving ball or the pointer touching it, its surface moving or going, the snow under it
+Balls joined by contacts or bonds form a group, which rests on whatever any of them rests on. It sleeps when every member has stayed within 2 px of one place, and
+turned less than 2 px at its rim, for 0.5 s. Distance, not speed: a ball leaning on another on soft snow can tremble at
+several px/s for ever without going anywhere. It wakes on a moving ball or the pointer touching it, its surface moving or going, the snow under it
 dropping by 0.5 px, wind above its resting resistance, or a settings change.
 
 ### 4.8 Wind, one field

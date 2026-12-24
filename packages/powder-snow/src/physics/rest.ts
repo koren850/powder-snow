@@ -10,7 +10,10 @@ const FLAT_ALONE = 0.08; // share of the radius a calm ball settles
 const FLAT_LOADED = 0.14; // the same with others on top: weight shows
 const FLATTEN_RATE = 0.35; // share per second, so a ball is fully settled within half a second
 const ROUNDING_RATE = 1.4; // share per second; a ball set rolling is round again at once
-const CALM_SPEED = 5; // px/s of travel and of rim speed
+const CALM_SPEED = 5; // px/s of travel and of rim speed under which a ball settles flat
+// Sleep is judged by how far a ball has got, not by its speed: one leaning on another on soft snow trembles for ever
+// at several px/s without going anywhere.
+const CALM_REACH = 2; // px of travel, or of turning at the rim, that still counts as staying put
 const SLEEP_AFTER = 0.5; // s of calm
 const STEEP_ENOUGH = 0.5; // cosine of 60° from upright: a ball further to the side leans on, not stands on
 const SNOW_DROP = 0.5; // px the snow under a sleeping ball may sink before it wakes
@@ -63,8 +66,12 @@ function isOnTop(upper: Ball, lower: Ball): boolean {
 export function settle(balls: readonly SettledBall[], links: readonly Link[], dt: number): void {
   for (const ball of balls) {
     if (ball.asleep) continue;
+    if (!ball.held && hasStayed(ball)) ball.calmFor += dt;
+    else startCalm(ball);
+
+    ball.dent = Math.max(0, ball.dent - Math.abs(ball.spin) * dt);
+    // Flattening keeps to the speed of the moment: a ball that flattens while it creeps tips itself down a slope.
     const still = !ball.held && isStill(ball);
-    ball.calmFor = still ? ball.calmFor + dt : 0;
 
     const resting = ball.support >= 0 && ball.level === 1;
     const goal = resting ? (links.some((link) => link.lower === ball) ? FLAT_LOADED : FLAT_ALONE) : 0;
@@ -73,8 +80,23 @@ export function settle(balls: readonly SettledBall[], links: readonly Link[], dt
   }
 }
 
-function isStill(ball: Ball): boolean {
+export function isStill(ball: Ball): boolean {
   return Math.hypot(ball.vx, ball.vy) < CALM_SPEED && Math.abs(ball.spin) * ball.radius < CALM_SPEED;
+}
+
+/** Counts the calm afresh from where the ball is now. */
+export function startCalm(ball: SettledBall): void {
+  ball.calmFor = 0;
+  ball.stillX = ball.x;
+  ball.stillY = ball.y;
+  ball.stillAngle = ball.angle;
+}
+
+function hasStayed(ball: SettledBall): boolean {
+  return (
+    Math.hypot(ball.x - ball.stillX, ball.y - ball.stillY) < CALM_REACH &&
+    Math.abs(ball.angle - ball.stillAngle) * ball.radius < CALM_REACH
+  );
 }
 
 /** Puts to sleep every group of touching balls whose members have all been calm long enough. */
@@ -111,6 +133,7 @@ export function fallAsleep(balls: readonly SettledBall[], links: readonly Link[]
     if (ground === undefined) continue;
     ball.support = ground;
     ball.asleep = true;
+    ball.tumbled = false;
     ball.group = groups.get(ball.id)!;
     ball.restLine = snowLine(ball, scene);
     ball.vx = ball.vy = ball.spin = 0;

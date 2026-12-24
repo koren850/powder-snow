@@ -2,6 +2,7 @@
 import { areaForRadius } from '../geometry';
 import type { Ball, Bond, Settings, WorldEvent } from '../model';
 import type { BallSet } from './balls';
+import { isStill } from './rest';
 
 const CALM_STACK = 0.2; // s of calm before a loose ball counts towards the height of a stack
 const SNOWMAN = 3; // balls that make a snowman
@@ -28,7 +29,8 @@ export function enforceLimits(balls: BallSet, settings: Settings, events: WorldE
 
 /** A ball only flying past the top of a stack is not part of it. */
 function isStacked(ball: Ball, bonds: readonly Bond[]): boolean {
-  return ball.calmFor >= CALM_STACK || bonds.some((bond) => bond.a === ball);
+  // One on its way off the top is not calm yet, however little way it has made.
+  return (ball.calmFor >= CALM_STACK && isStill(ball)) || bonds.some((bond) => bond.a === ball);
 }
 
 export class SnowmanWatch {

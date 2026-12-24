@@ -1,12 +1,13 @@
 /** When joints form, how a fresh one settles upright, and when a leaning one lets go (architecture, section 4.6). */
-import type { Ball, Bond } from '../model';
+import type { Ball, Bond, Settings } from '../model';
 import { createBond } from './bonds';
-import { TOUCHING } from './shape';
+import { TOUCHING, type SettledBall } from './shape';
 import type { Contact } from './solver';
 
 const FORM_ANGLE = (32 * Math.PI) / 180; // from straight up; further out a ball rolls off instead
 const FORM_SPEED = 40; // px/s between the two; faster is still a collision
-const FORM_TIME = 0.25; // s of touching before they freeze together
+const FORM_TIME = 0.05; // s of touching before they freeze together: wet grains sinter at once
+const REFORM_TIME = 0.25; // the same for a pair that has been torn apart, so that it settles first
 const FRESH_TIME = 0.8; // s during which the upper ball can still be pressed into place
 const PRESS_RATE = 6; // 1/s towards the top
 const CALM_LOWER = 20; // px/s; a rolling lower ball does not press anything into place
@@ -42,7 +43,8 @@ export class Joints {
   }
 
   /** Freezes together the pairs that have lain one on the other long enough. */
-  form(contacts: readonly Contact[], count: number, bonds: Bond[], stickiness: number, dt: number): void {
+  form(contacts: readonly Contact[], count: number, bonds: Bond[], settings: Settings, dt: number): void {
+    const { stickiness, maxStack } = settings;
     [this.touching, this.touchingBefore] = [this.touchingBefore, this.touching];
     this.touching.clear();
     if (stickiness <= 0) return;
@@ -53,14 +55,18 @@ export class Joints {
       if (!b || gap > TOUCHING || a.held || b.held) continue;
       const upper = a.y < b.y ? a : b;
       const lower = a.y < b.y ? b : a;
+      if (lower.level >= maxStack) continue;
       if (angleFromUp(Math.atan2(upper.y - lower.y, upper.x - lower.x)) > FORM_ANGLE) continue;
       if (Math.hypot(a.vx - b.vx, a.vy - b.vy) >= FORM_SPEED) continue;
 
       const key = pairKey(a, b);
       const time = (this.touchingBefore.get(key) ?? 0) + dt;
-      // A plain stack has nothing pressing on it from the side, and freezes again at once, or it would fall.
-      const tears = wedged.has(a) || wedged.has(b) ? (this.torn.get(key) ?? 0) : 0;
-      const needed = FORM_TIME * PATIENCE ** tears;
+      const tears = this.torn.get(key) ?? 0;
+      // A plain stack has nothing pressing on it from the side, and waits no longer however often it has torn.
+      const patience = wedged.has(a) || wedged.has(b) ? PATIENCE ** tears : 1;
+      // One that tore in the middle of a tall stack settles first: caught mid-wobble, it would hold the stack askew.
+      const loose = patience === 1 && !(upper as SettledBall).carries;
+      const needed = tears === 0 || loose ? FORM_TIME : REFORM_TIME * patience;
       if (time < needed || bonds.some((bond) => pairKey(bond.a, bond.b) === key)) this.touching.set(key, time);
       else bonds.push(createBond(upper, lower));
     }

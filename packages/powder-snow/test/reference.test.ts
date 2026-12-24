@@ -562,12 +562,8 @@ describe('snowmen', () => {
   }
   const standing = threeByHand();
 
-  it.fails('MISS, now 10 of 12: a third ball set on two always makes a snowman', () => {
+  it('a third ball set on two always makes a snowman', () => {
     expect(standing).toBe(12);
-  });
-
-  it('a third ball set on two makes a snowman at least 10 times in 12', () => {
-    expect(standing).toBeGreaterThanOrEqual(10);
   });
 });
 

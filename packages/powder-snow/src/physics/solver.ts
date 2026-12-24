@@ -21,6 +21,7 @@ export interface Contact {
   bounce: number; // share of the closing speed given back
   surfaceId: number; // -1 for a ball or a side wall
   soft: boolean; // snow, corrected straight up
+  blow: boolean; // a landing that crushes the snow where the two meet
   closing: number; // px/s towards each other when found
   normalImpulse: number;
   tangentImpulse: number;
@@ -52,6 +53,9 @@ function solveNormal(contact: Contact, h: number, massA: number, massB: number):
     const into = -contact.a.vx * contact.normalX;
     if (into > 0) goal -= Math.min(into, SNOW_GIVE * Math.abs(contact.a.vx));
   }
+  // Stopped all at once, a hair early if need be: eased to a halt over two substeps, most blows would pass for two
+  // light touches, and only the force of a blow is what its grip and its drag are measured against.
+  if (contact.blow && gap <= closing * h) goal = Math.max(goal, 0);
   if (contact.bounce > 0 && closing > BOUNCE_SPEED && gap <= closing * h) goal = contact.bounce * closing;
 
   const wanted = contact.normalImpulse + (goal - separatingSpeed(contact)) / (massA + massB);

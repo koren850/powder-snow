@@ -1,7 +1,7 @@
 /** Finds what touches what. */
 import { closestOnRounded } from '../geometry';
 import { GRAVITY, type Ball, type Scene, type Settings, type Surface } from '../model';
-import { flatOf, soleOf, SUPPORTING_NORMAL } from './shape';
+import { flatOf, soleOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
 import { findSnowPoints } from './snow-contacts';
 import { separatingSpeed, type Contact } from './solver';
 
@@ -20,6 +20,17 @@ const CLING = 0.65; // snow on snow: a ball set gently on another stays up to 32
 const CLING_SPEED = 40; // px/s between two balls under which they cling
 // Gravity adds speed between substeps; under heavy gravity a bouncy ball would live off it and hop for ever.
 const QUIET_FALL = 0.025; // s of free fall whose speed is too little to bounce from
+// An impact crushes the snow where the two meet, and the broken grains lock together, as sticky snow does: what lands
+// neither skids nor rolls far. The speeds, angles and levers are chosen by eye and by where piles come to rest.
+const CRUSH_SPEED = 90; // px/s of closing; resting contacts and the bumps under a rolling ball stay below this
+const STEEP_ENOUGH_TO_CRUSH = 0.75; // closing over sliding: flatter than about 37° it skims and rolls on
+const STEEP_ON_SNOW = 1.25; // snow gives way, so there a ball ploughs on unless it came down steeply
+const CRUSH_FRICTION = 1;
+const CRUSH_ARM = 0.3; // lever of the crushed patch while the blow lasts, as a share of the radius
+// Such a blow also knocks a flat onto a ball, which holds it back until it has turned far enough to wear it off.
+const DENT_ARM = 0.1; // half-width of that flat as a share of the radius
+const DENT_TURN = 4; // radians
+const FOOT_SPEED = 20; // px/s above which a stack is under way and rolls
 const LOADED_FLAT = 0.09; // only a ball with others on top is flattened more than this
 
 interface Material {
@@ -68,16 +79,48 @@ class ContactList {
     contact.closing = Math.max(0, -separatingSpeed(contact));
     const quiet = contact.closing <= GRAVITY * this.settings.gravity * QUIET_FALL;
     contact.bounce = quiet ? 0 : this.settings.bounce;
+    contact.blow = false;
+    if (b && gap <= TOUCHING) (a as SettledBall).tumbled = (b as SettledBall).tumbled = true;
+    if (onFullStack(a, b, this.settings)) {
+      // Nothing clings on top of the highest stack allowed, or it would stay there only to break.
+      contact.rollArm = 0;
+      contact.friction = 0;
+    } else if (this.settings.stickiness > 0 && isBlow(contact)) {
+      contact.blow = true;
+      (a as SettledBall).dent = DENT_TURN;
+      if (b) (b as SettledBall).dent = DENT_TURN;
+      contact.friction = Math.max(contact.friction, CRUSH_FRICTION * this.settings.friction);
+      contact.rollArm = Math.max(contact.rollArm, CRUSH_ARM * Math.min(a.radius, b?.radius ?? a.radius));
+    }
     contact.normalImpulse = 0;
     contact.tangentImpulse = 0;
     contact.rollImpulse = 0;
   }
 }
 
+/** What lands on the highest ball a stack may have has to roll off it, or it would break there. */
+function onFullStack(a: Ball, b: Ball | null, settings: Settings): boolean {
+  if (!b) return false;
+  return (a.y < b.y ? b : a).level >= settings.maxStack;
+}
+
+/**
+ * A landing on another ball, or that of a ball which has tumbled off one: those are what would scatter a heap, while a
+ * ball tossed by itself keeps going. Not a ball running over a bump, and not one the hand presses against something.
+ */
+function isBlow(contact: Contact): boolean {
+  const { a, b, normalX, normalY, closing } = contact;
+  if (closing <= CRUSH_SPEED || a.held || b?.held) return false;
+  if (!b && !(a as SettledBall).tumbled) return false;
+  const along = (a.vx - (b ? b.vx : 0)) * normalY - (a.vy - (b ? b.vy : 0)) * normalX;
+  return closing > (contact.soft ? STEEP_ON_SNOW : STEEP_ENOUGH_TO_CRUSH) * Math.abs(along);
+}
+
 function groundArm(ball: Ball, material: Material): number {
   // A loaded base has frozen into what it stands on, so a snowman stands through a gusty gale.
-  if (flatOf(ball) > LOADED_FLAT) return ball.radius;
-  return (isResting(ball) ? material.roll.resting : material.roll.moving) * ball.radius;
+  if (flatOf(ball) > LOADED_FLAT || isLoadedFoot(ball as SettledBall)) return ball.radius;
+  const arm = isResting(ball) ? material.roll.resting : material.roll.moving;
+  return ((ball as SettledBall).dent > 0 ? Math.max(arm, DENT_ARM) : arm) * ball.radius;
 }
 
 function ballArm(a: Ball, b: Ball, settings: Settings): number {
@@ -85,6 +128,11 @@ function ballArm(a: Ball, b: Ball, settings: Settings): number {
   const gentle = Math.hypot(a.vx - b.vx, a.vy - b.vy) < CLING_SPEED;
   if (gentle && settings.stickiness > 0) return CLING * radius;
   return BALL_ROLL * radius * settings.rollingDrag;
+}
+
+/** One that has another frozen on it stands firm from that moment, long before it has flattened. */
+function isLoadedFoot(ball: SettledBall): boolean {
+  return ball.carries && Math.hypot(ball.vx, ball.vy) < FOOT_SPEED;
 }
 
 function isResting(ball: Ball): boolean {

@@ -25,6 +25,12 @@ export interface SettledBall extends Ball {
   group: number; // balls that fell asleep together share this and wake together
   restLine: number; // world y of the snow that held it when it fell asleep
   tailX: number; // world x up to which a rolling ball has picked up its track
+  carries: boolean; // another ball is frozen on top of this one
+  tumbled: boolean; // it has touched another ball since it last lay asleep or was in the hand
+  stillX: number; // where it was when it was last seen to move, and its angle there
+  stillY: number;
+  stillAngle: number;
+  dent: number; // radians it has yet to turn to wear off a flat knocked onto it, which hampers its rolling
 }
 
 /** How far a ball presses into loose snow before the snow holds it. */

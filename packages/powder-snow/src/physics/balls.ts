@@ -90,6 +90,12 @@ export class BallSet {
       group: 0,
       restLine: 0,
       tailX: 0,
+      carries: false,
+      tumbled: false,
+      stillX: x,
+      stillY: y,
+      stillAngle: 0,
+      dent: 0,
     };
     setBallArea(ball, area);
     this.list.push(ball);
@@ -132,6 +138,8 @@ export class BallSet {
     ball.held = true;
     ball.support = -1;
     ball.level = 1;
+    (ball as SettledBall).dent = 0; // the hand packs it round again
+    (ball as SettledBall).tumbled = false;
     this.grip = { ball, goalX: ball.x, goalY: ball.y, offsetX: x - ball.x, offsetY: y - ball.y };
   }
 
@@ -235,11 +243,17 @@ export class BallSet {
     this.removeFallen(scene, ledger);
 
     const links = this.rest(dt);
-    this.joints.form(this.contacts, this.contactCount, this.bonds, settings.stickiness, dt);
+    this.joints.form(this.contacts, this.contactCount, this.bonds, settings, dt);
     this.joints.age(this.bonds, dt);
+    this.markCarriers();
     enforceLimits(this, settings, events);
     this.snowmen.announce(this.list, this.bonds, events);
     fallAsleep(this.settled(), links, scene);
+  }
+
+  private markCarriers(): void {
+    for (const ball of this.settled()) ball.carries = false;
+    for (const { b } of this.bonds) (b as SettledBall).carries = true;
   }
 
   private settled(): SettledBall[] {
