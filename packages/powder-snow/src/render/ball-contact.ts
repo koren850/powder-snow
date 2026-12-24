@@ -2,6 +2,7 @@
  * The soft shadow where a ball comes close to what is under it. It only colours what is already drawn, snow or a lower
  * ball, so it seats a ball in the snow and parts it from the one it sits on, and never darkens the bare page.
  */
+import { heightOf } from '../geometry';
 import { CELL, type Ball, type Surface } from '../model';
 import { createSoftDot } from './textures';
 import type { Theme } from './theme';
@@ -21,7 +22,7 @@ export function gapBelow(ball: Ball, balls: readonly Ball[], surfaces: readonly 
     if (!field || !surface.active) continue;
     const column = Math.floor((ball.x - surface.x - field.start) / CELL);
     if (column < 0 || column >= field.columns) continue;
-    const top = surface.y + field.base[column]! - field.depth[column]!;
+    const top = surface.y + field.base[column]! - heightOf(field, column);
     // A surface well above the sole is not under the ball: the ball is in front of it or below it.
     if (top > sole - ball.radius) gap = Math.min(gap, top - sole);
   }

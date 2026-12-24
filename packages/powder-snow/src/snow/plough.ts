@@ -1,7 +1,8 @@
 /** The pointer sweeping snow aside (architecture, section 5). */
+import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY, type Spill, type Surface } from '../model';
-import { addSnow, columnAt, columnX, LIP, takeAbove, topAt } from './field';
+import { addSnow, columnAt, columnX, heightsOf, LIP, takeAbove, topAt } from './field';
 import { bankArea, pourBank } from './heap';
 
 // The share of the cut snow that flies, at spray 1. What decides it is v² / (g d): the energy of the moving snow
@@ -29,7 +30,7 @@ const LONGEST_JUMP = 4; // radii between two cuts of one stroke
 interface Stroke {
   direction: -1 | 1;
   x: number;
-  before: Float64Array; // the depths as the stroke found them
+  before: Float64Array; // the heights as the stroke found them
   uncut: Float64Array; // and how much of that the pointer has not yet cut
 }
 
@@ -90,7 +91,7 @@ function strokeAt(surface: Surface, x: number, radius: number, direction: -1 | 0
     Math.abs(x - stroke.x) > LONGEST_JUMP * radius ||
     (direction !== 0 && direction !== stroke.direction)
   ) {
-    stroke = { direction: direction || 1, x, before: field.depth.slice(), uncut: field.depth.slice() };
+    stroke = { direction: direction || 1, x, before: heightsOf(field), uncut: heightsOf(field) };
     strokes.set(field, stroke);
   }
   stroke.x = x;
@@ -121,7 +122,7 @@ function push(
     from: front,
     direction,
     area,
-    floor: surface.field!.depth[under]!,
+    floor: heightOf(surface.field!, under),
     before,
     height: bankHeight(surface, before, front, direction, area, steepness),
     lean: AGAINST_BLADE,
@@ -187,13 +188,13 @@ function cutDisc(
     // A pointer wholly inside the element is not touching the snow on top of it.
     if (y - half >= base) continue;
     const floor = surface.kind === 'ground' ? base - before[column]! + DEEPEST_BITE : Infinity;
-    const lay = field.depth[column]!;
+    const lay = heightOf(field, column);
     const taken = takeAbove(surface, column, Math.min(y + half, floor));
     if (taken <= 0) continue;
     moved += taken;
-    fresh += Math.max(0, Math.min(lay, uncut[column]!) - field.depth[column]!) * CELL;
+    fresh += Math.max(0, Math.min(lay, uncut[column]!) - heightOf(field, column)) * CELL;
     deepest = Math.max(deepest, Math.min(lay, uncut[column]!));
-    uncut[column] = Math.min(uncut[column]!, field.depth[column]!);
+    uncut[column] = Math.min(uncut[column]!, heightOf(field, column));
   }
   return { moved, fresh, deepest };
 }

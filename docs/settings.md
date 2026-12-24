@@ -26,6 +26,7 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 | `startDepth` | 0 to 60 (step 1) px | `0` | Snow that is already there at the start. At 0 the page starts bare. Raising it later adds snow, lowering it removes none. Never more than a pile can hold. |
 | `steepness` | 0.2 to 4 (step 0.1) × | `1` | How steep a heap can be before it slides. Low is like dry powder: heaps spread flat and the wind lifts them. High is like wet snow: walls stay standing. |
 | `snowColor` | CSS colour | `""` | Color of lying snow, snowballs and crumbs. Leave empty to follow the theme. Shading is added on top, so light colors look best. |
+| `compaction` | 0 to 3 (step 0.1) | `0` | How far snow gives way when balls press it. At 0 balls rest on top. Higher, they press craters and grooves into the snow, and deep snow saves what falls into it. |
 | `shading` | 0 to 4 (step 0.1) × | `1` | How strong the shadows and grain on the snow are. At 0 the snow is one flat color. High values show every slope and make balls look rounder. |
 
 ## Snowballs
@@ -77,10 +78,10 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 ## Presets
 
 - `claude-style`: Calm snow, after the holiday snow on claude.ai. The defaults.
-- `realistic`: A breeze, big flakes and brittle snowballs. Changes: amount 2.2, flakeSize 1.4, fallSpeed 1.8, flutter 2, wind 30, gustiness 1.5, growth 2, startDepth 10, shading 1.2, toughness 0.8, bounce 0.05, stickiness 1.3, maxStack 5, maxBalls 30.
-- `blizzard`: A driving storm that builds drifts while you watch. Changes: amount 6, flakeSize 1.2, fallSpeed 2, flutter 2, wind 120, storm 0.7, gustiness 1.1, growth 5, drift 0.6, startDepth 16.
-- `dry-powder`: Fine, loose snow that sprays and hardly sticks. Changes: amount 2.5, flakeSize 0.7, fallSpeed 0.6, flutter 3, wind 30, drift 1.2, steepness 0.4, startDepth 22, pickup 0.4, stickiness 0.2, toughness 0.5, spray 5, ploughSize 1.5.
-- `wet-snow`: Fat flakes and heavy snow, made for snowmen. Changes: amount 0.8, flakeSize 2.4, fallSpeed 2.2, flutter 0.5, steepness 2.2, startDepth 26, shading 1.2, pickup 0.95, stickiness 3, toughness 1.8, rollingDrag 1.5, drift 0.2, spray 0.3, maxStack 5.
-- `moon`: Grey dust, one sixth gravity and no air. Changes: gravity 0.17, airDrag 0, gustiness 0, drift 0, flutter 0, fallSpeed 0.3, flakeSize 1.6, amount 0.5, mouseWind 0, spray 3, startDepth 20, snowColor "#c3c3ca", shading 1.4, maxStack 6.
+- `realistic`: A breeze, big flakes and brittle snowballs. Changes: amount 2.2, flakeSize 1.4, fallSpeed 1.8, flutter 2, wind 30, gustiness 1.5, growth 2, startDepth 10, shading 1.2, toughness 0.8, bounce 0.05, stickiness 1.3, maxStack 5, maxBalls 30, compaction 1.
+- `blizzard`: A driving storm that builds drifts while you watch. Changes: amount 6, flakeSize 1.2, fallSpeed 2, flutter 2, wind 120, storm 0.7, gustiness 1.1, growth 5, drift 0.6, startDepth 16, compaction 1.
+- `dry-powder`: Fine, loose snow that sprays and hardly sticks. Changes: amount 2.5, flakeSize 0.7, fallSpeed 0.6, flutter 3, wind 30, drift 1.2, steepness 0.4, startDepth 22, pickup 0.4, stickiness 0.2, toughness 0.5, spray 5, ploughSize 1.5, compaction 2.
+- `wet-snow`: Fat flakes and heavy snow, made for snowmen. Changes: amount 0.8, flakeSize 2.4, fallSpeed 2.2, flutter 0.5, steepness 2.2, startDepth 26, shading 1.2, pickup 0.95, stickiness 3, toughness 1.8, rollingDrag 1.5, drift 0.2, spray 0.3, maxStack 5, compaction 0.6.
+- `moon`: Grey dust, one sixth gravity and no air. Changes: gravity 0.17, airDrag 0, gustiness 0, drift 0, flutter 0, fallSpeed 0.3, flakeSize 1.6, amount 0.5, mouseWind 0, spray 3, startDepth 20, compaction 1.5, snowColor "#c3c3ca", shading 1.4, maxStack 6.
 - `bouncy`: Pink snowballs like rubber, and nothing sticks. Changes: bounce 0.8, toughness 5, friction 1.4, rollingDrag 0.3, stickiness 0, maxBalls 30, startDepth 10, snowColor "#ffdbe7", flakeColor "#ffb8d0", flakeSize 1.8.
 - `quiet`: Just a background: not touchable, very light. Changes: interactive false, amount 0.5, flakeOpacity 0.7, growth 0.5, startDepth 8, gustiness 0.4, drift 0, mouseWind 0, groundDepth 0.

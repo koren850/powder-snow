@@ -29,6 +29,7 @@ export const SETTINGS = {
   startDepth: { group: 'Lying snow', type: 'number', min: 0, max: 60, step: 1, default: 0, unit: 'px' },
   steepness: { group: 'Lying snow', type: 'number', min: 0.2, max: 4, step: 0.1, default: 1, unit: '×' },
   snowColor: { group: 'Lying snow', type: 'color', default: '' },
+  compaction: { group: 'Lying snow', type: 'number', min: 0, max: 3, step: 0.1, default: 0 },
   shading: { group: 'Lying snow', type: 'number', min: 0, max: 4, step: 0.1, default: 1, unit: '×' },
 
   pickup: { group: 'Snowballs', type: 'number', min: 0, max: 1, step: 0.05, default: 0.75 },

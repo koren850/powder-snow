@@ -3,8 +3,12 @@
  * can hang on gives way, speeds up under gravity, is braked by friction, and stops at a gentler angle than it started.
  * Slopes are read from `depth`, so snow lies on a rounded end as it grew there.
  */
+import { heightOf } from '../geometry';
 import { CELL, GRAVITY, SHAKEN, type Settings, type SnowField, type Spill, type Surface } from '../model';
-import { columnTop, columnX } from './field';
+import { columnTop, columnX, shift, trim } from './field';
+
+// Read once: the test runner looks an import up again at every call, and these are the hottest loops.
+const height = heightOf;
 
 // Friction coefficients, that is rise per px. Cold dry snow heaps at 30 to 45 degrees, and grains start to slide
 // a few degrees above the angle at which they stop; how wide that gap is for snow was not found, so it is a choice.
@@ -62,21 +66,23 @@ function throwFrom(surface: Surface, settings: Settings, spill: Spill, downhill:
   const edge = fastestEdge(field, downhill);
   if (edge < 0) return;
   const column = downhill > 0 ? edge : edge + 1;
-  if (!((field.depth[column + downhill * FACE_BELOW] ?? 0) >= LEAST_FACE_DEPTH)) return;
+  const below = column + downhill * FACE_BELOW;
+  if (below < 0 || below >= field.columns || height(field, below) < LEAST_FACE_DEPTH) return;
   const area = Math.min(GRAIN_AREA * settings.spray, field.depth[column]! * CELL);
   field.depth[column]! -= area / CELL;
-  field.firm[column] = Math.min(field.firm[column]!, field.depth[column]!);
+  trim(field, column);
   const x = columnX(surface, column) + downhill * CELL;
   spill(x, columnTop(surface, column) - CELL, area, downhill * HOP_SHARE * speedAt(field, settings, edge));
   field.version++;
 }
 
 /** The edge where snow is running fastest towards `downhill`, if fast enough to throw off grains; otherwise -1. */
-function fastestEdge({ flow: speeds, depth, columns }: SnowField, downhill: -1 | 1): number {
+function fastestEdge(field: SnowField, downhill: -1 | 1): number {
+  const { flow: speeds, columns } = field;
   let fastest = -1;
   let speed = TUMBLE_SPEED;
   for (let edge = 0; edge < columns - 1; edge++) {
-    if (speeds[edge]! <= speed || (depth[edge]! - depth[edge + 1]!) * downhill <= 0) continue;
+    if (speeds[edge]! <= speed || (height(field, edge) - height(field, edge + 1)) * downhill <= 0) continue;
     fastest = edge;
     speed = speeds[edge]!;
   }
@@ -101,7 +107,7 @@ function sweep(field: SnowField, steepness: number, dt: number, direction: -1 | 
     const neighbour = Math.max(behind, step + 1 < edges ? speeds[edge + direction]! : 0);
     behind = before;
 
-    const difference = depth[edge]! - depth[edge + 1]!;
+    const difference = height(field, edge) - height(field, edge + 1);
     // Bare and level ground, which is most of a page.
     if (difference === 0) {
       speeds[edge] = 0;
@@ -131,16 +137,14 @@ function sweep(field: SnowField, steepness: number, dt: number, direction: -1 | 
       (FLOW_DEPTH * speed * dt) / CELL,
       ((slope - rest) * CELL) / 2, // what levels it that far, so snow never sloshes back
       depth[high]!,
-      field.ceiling[low]! - depth[low]!,
+      field.ceiling[low]! - height(field, low),
     );
     if (speed <= 0 || amount < NEGLIGIBLE) {
       speeds[edge] = 0;
       continue;
     }
     speeds[edge] = speed;
-    depth[high]! -= amount;
-    depth[low]! += amount;
-    field.firm[high] = Math.min(field.firm[high]!, depth[high]!);
+    shift(field, high, low, amount);
     moved = true;
   }
   return moved;

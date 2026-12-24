@@ -29,7 +29,7 @@ export function checkImpact(contact: Contact, h: number, scene: Scene, settings:
     checkCollision(contact, b, settings, broken);
     return;
   }
-  const speed = contact.soft ? cushioned(closing, contact, scene) : closing;
+  const speed = contact.soft ? cushioned(closing, contact, h, scene) : closing;
   if (takesTooMuch(a, speed, settings)) {
     const { normalX, normalY } = contact;
     const strength = strengthOf(a, settings);
@@ -73,10 +73,13 @@ function strengthOf(ball: Ball, settings: Settings): number {
 }
 
 /** Loose snow softens a landing. */
-function cushioned(speed: number, contact: Contact, scene: Scene): number {
+function cushioned(closing: number, contact: Contact, h: number, scene: Scene): number {
   const surface = scene.surfaces.find((candidate) => candidate.id === contact.surfaceId);
   const column = surface ? columnAt(surface, contact.a.x) : -1;
-  if (!surface?.field || column < 0) return speed;
+  if (!surface?.field || column < 0) return closing;
+  // Snow that gives way has been packed out of the ball's path (physics/crush.ts): it takes only the speed that the
+  // gap left cannot, where hard snow stops all of it.
+  const speed = surface.field.give > 0 ? Math.max(0, closing - Math.max(0, contact.gap) / h) : closing;
   const loose = surface.field.depth[column]! - surface.field.firm[column]!;
   return Math.sqrt(Math.max(0, speed * speed - CUSHION * Math.min(loose, contact.a.radius / 2)));
 }

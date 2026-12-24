@@ -210,8 +210,8 @@ crumbs are drawn at `position - velocity · STEP · (1 - alpha)`.
 
 1. Wind: advance the gusts and file which elements and slow balls cast shelter.
 2. Hand: plough, gather, move the grip goal.
-3. Balls, eight substeps: gravity and drag; grip; pointer push; find contacts; bonds; contacts (last, so nothing is
-   pushed through them); move; correct overlap.
+3. Balls, eight substeps: gravity and drag; grip; pointer push; pack snow that gives way; find contacts; bonds;
+   contacts (last, so nothing is pushed through them); move; correct overlap.
 4. Footprints, at the end of every substep: balls take the loose snow inside them and set the ceiling. Once per step,
    a fast ball ran up loose heaps as if they were ramps.
 5. Breaking, bonding, stack and ball limits, sleeping.
@@ -506,6 +506,27 @@ The ground gives 19, 90, 150 and 190 px at 5, 15, 25 and 35 minutes after it sta
 
 Falling flakes are decoration: they vanish where they land and add no snow. Depth has this one source.
 
+### 4.12 Snow that gives way (`physics/crush.ts`)
+
+With `compaction` above 0, a ball that is not held densifies the loose snow it presses. A column's `depth` stays the
+**amount** of snow, so the ledger does not change; `packed` of it has been densified and the column **stands**
+`depth - packed · give` high, with `give = compaction / (1 + compaction)`: at `compaction` 1, packed snow is twice as
+dense. Everything that asks how high snow is reads `heightOf`. At `compaction` 0, the default and `claude-style`,
+`give` is 0 and the height is the depth, bit for bit.
+
+- A falling ball (above 60 px/s) packs what its underside, slightly widened, is about to enter, and is braked by the
+  packed snow under its middle: the deceleration grows with the square of the depth, up to 40 g, and only ever slows
+  the fall. It never throws the ball back.
+- A ball lying still settles to `0.7 + 0.06 r` px, then presses no further, so it cannot dig. A rolling one levels the
+  snow just ahead and pays for it in speed; the groove stays.
+- A hard landing throws up to 3/4 of what it presses out of the crater (none below 100 px/s of fall): a rim on both
+  sides, and crumbs that leap from its lips when fast. Above 450 px/s it also raises a puff of powder. With `spray` 0
+  there are neither.
+- Impact breaking counts only the speed the gap cannot take, so deep powder saves a ball that hard snow breaks.
+- Slides, creep and flow move loose snow first. Packed snow that does move arrives packed, or it would stand taller
+  where it landed and slide back.
+- Growth fills by height, so a track closes again as snow falls.
+
 ## 5. Pointer
 
 The canvas receives no events. We listen on the target (the window for a page) and take a press only when it starts
@@ -601,6 +622,8 @@ export interface SnowField {
   base: Float64Array;         // how far the rounded top is below surface.y
   depth: Float64Array;        // all snow above the base
   firm: Float64Array;         // the pressed part of depth, never more than depth
+  packed: Float64Array;       // the densified part of depth, never more than firm (section 4.12)
+  give: number;               // share of its height that packed snow has lost
   cap: Float64Array;          // natural maximum depth
   ceiling: Float64Array;      // maximum allowed by balls above; Infinity when free
   flow: Float64Array;         // px/s of a slide across the edge after each column, or SHAKEN
@@ -652,6 +675,7 @@ export function noise(seed: number, x: number): number;            // smooth, -1
 export function radiusForArea(area: number): number;               // section 3.1
 export function areaForRadius(radius: number): number;
 export function roundedTop(width: number, radius: number, localX: number): number;  // px below the top edge
+export function heightOf(field: SnowField, column: number): number;              // section 4.12
 export function closestOnRounded(rect: Rect, radius: number, x: number, y: number):
   { normalX: number; normalY: number; distance: number };          // normal points out; distance < 0 inside
 
@@ -686,6 +710,11 @@ export function takeNear(surface: Surface, x: number, halfWidth: number, area: n
 export function totalArea(field: SnowField): number;
 export function columnX(surface: Surface, column: number): number; // world x of a column's middle
 export function markChanged(field: SnowField): void; // after writing depth or firm directly
+export function heightsOf(field: SnowField): Float64Array; // how high each column stands
+export function amountBelow(field: SnowField, column: number, height: number): number;
+export function trim(field: SnowField, column: number): void; // keeps firm and packed within depth
+export function packedIn(field: SnowField, column: number, amount: number): number;
+export function shift(field: SnowField, from: number, to: number, amount: number): void; // slides, packed as packed
 // capacity.ts
 export function setCapacity(
   surface: Surface,
@@ -727,6 +756,9 @@ export function bankArea(surface: Surface, before: Float64Array, from: number, d
 ### 6.4 `physics/` and `physics/air/`
 
 ```ts
+// crush.ts (section 4.12)
+export function crushSnow(balls: readonly Ball[], scene: Scene, settings: Settings, debris: Debris,
+  random: () => number, h: number): void;
 // solver.ts
 export interface Contact {
   a: Ball;
@@ -1034,7 +1066,7 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 43 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 45 kB today, so that check fails. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings

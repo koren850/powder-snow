@@ -1,4 +1,5 @@
 /** How deep the snow can get at each column (architecture, section 4.11). */
+import { heightOf } from '../geometry';
 import { noise, smoothstep } from '../math';
 import { CELL, type Settings, type Surface } from '../model';
 import { columnX, markChanged } from './field';
@@ -52,9 +53,9 @@ export function applyStartDepth(surface: Surface, settings: Settings): number {
   let created = 0;
   for (let column = 0; column < field.columns; column++) {
     const goal = Math.min(settings.startDepth, field.cap[column]!, field.ceiling[column]!);
-    const added = goal - field.depth[column]!;
+    const added = goal - heightOf(field, column);
     if (added <= 0) continue;
-    field.depth[column] = goal;
+    field.depth[column]! += added;
     created += added * CELL;
   }
   if (created > 0) markChanged(field);

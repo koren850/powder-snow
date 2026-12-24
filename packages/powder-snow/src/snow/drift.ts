@@ -5,9 +5,13 @@
  * `field.flux` is the area (px²) lifted and not yet put down. On the ground it blows back in from upwind; on an
  * element it falls off the downwind end once there is enough for a crumb.
  */
+import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, type Air, type Settings, type SnowField, type Spill, type Surface } from '../model';
-import { columnTop, columnX, markChanged } from './field';
+import { columnTop, columnX, markChanged, trim } from './field';
+
+// Read once: the test runner looks an import up again at every call, and these are the hottest loops.
+const height = heightOf;
 
 export const DRIFTING_WIND = 40; // px/s of average wind below which no lying snow moves
 const THRESHOLD = 45; // px/s of wind below which lying snow of steepness 1 stays put
@@ -50,7 +54,7 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
 
     const depthChange = (change * dt) / CELL;
     field.depth[column] = Math.max(0, field.depth[column]! - depthChange);
-    field.firm[column] = Math.min(field.firm[column]!, field.depth[column]!);
+    trim(field, column);
     flux += change;
     largest = Math.max(largest, Math.abs(depthChange));
   }
@@ -65,8 +69,8 @@ function crestAt(field: SnowField, column: number): number {
   const first = Math.max(0, column - CREST_REACH);
   const last = Math.min(field.columns - 1, column + CREST_REACH);
   let sum = 0;
-  for (let near = first; near <= last; near++) sum += field.depth[near]!;
-  const exposed = field.depth[column]! - sum / (last - first + 1);
+  for (let near = first; near <= last; near++) sum += height(field, near);
+  const exposed = height(field, column) - sum / (last - first + 1);
   return 1 + CREST_WIND * clamp(exposed / CREST_HEIGHT, -0.5, 1);
 }
 

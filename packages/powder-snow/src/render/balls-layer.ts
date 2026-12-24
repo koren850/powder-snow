@@ -1,4 +1,5 @@
 /** Draws balls and snowmen. */
+import { heightOf } from '../geometry';
 import { CELL, type Ball, type Bond, type Settings, type Surface } from '../model';
 import { createContactShadows, gapBelow, type Contact } from './ball-contact';
 import { flatLine } from './ball-shape';
@@ -33,9 +34,11 @@ function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Sur
   if (!field || settled <= 0 || ball.level !== 1) return;
   const half = FOOTING_WIDTH * ball.radius;
   const sole = ball.y + ball.radius * (1 - ball.flat);
+  // A ball that has packed the snow under it sits in its own hollow, which holds it without a mound.
+  if ((field.packed[Math.floor((ball.x - surface.x - field.start) / CELL)] ?? 0) > 0) return;
   const topAt = (x: number) => {
     const column = Math.floor((x - surface.x - field.start) / CELL);
-    const depth = field.depth[column] ?? 0;
+    const depth = column >= 0 && column < field.columns ? heightOf(field, column) : 0;
     return depth < FOOTING_DEPTH ? null : surface.y + field.base[column]! - depth;
   };
   const left = topAt(ball.x - half);

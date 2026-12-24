@@ -3,6 +3,7 @@
  * not at once: painting costs too much to do in every frame. Until then the current shape is drawn over the old picture,
  * so the snow moves at the display rate.
  */
+import { heightOf } from '../geometry';
 import type { Settings, SnowField, Surface } from '../model';
 import { createSnowLight } from './snow-light';
 import { paintMovedSnow, paintSnow, type SnowBrush } from './snow-paint';
@@ -29,7 +30,7 @@ interface Picture {
   paintedAt: number; // ms
   rimless: boolean; // painted to be moved: the rim is then drawn live
   unlit: boolean; // and so is the light on the slopes, while the snow moves fast enough for a painted one to lag
-  depth: Float64Array; // of the snow as painted
+  heights: Float64Array; // of the snow as painted
   key: string; // what besides the snow decides how it looks
 }
 
@@ -79,7 +80,7 @@ export function createSnowPainter(): {
       paintedAt: performance.now(),
       rimless,
       unlit,
-      depth: field.depth.slice(),
+      heights: field.depth.map((_, column) => heightOf(field, column)),
       key,
     };
   }
@@ -94,8 +95,8 @@ export function createSnowPainter(): {
     return picture?.key === keyOf(surface, ratio) ? picture : undefined;
   }
 
-  function hasMoved(field: SnowField, { depth }: Picture): boolean {
-    return field.depth.some((now, column) => Math.abs(now - depth[column]!) > LIGHT_HOLDS);
+  function hasMoved(field: SnowField, { heights }: Picture): boolean {
+    return heights.some((then, column) => Math.abs(heightOf(field, column) - then) > LIGHT_HOLDS);
   }
 
   /** Whether a picture is out of date and has waited long enough to be painted again. */

@@ -95,11 +95,13 @@ export class World implements HandContext {
 
   resize(width: number, height: number, ground: boolean): void {
     fitGround(this.surfaceWorld(), width, height, ground);
+    this.soften();
   }
 
   /** Adds, moves and removes surfaces, matched by id. */
   setSurfaces(specs: readonly SurfaceSpec[]): void {
     fitSurfaces(this.surfaceWorld(), specs);
+    this.soften();
   }
 
   /** Runs whole steps for the time passed. Returns alpha, the fraction of a step left over. */
@@ -183,6 +185,7 @@ export class World implements HandContext {
       this.ledger.lost += totalArea(field);
       field.depth.fill(0);
       field.firm.fill(0);
+      field.packed.fill(0);
       field.ceiling.fill(Infinity);
       field.flux = 0;
       markChanged(field);
@@ -218,6 +221,15 @@ export class World implements HandContext {
   private applySettings(): void {
     this.settings = this.isQuiet() ? { ...this.chosen, gustiness: 0, spray: 0 } : this.chosen;
     this.balls.steady = this.isQuiet();
+    this.soften();
+  }
+
+  /** Tells every field how far its snow can be packed: `compaction` 1 makes packed snow twice as dense. */
+  private soften(): void {
+    const { compaction } = this.settings;
+    for (const { field } of this.scene.surfaces) {
+      if (field) field.give = compaction / (1 + compaction);
+    }
   }
 
   private moveLyingSnow(): void {

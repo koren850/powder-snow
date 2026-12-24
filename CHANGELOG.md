@@ -15,6 +15,8 @@ First version.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.
 - A snowman sways, rocks and topples in one piece; its necks bend, crack and shed crumbs, and each face stays on its
   own ball.
+- Snow that gives way (`compaction`): balls leave craters with rims and grooves, and deep powder saves a falling ball.
+  Off in `claude-style`.
 - Eight presets, with `claude-style` as the default. It recreates the holiday snow on claude.ai, designed by
   Anthropic. Unofficial, not affiliated with or endorsed by Anthropic.
 - ESM package with types, a `powder-snow/settings` entry for settings panels, and a script-tag build.

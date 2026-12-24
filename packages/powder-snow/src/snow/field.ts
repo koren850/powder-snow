@@ -2,9 +2,12 @@
  * The column arrays of lying snow, and reading and changing single spots in them.
  * Column `i` covers CELL px from `surface.x + start + i * CELL`; its values are those at its middle.
  */
-import { roundedTop } from '../geometry';
+import { heightOf, roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
+
+// Read once: the test runner looks an import up again at every call, and these are the hottest loops.
+const height = heightOf;
 
 export const LIP = 6; // px of snow that can hang past each end of an element
 const SOFT_REACH = 2; // a heap of area A reaches at least sqrt(2 A) each way, gentler than snow can stand
@@ -21,6 +24,8 @@ export function createField(width: number, radius: number): SnowField {
     base,
     depth: new Float64Array(columns),
     firm: new Float64Array(columns),
+    packed: new Float64Array(columns),
+    give: 0,
     cap: new Float64Array(columns).fill(Infinity), // until setCapacity works it out
     ceiling: new Float64Array(columns).fill(Infinity),
     flow: new Float64Array(columns),
@@ -38,6 +43,7 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
     const source = ((column + 0.5) / fresh.columns) * field.columns - 0.5;
     fresh.depth[column] = valueBetween(field.depth, source);
     fresh.firm[column] = valueBetween(field.firm, source);
+    fresh.packed[column] = valueBetween(field.packed, source);
   }
 
   const after = columnSum(fresh.depth);
@@ -45,14 +51,15 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
     if (after > 0) {
       fresh.depth[column]! *= before / after;
       fresh.firm[column]! *= before / after;
+      fresh.packed[column]! *= before / after;
     } else {
       // Every sample fell between the snow, so lay it out evenly rather than lose it.
       fresh.depth[column] = before / fresh.columns;
     }
   }
 
-  const { columns, base, depth, firm, cap, ceiling, flow } = fresh;
-  Object.assign(field, { columns, base, depth, firm, cap, ceiling, flow });
+  const { columns, base, depth, firm, packed, cap, ceiling, flow } = fresh;
+  Object.assign(field, { columns, base, depth, firm, packed, cap, ceiling, flow });
   markChanged(field);
 }
 
@@ -78,7 +85,43 @@ export function topAt(surface: Surface, x: number): number {
 /** World y of the snow top in a column that exists. */
 export function columnTop(surface: Surface, column: number): number {
   const field = surface.field!;
-  return surface.y + field.base[column]! - field.depth[column]!;
+  return surface.y + field.base[column]! - height(field, column);
+}
+
+/** How high every column stands. */
+export function heightsOf(field: SnowField): Float64Array {
+  return field.depth.map((depth, column) => depth - field.packed[column]! * field.give);
+}
+
+/** The amount of this column's snow that lies below `height`: the packed part is at the bottom and denser. */
+export function amountBelow(field: SnowField, column: number, height: number): number {
+  const squeezed = field.packed[column]! * (1 - field.give);
+  return height >= squeezed ? height + field.packed[column]! * field.give : height / (1 - field.give);
+}
+
+/** Keeps the parts of a column within it after snow has left its top. */
+export function trim(field: SnowField, column: number): void {
+  if (field.firm[column]! > field.depth[column]!) field.firm[column] = field.depth[column]!;
+  if (field.packed[column]! > field.firm[column]!) field.packed[column] = field.firm[column]!;
+}
+
+/** How much of `amount` leaving the top of a column is packed snow: none while there is loose snow to take. */
+export function packedIn(field: SnowField, column: number, amount: number): number {
+  return Math.max(0, amount - (field.depth[column]! - field.packed[column]!));
+}
+
+/**
+ * Slides snow from one column to another. What is packed of it arrives packed, so that no height is made or lost on
+ * the way: it would slide to and fro for ever.
+ */
+export function shift(field: SnowField, from: number, to: number, amount: number): void {
+  const packed = packedIn(field, from, amount);
+  field.depth[from]! -= amount;
+  field.depth[to]! += amount;
+  field.packed[from]! -= packed;
+  field.packed[to]! += packed;
+  field.firm[to]! += packed;
+  trim(field, from);
 }
 
 /** World y that a ball rests on in this column (architecture, section 4.4). */
@@ -90,7 +133,9 @@ export function supportAt(surface: Surface, column: number, sink: number): numbe
   const x = columnX(surface, column) - surface.x;
   if (depth <= 0 && (x < 0 || x > surface.width)) return Infinity;
   const loose = depth - field.firm[column]!;
-  return surface.y + field.base[column]! - depth + Math.min(loose, sink);
+  // Snow that compacts yields by packing (physics/crush.ts), so nothing sinks into it without moving it.
+  const into = field.give > 0 ? 0 : Math.min(loose, sink);
+  return surface.y + field.base[column]! - height(field, column) + into;
 }
 
 /** Lays `area` of loose snow as a round heap about `spread` px each way. Returns the area that did not fit. */
@@ -106,13 +151,13 @@ export function addSnow(surface: Surface, x: number, area: number, spread: numbe
   for (let attempt = 0; attempt < 3 && left > 1e-9; attempt++) {
     let weights = 0;
     for (let column = first; column <= last; column++) {
-      if (field.depth[column]! < field.ceiling[column]!) weights += roundWeight(columnX(surface, column) - x, reach);
+      if (height(field, column) < field.ceiling[column]!) weights += roundWeight(columnX(surface, column) - x, reach);
     }
     if (weights <= 0) break;
 
     const perWeight = left / weights / CELL;
     for (let column = first; column <= last; column++) {
-      const room = field.ceiling[column]! - field.depth[column]!;
+      const room = field.ceiling[column]! - height(field, column);
       if (room <= 0) continue;
       const added = Math.min(room, perWeight * roundWeight(columnX(surface, column) - x, reach));
       field.depth[column]! += added;
@@ -131,11 +176,12 @@ export function addSnow(surface: Surface, x: number, area: number, spread: numbe
 export function takeAbove(surface: Surface, column: number, y: number): number {
   const field = surface.field;
   if (!field || column < 0 || column >= field.columns) return 0;
-  const kept = Math.max(0, surface.y + field.base[column]! - y);
+  const kept = amountBelow(field, column, Math.max(0, surface.y + field.base[column]! - y));
   const taken = field.depth[column]! - kept;
   if (taken <= 0) return 0;
   field.depth[column] = kept;
   field.firm[column] = kept;
+  trim(field, column);
   shake(field, column, column);
   markChanged(field);
   return taken * CELL;
@@ -160,7 +206,7 @@ export function takeNear(surface: Surface, x: number, halfWidth: number, area: n
     const share = Math.min(1, (area / within) * roundWeight(columnX(surface, column) - x, reach));
     const removed = field.depth[column]! * share;
     field.depth[column]! -= removed;
-    field.firm[column] = Math.min(field.firm[column]!, field.depth[column]!);
+    trim(field, column);
     taken += removed * CELL;
   }
   if (taken > 0) {

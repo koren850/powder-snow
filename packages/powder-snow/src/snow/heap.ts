@@ -3,6 +3,7 @@
  * the pushing face, and falling in one curve to the snow ahead. What there is to lay decides how far it reaches, so
  * nothing lands further ahead than it must.
  */
+import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, SHAKEN, type Surface } from '../model';
 import { columnAt, columnX, markChanged } from './field';
@@ -15,8 +16,8 @@ export interface Pour {
   from: number; // world x of the pushing face
   direction: -1 | 1;
   area: number; // px² to lay down
-  floor: number; // depth left at the foot of the face
-  before: Float64Array; // depths of the snow it is pushed into
+  floor: number; // height left at the foot of the face
+  before: Float64Array; // heights of the snow it is pushed into
   height: number; // px that the crest stands above that snow
   lean: number; // rise per px of the side against the face
 }
@@ -91,26 +92,28 @@ function covers(surface: Surface, pour: Pour, column: number, length: number): b
 
 /** Px of room between the snow of a column and the bank above it. */
 function gapUnder(surface: Surface, pour: Pour, column: number, length: number): number {
-  const { depth, ceiling, columns } = surface.field!;
+  const field = surface.field!;
+  const { ceiling, columns } = field;
   const { floor, before, height, lean } = pour;
   // Past the end of an element the bank goes on in the air, over snow no deeper than at the edge.
   const at = clamp(column, 0, columns - 1);
   const distance = along(surface, pour, column);
   const bow = before[at]! + height * (1 - (distance / length) ** 2);
   const top = Math.min(bow, floor + lean * (distance + CELL / 2), ceiling[at]!);
-  return Math.max(0, top - depth[at]!);
+  return Math.max(0, top - heightOf(field, at));
 }
 
 /** The area standing above `before` in the bank that begins at world x `from`. */
 export function bankArea(surface: Surface, before: Float64Array, from: number, direction: -1 | 1): number {
-  const { depth, columns } = surface.field!;
+  const field = surface.field!;
+  const { columns } = field;
   const column = columnAt(surface, from);
   if (column < 0) return 0;
   let area = 0;
   let gap = 0;
   for (let at = column; at >= 0 && at < columns && gap < 4; at += direction) {
     if ((columnX(surface, at) - from) * direction < 0) continue;
-    const above = depth[at]! - before[at]!;
+    const above = heightOf(field, at) - before[at]!;
     if (above > 0.5) {
       area += above * CELL;
       gap = 0;

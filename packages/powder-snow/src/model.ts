@@ -39,6 +39,9 @@ export interface SnowField {
   base: Float64Array; // how far the rounded top is below surface.y
   depth: Float64Array; // all snow above the base
   firm: Float64Array; // the pressed part of depth, never more than depth
+  // Depth is the amount of snow; where balls have packed it, the same snow stands lower (snow/field.ts).
+  packed: Float64Array; // the densified part, never more than firm
+  give: number; // share of its height that snow loses by being packed; 0 where snow does not compact
   cap: Float64Array; // natural maximum depth
   ceiling: Float64Array; // maximum allowed by balls above; Infinity when free
   flow: Float64Array; // px/s of a slide across the edge after each column, or SHAKEN

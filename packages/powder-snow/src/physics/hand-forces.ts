@@ -1,9 +1,9 @@
 /** The forces of a holding or a pushing pointer (architecture, sections 4.5 and 5). */
-import { closestOnRounded, roundedTop } from '../geometry';
+import { closestOnRounded, heightOf, roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY } from '../model';
 import type { Ball, Grip, Pusher, Scene, Settings, Surface } from '../model';
-import { columnAt, columnTop, columnX } from '../snow/field';
+import { columnAt, columnTop, columnX, heightsOf } from '../snow/field';
 import { soleOf } from './shape';
 
 const GRIP_STIFFNESS = 3600; // 1/s² for a tiny ball; with GRIP_RADIUS it gives the measured follow times
@@ -92,30 +92,32 @@ function lowest(surface: Surface, grip: Grip): number {
 function ridingHeight(surface: Surface, grip: Grip): number {
   const { ball } = grip;
   const { radius } = ball;
-  const depths = surface.kind === 'ground' ? surface.field!.depth : metDepths(surface, grip);
-  const base = surface.field!.base;
+  const field = surface.field!;
+  const met = surface.kind === 'ground' ? null : metDepths(surface, grip);
+  const base = field.base;
   let top = Infinity;
   let depth = 0;
   for (let across = radius; across <= radius + BESIDE; across += CELL) {
     for (let side = -1; side <= 1; side += 2) {
       const column = columnAt(surface, ball.x + side * across);
       if (column < 0) continue;
-      const here = surface.y + base[column]! - depths[column]!;
+      const height = met ? met[column]! : heightOf(field, column);
+      const here = surface.y + base[column]! - height;
       if (here >= top) continue;
       top = here;
-      depth = depths[column]!;
+      depth = height;
     }
   }
   const sink = Math.max(RIDING_SINK * radius, Math.min(depth, 2 * SHALLOW - depth));
   return top + sink - radius;
 }
 
-/** The depths of a surface as the hand first found them, during this hold. */
+/** How high the snow of a surface stood as the hand first found it, during this hold. */
 export function metDepths(surface: Surface, grip: Grip): Float64Array {
   grip.met ??= new Map();
   let depths = grip.met.get(surface.id);
   if (depths?.length !== surface.field!.columns) {
-    depths = surface.field!.depth.slice();
+    depths = heightsOf(surface.field!);
     grip.met.set(surface.id, depths);
   }
   return depths;

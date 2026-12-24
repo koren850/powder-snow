@@ -1,7 +1,11 @@
 /** Sharp crests crumble, snow drops off ends, and the top slowly smooths itself (architecture, section 4.10). */
+import { heightOf } from '../geometry';
 import { CELL, STEP, type Settings, type SnowField, type Spill, type Surface } from '../model';
-import { columnTop, columnX, markChanged } from './field';
+import { columnTop, columnX, markChanged, packedIn, shift, trim } from './field';
 import { flow, speedAt } from './flow';
+
+// Read once: the test runner looks an import up again at every call, and these are the hottest loops.
+const height = heightOf;
 
 const LOOSE_SLOPE = 0.9; // rise per px that loose snow can stand at
 const FIRM_SLOPE = 2.5; // pressed snow stands as walls, so ball tracks stay
@@ -10,6 +14,7 @@ const FIRM_WHEN_LOOSE_BELOW = 1; // px of loose snow under which a column counts
 const CREST = 0.15; // px a column may stand above the line between its neighbours, so crests stay round
 const WIDE_REACH = 4; // columns (12 px): spreads a crumbling crest faster than neighbour by neighbour
 const SETTLED = 0.05; // px of excess too small to see; less than this is left alone
+const ROUNDING = 1e-9; // px
 const MIN_CRUMB = 3; // px²; smaller amounts hang on, so the ends do not shed a stream of dust
 const CREST_SPEED = 60; // px/s; how fast a crest crumbles under gravity 1, so that it never outruns a fall
 const SPILL_SPEED = 15; // px/s outwards as snow tips off an end
@@ -57,31 +62,37 @@ export function relax(surface: Surface, settings: Settings, spill: Spill): void 
 export function creep(surface: Surface, dt: number): void {
   const field = surface.field;
   if (!field) return;
-  const { depth, firm, ceiling } = field;
+  const { depth, ceiling } = field;
   const share = Math.min(0.25, (CREEP * dt) / (CELL * CELL)); // above 0.25 diffusion overshoots
   let inflow = 0;
+  let packedInflow = 0; // the part of `inflow` that is packed snow
   let largest = 0;
   for (let column = 0; column < field.columns; column++) {
     let outflow = 0;
     if (column < field.columns - 1) {
-      outflow = share * (depth[column]! - depth[column + 1]!);
+      outflow = share * (height(field, column) - height(field, column + 1));
       // Half the room, because a column can be fed from both sides at once.
       const receiver = outflow > 0 ? column + 1 : column;
-      const room = Math.max(0, ceiling[receiver]! - depth[receiver]!) / 2;
+      const room = Math.max(0, ceiling[receiver]! - height(field, receiver)) / 2;
       outflow = Math.sign(outflow) * Math.min(Math.abs(outflow), room);
     }
+    const packedOutflow =
+      outflow > 0 ? packedIn(field, column, outflow) : outflow < 0 ? -packedIn(field, column + 1, -outflow) : 0;
     depth[column]! += inflow - outflow;
-    firm[column] = Math.min(firm[column]!, depth[column]!);
+    // As in `shift`: packed snow arrives packed.
+    field.packed[column]! += packedInflow - packedOutflow;
+    field.firm[column]! += Math.max(0, packedInflow) + Math.max(0, -packedOutflow);
+    trim(field, column);
     largest = Math.max(largest, Math.abs(outflow));
     inflow = outflow;
+    packedInflow = packedOutflow;
   }
   if (largest > SETTLED / 10) field.version++;
 }
 
 /** Slides snow between a column and the next if the step between them is too steep. */
 function level(field: SnowField, column: number, steepness: number): boolean {
-  const { depth } = field;
-  const difference = depth[column]! - depth[column + 1]!;
+  const difference = height(field, column) - height(field, column + 1);
   const high = difference > 0 ? column : column + 1;
   const low = difference > 0 ? column + 1 : column;
   const excess = Math.abs(difference) - reposeStep(field, high, steepness);
@@ -119,14 +130,13 @@ function roundCrest(
   most: number,
 ): boolean {
   if (column < reach || column >= field.columns - reach) return false;
-  const { depth, firm } = field;
-  const here = depth[column]!;
-  const loose = here - firm[column]!;
+  const here = height(field, column);
+  const loose = field.depth[column]! - field.firm[column]!;
   if (loose < FIRM_WHEN_LOOSE_BELOW) return false;
   // A parabola bends with the square of the distance, so a wider look allows that much more.
   const allowed = CREST * steepness * reach * reach; // wet snow holds a sharper crest than powder
-  const left = depth[column - reach]!;
-  const right = depth[column + reach]!;
+  const left = height(field, column - reach);
+  const right = height(field, column + reach);
   const excess = here - (left + right) / 2 - allowed;
   if (excess <= SETTLED) return false;
   const half = Math.min((Math.min(excess, loose) / 4) * portion, most);
@@ -138,12 +148,11 @@ function roundCrest(
 
 /** Moves depth from one column to another, as far as the ceiling there allows. Returns the depth moved. */
 function move(field: SnowField, from: number, to: number, amount: number): number {
-  const { depth, firm, ceiling } = field;
-  const moved = Math.min(amount, depth[from]!, ceiling[to]! - depth[to]!);
-  if (moved <= 0) return 0;
-  depth[from]! -= moved;
-  depth[to]! += moved;
-  firm[from] = Math.min(firm[from]!, depth[from]!);
+  const { depth, ceiling } = field;
+  const moved = Math.min(amount, depth[from]!, ceiling[to]! - height(field, to));
+  // Against a ball the room left is a rounding error, never quite zero on packed snow: that is not a move.
+  if (moved <= (field.give > 0 ? ROUNDING : 0)) return 0;
+  shift(field, from, to, moved);
   return moved;
 }
 
@@ -166,11 +175,11 @@ function tipOff(
   spill: Spill,
 ): boolean {
   const field = surface.field!;
-  const excess = field.depth[column]! - reposeStep(field, column, steepness);
+  const excess = height(field, column) - reposeStep(field, column, steepness);
   const area = excess * SLIDE_SHARE * CELL;
   if (area < MIN_CRUMB) return false;
   field.depth[column]! -= area / CELL;
-  field.firm[column] = Math.min(field.firm[column]!, field.depth[column]!);
+  trim(field, column);
   const y = columnTop(surface, column);
   spill(columnX(surface, column) + outwards * CELL, y, area, outwards * Math.max(SPILL_SPEED, speed));
   markChanged(field);

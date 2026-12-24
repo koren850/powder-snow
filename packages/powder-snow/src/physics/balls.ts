@@ -18,6 +18,7 @@ import { emitGrain } from './air/grains';
 import { bondLoad, crackBond, neckRim, prepareBond, solveBond, yieldBond } from './bonds';
 import { checkImpact, type Broken, type Hit } from './breaking';
 import { crumble, type Debris } from './burst';
+import { crushSnow } from './crush';
 import { findContacts } from './collide';
 import { isFooted, standOn, updateFeet } from './foot';
 import { rollUp, stampBalls } from './footprint';
@@ -298,6 +299,7 @@ export class BallSet {
       this.wakePushed();
     }
 
+    crushSnow(this.list, scene, settings, this.debris, this.random, h);
     this.findContacts(h, scene, settings);
     this.findBroken(h, scene, settings);
     this.leaveToFeet();

@@ -1,6 +1,6 @@
 /** Shapes: how much snow makes how big a ball, and where rounded rectangles are. */
 import { clamp } from './math';
-import type { Rect } from './model';
+import type { Rect, SnowField } from './model';
 
 export const PACKING = 3; // packed ball snow is this much denser than lying snow (gives the measured ball sizes)
 const MIN_BALL_RADIUS = 3; // px; anything smaller is a crumb
@@ -51,4 +51,9 @@ export function closestOnRounded(
   }
   if (pastX > pastY) return { normalX: sideX, normalY: 0, distance: pastX - corner };
   return { normalX: 0, normalY: sideY, distance: pastY - corner };
+}
+
+/** How high the snow of a column stands, px: the packed part takes less room than its amount says. */
+export function heightOf(field: SnowField, column: number): number {
+  return field.depth[column]! - field.packed[column]! * field.give;
 }

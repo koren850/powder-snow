@@ -2,6 +2,7 @@
  * Snow piling up over time (architecture, section 4.11). Each column follows d' = rate * (1 - d / cap) ^ slowing,
  * which is solved exactly, so one long step (catching up after a hidden tab) equals many short ones.
  */
+import { heightOf } from '../geometry';
 import { CELL, type Settings, type Surface } from '../model';
 import { markChanged } from './field';
 
@@ -30,14 +31,15 @@ export function grow(surface: Surface, dt: number, age: number, settings: Settin
   let created = 0;
   for (let column = 0; column < field.columns; column++) {
     const cap = field.cap[column]!;
-    const depth = field.depth[column]!;
+    // By height, so that a packed track fills in again like dug snow.
+    const depth = heightOf(field, column);
     if (depth >= cap) continue;
     const missing = 1 - depth / cap;
     const power = Math.max(0, missing ** (1 - slowing) + (slowing - 1) * progress);
     const grown = cap * (1 - power ** (1 / (1 - slowing)));
     const added = Math.min(grown, field.ceiling[column]!) - depth;
     if (added <= 0) continue;
-    field.depth[column] = depth + added;
+    field.depth[column]! += added;
     created += added * CELL;
   }
   if (created > 0) markChanged(field);

@@ -1,4 +1,5 @@
 /** Turns the columns of a snow field into outlines to fill. Positions are relative to the surface. */
+import { heightOf } from '../geometry';
 import { noise } from '../math';
 import { CELL, type SnowField, type SurfaceKind } from '../model';
 
@@ -19,13 +20,14 @@ export interface SnowPoint {
   x: number;
   top: number;
   bottom: number;
+  dent: number; // px by which packing has lowered the top
 }
 
 /** The column's snow, its depth averaged with its neighbours so that no steps or small nubs show. */
 function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKind): SnowPoint {
-  const depth = field.depth[index]!;
+  const depth = heightOf(field, index);
   const neighbour = (column: number) => {
-    const other = field.depth[column] ?? 0;
+    const other = column >= 0 && column < field.columns ? heightOf(field, column) : 0;
     return other > THINNEST ? other : depth;
   };
   // Depth is averaged, not height: around a rounded corner the base drops fast, and averaging heights knots the lip.
@@ -39,7 +41,8 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   // The ground is the bottom of the page, where a waving edge would only show gaps.
   const wave = kind === 'ground' ? 0 : WAVE * noise(seed, x / WAVE_LENGTH);
   const base = field.base[index]!;
-  return { x, top: base - smoothed, bottom: base + (SEAT + wave) * fade };
+  const dent = field.packed[index]! * field.give;
+  return { x, top: base - smoothed, bottom: base + (SEAT + wave) * fade, dent };
 }
 
 /** One list of points for every unbroken stretch of snow, left to right. */
@@ -47,7 +50,7 @@ export function snowRuns(field: SnowField, seed: number, kind: SurfaceKind): Sno
   const runs: SnowPoint[][] = [];
   let start = -1;
   for (let index = 0; index <= field.columns; index++) {
-    const covered = index < field.columns && field.depth[index]! > THINNEST;
+    const covered = index < field.columns && heightOf(field, index) > THINNEST;
     if (covered && start < 0) start = index;
     if (covered || start < 0) continue;
     let first = start;
@@ -86,7 +89,7 @@ function plump(run: SnowPoint[], end: number, inwards: -1 | 1): void {
 /** Thin snow trailing down a corner. Left out, the stretch ends in a full round lip. */
 function isDrip(field: SnowField, column: number, kind: SurfaceKind): boolean {
   const drop = field.base[column]!;
-  return kind !== 'ground' && drop > OVER_A_CORNER && field.depth[column]! < Math.max(THIN_LIP, DRIP_SHARE * drop);
+  return kind !== 'ground' && drop > OVER_A_CORNER && heightOf(field, column) < Math.max(THIN_LIP, DRIP_SHARE * drop);
 }
 
 /** The smallest box around the runs, or null when there is no snow. */

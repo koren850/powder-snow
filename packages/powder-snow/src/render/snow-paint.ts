@@ -19,6 +19,12 @@ const FOLD_FULL_DEPTH = 18; // px of depth from which folds show fully
 const FOLD_ON_SLOPE = 0.7; // share of a fold that goes where the snow is steep and its own shape shades it
 const FOLD_SLOPE_SPAN = 5; // columns to each side over which that steepness is taken
 const RIM_WIDTH = 3; // px; half of it falls inside the snow
+// Pressed snow is smoother and denser than what fell, and lies in a hollow: a shade along its surface.
+const DENT_WIDTHS = [9, 6, 3]; // px; added up, a soft edge inside the snow
+const DENT_OPACITY = 0.07; // of each stroke, on snow packed DENT_FULL deep
+const DENT_FULL = 6; // px
+const DENT_SEEN = 0.5; // px of packing from which it is shaded
+const DENT_SHADES = 4; // steps of opacity up to full; more would not be told apart
 
 /** A smooth line through the points, from where the path already is. */
 function curveThrough(path: Path2D, points: readonly SnowPoint[], side: 'top' | 'bottom'): void {
@@ -139,6 +145,34 @@ export function paintMovedSnow(
 }
 
 /**
+ * Shades the surface of snow that has been packed down. Where nothing compacts, no point has a dent. Segments of like
+ * depth are stroked as one path: each on its own would cost a stroke a column, and show a bead where two overlap.
+ */
+function drawDents(context: CanvasRenderingContext2D, run: readonly SnowPoint[], shading: number): void {
+  const paths: Path2D[] = []; // indexed by shade
+  let last = 0;
+  for (let index = 1; index < run.length; index++) {
+    const from = run[index - 1]!;
+    const to = run[index]!;
+    const dent = (from.dent + to.dent) / 2;
+    const shade = dent < DENT_SEEN ? 0 : Math.ceil(Math.min(1, dent / DENT_FULL) * DENT_SHADES);
+    if (shade > 0) {
+      const path = (paths[shade] ??= new Path2D());
+      if (shade !== last) path.moveTo(from.x, from.top);
+      path.lineTo(to.x, to.top);
+    }
+    last = shade;
+  }
+  paths.forEach((path, shade) => {
+    context.globalAlpha = Math.min(1, (DENT_OPACITY * shading * shade) / DENT_SHADES);
+    for (const width of DENT_WIDTHS) {
+      context.lineWidth = width;
+      context.stroke(path);
+    }
+  });
+}
+
+/**
  * `area` is the box to lay the grain over, in the same coordinates as the runs. `rimless` and `unlit` leave out what
  * paintMovedSnow then draws itself.
  */
@@ -171,6 +205,7 @@ export function paintSnow(
       context.stroke(lowerEdge);
     }
   }
+  for (const run of runs) drawDents(context, run, shading);
   for (const run of runs) drawFolds(context, run, brush, seed);
   if (!unlit) brush.light(context, runs);
   context.globalAlpha = Math.min(1, shading);

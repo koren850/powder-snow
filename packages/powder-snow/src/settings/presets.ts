@@ -22,6 +22,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     stickiness: 1.3,
     maxStack: 5,
     maxBalls: 30,
+    compaction: 1,
   },
   blizzard: {
     amount: 6,
@@ -35,6 +36,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     // Any stronger and the storm strips elements bare faster than it can cover them.
     drift: 0.6,
     startDepth: 16,
+    compaction: 1,
   },
   'dry-powder': {
     amount: 2.5,
@@ -50,6 +52,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     toughness: 0.5,
     spray: 5,
     ploughSize: 1.5,
+    compaction: 2,
   },
   'wet-snow': {
     amount: 0.8,
@@ -66,6 +69,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     drift: 0.2,
     spray: 0.3,
     maxStack: 5,
+    compaction: 0.6,
   },
   moon: {
     gravity: 0.17, // one sixth
@@ -79,6 +83,7 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     mouseWind: 0,
     spray: 3,
     startDepth: 20,
+    compaction: 1.5,
     snowColor: '#c3c3ca', // moon dust grey, so it does not pass for the snow of another preset
     shading: 1.4,
     maxStack: 6,

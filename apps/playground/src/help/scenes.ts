@@ -263,6 +263,7 @@ const SCENES: Record<keyof Settings, SceneDefinition> = {
   groundDepth: fullGround,
   startDepth: startingSnow,
   steepness: pouring,
+  compaction: dropping({ startDepth: 40 }, 130),
   snowColor: winterScene,
   shading: winterScene,
   pickup: rollThroughSnow,

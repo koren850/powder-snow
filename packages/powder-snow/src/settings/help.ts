@@ -103,6 +103,13 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
     low: '#bfe3ff',
     high: '#ffd3e2',
   },
+  compaction: {
+    label: 'Softness',
+    short: 'How far snow gives way when balls press it.',
+    more: 'At 0 balls rest on top. Higher, they press craters and grooves into the snow, and deep snow saves what falls into it.',
+    low: 0,
+    high: 2,
+  },
   shading: {
     label: 'Shading',
     short: 'How strong the shadows and grain on the snow are.',

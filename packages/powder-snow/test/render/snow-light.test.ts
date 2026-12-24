@@ -8,7 +8,7 @@ import { createField } from '../../src/snow/field';
 
 /** A stretch of snow whose height in px follows `height`, a column every 3 px. */
 const stretch = (height: (x: number) => number) =>
-  Array.from({ length: 101 }, (_, i) => ({ x: i * 3, top: 100 - height(i * 3), bottom: 100 }));
+  Array.from({ length: 101 }, (_, i) => ({ x: i * 3, top: 100 - height(i * 3), bottom: 100, dent: 0 }));
 const heap = stretch((x) => 90 - Math.abs(x - 150) * 0.6);
 const hollow = stretch((x) => 40 - Math.max(0, 30 - Math.abs(x - 150)));
 
@@ -93,6 +93,14 @@ describe('the air under a ball', () => {
     const resting = ball(100, 170);
     expect(gapBelow(resting, [resting], [ground])).toBeCloseTo(0);
     expect(gapBelow(ball(100, 140), [], [ground])).toBeCloseTo(30);
+  });
+
+  it('is measured to where packed snow stands, which is lower than its amount', () => {
+    const packed = createField(300, 0);
+    packed.depth.fill(20);
+    packed.packed.fill(10);
+    packed.give = 0.5;
+    expect(gapBelow(ball(100, 170), [], [{ ...ground, field: packed }])).toBeCloseTo(5);
   });
 
   it('is measured to a ball under it, which it then shades', () => {
