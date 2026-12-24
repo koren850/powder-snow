@@ -17,6 +17,9 @@ const SNOW_ROLL = { moving: 0.028, resting: 0.15 };
 // The same for a ball fresh from the hand that stops on snow, to which its new surface freezes at once: it stays on up
 // to 45°. Chosen, so that it does not roll back down the track it has just made.
 const FRESH_HOLD = 1;
+// Rolling on, it still packs the snow it meets, with no heap before it to stop it: chosen, so that one let go at a calm
+// 300 px/s goes on for about 250 px.
+const FRESH_ROLL = 0.12;
 const BALL_ROLL = 0.04; // the same between two moving balls, share of the smaller radius
 const ELEMENT_ROLL = { moving: 0.02, resting: 0.03 }; // bare elements are slick, so a gale clears ledges
 const CLING = 0.65; // snow on snow: a ball set gently on another stays up to 32° off the top, long enough to freeze
@@ -139,7 +142,9 @@ function clingOf(ball: Ball, material: Material, stickiness: number): number {
 function groundArm(ball: Ball, material: Material): number {
   // A loaded base has frozen into what it stands on, so a snowman stands through a gusty gale.
   if (flatOf(ball) > LOADED_FLAT || isLoadedFoot(ball as SettledBall)) return ball.radius;
-  const arm = isResting(ball) ? material.roll.resting : material.roll.moving;
+  const fresh = (ball as SettledBall).fresh && material.soft;
+  const moving = fresh ? FRESH_ROLL : material.roll.moving;
+  const arm = isResting(ball) ? material.roll.resting : moving;
   return ((ball as SettledBall).dent > 0 ? Math.max(arm, DENT_ARM) : arm) * ball.radius;
 }
 

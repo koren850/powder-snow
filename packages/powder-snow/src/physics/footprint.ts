@@ -36,7 +36,6 @@ const BANK_ON_BALL = 0.25; // of a held ball's radius, which its bank stands hig
 // Rise per px of that bank under the ball's front, about the slope at which loose snow lies.
 const AGAINST_BALL = 1;
 const BANK_CROWN = 2; // and is steeper for its length, as so broad a face holds it up
-const CLOSES_OVER = 4; // radii of snow: of any deeper, the rest closes over the ball and is not in its way
 const RIDE_AHEAD = 0.5; // radii before its middle, and
 const RIDE_WIDTH = 0.8; // radii each way: the snow that decides how high a held ball rolls
 const BANK_FROM = 0.7; // of a held ball's radius ahead of its middle, where its bank begins, under its front
@@ -244,9 +243,10 @@ function takeLoose(ball: Ball, surface: Surface, settings: Settings, h: number):
     if (!ball.held) cut = Math.min(cut - sink, bare - firmHeight(field, column));
     if (!inPatch && top >= cut) continue;
     if (pressing > 0 && top < cut) {
-      pressDown(surface, column, pressing * (cut - top));
+      if (share < 0) share = shareTaken(ball, surface, h);
+      pressDown(surface, column, share * pressing * (cut - top));
       top = columnTop(surface, column);
-      if (top >= cut) continue;
+      if (top >= cut || pressing === 1) continue;
     }
     const firm = field.firm[column]!;
     const loose = heightOf(field, column) - firmHeight(field, column);
@@ -302,9 +302,8 @@ export function rideHeight(ball: Ball, surface: Surface, settings: Settings): nu
   const middle = ball.x + direction * RIDE_AHEAD * ball.radius;
   const first = columnUnder(surface, middle - RIDE_WIDTH * ball.radius);
   const last = columnUnder(surface, middle + RIDE_WIDTH * ball.radius);
-  const tallest = CLOSES_OVER * ball.radius;
   let depth = 0;
-  for (let column = first; column <= last; column++) depth += Math.min(field.depth[column]!, tallest);
+  for (let column = first; column <= last; column++) depth += field.depth[column]!;
   return (left * (1 - field.give) * depth) / (last - first + 1);
 }
 

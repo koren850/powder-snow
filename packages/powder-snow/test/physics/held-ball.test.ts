@@ -367,6 +367,54 @@ describe('a full-grown ball dragged to and fro over ground snow', () => {
   });
 });
 
+describe('a full ball on ground snow, however it is dragged', () => {
+  /** Drags a ball of the largest size across `depth` px of snow, to world x `to`, and lets it go if asked. */
+  function dragged(maxRadius: number, depth: number, to: number, pace = 900, settings = {}) {
+    const world = makeWorld({ growth: 0, maxRadius, ...settings });
+    const ground = surface(world, 0);
+    ground.field!.cap.fill(Infinity);
+    laySnow(
+      world,
+      0,
+      () => depth,
+      () => 0,
+    );
+    const held = ball(world, 300, GROUND - depth - maxRadius, maxRadius);
+    const mouse = take(world, held);
+    mouse.move(to, GROUND - 8, Math.abs(to - 300) / pace);
+    const { depth: depths, packed, give } = ground.field!;
+    return { world, mouse, held, highest: () => Math.max(...depths.map((all, at) => all - packed[at]! * give)) };
+  }
+
+  it.each([
+    ['up to the side of the page', 32, 18, 1299],
+    ['past the side of the page', 32, 18, 1400],
+    ['past the other side', 32, 18, -100],
+    ['when small, in deep snow', 10, 50, 1000],
+  ])('piles nothing up %s', (_name, maxRadius, depth, to) => {
+    const { world, highest } = dragged(maxRadius, depth, to);
+    run(world, 0.5);
+    expect(highest()).toBeLessThan(1.5 * depth);
+  });
+
+  it('does not grow with a pick-up of 0', () => {
+    const { mouse, held } = dragged(32, 18, 900, 900, { pickup: 0 });
+    const { radius } = held;
+    mouse.move(300, GROUND - 8, 0.7);
+    expect(held.radius).toBeCloseTo(radius, 5);
+  });
+
+  it('rolls on when let go, and comes to rest within the page', () => {
+    const { world, mouse, held } = dragged(32, 18, 600, 300);
+    const from = held.x;
+    mouse.release();
+    run(world, 6);
+    expect(held.x - from).toBeGreaterThan(80);
+    expect(held.x - from).toBeLessThan(400);
+    expect(speed(held)).toBe(0);
+  });
+});
+
 it('snow that a held ball sweeps off a box falls as scattered rubble, not as a string', () => {
   const world = makeWorld({ growth: 0, startDepth: 30 });
   run(world, 0.1);

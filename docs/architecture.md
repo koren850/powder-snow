@@ -370,7 +370,7 @@ drawn there, at most 1.4 px for each px of the hand, so that it never snaps down
 it; here it would all pile up in front, and a full-grown ball would bulldoze the page bare. So of the snow in its way a
 ball takes `0.9 · pickup · appetite`, where the appetite falls from 1 to 0 over the last 60 % of its growth, and the rest
 is pressed under it to half its height. The ball rolls that high above the ground (`rideHeight`, from the mean depth
-0.8 radii to each side of a point half a radius ahead, counting at most four radii of snow). The snow lifts it there at
+0.8 radii to each side of a point half a radius ahead). The snow lifts it there at
 60 /s but no steeper than 0.6 px per px of its way, as the hand alone would be too slow and leave a heap.
 
 On an element, where the measured ball leaves bare box behind it, snow never holds it up or down: the ball is at the
@@ -382,9 +382,10 @@ The goal is the pointer minus the grab offset, **first moved out of elements and
 into something solid. The ball follows as a critically damped spring with
 `stiffness = 3600 · gripStrength / (1 + (radius / 8.6)²)` and `damping = 2 · sqrt(stiffness)`, solved implicitly so that no
 setting can make it oscillate. This matches the measured 31 rad/s at 14 px and 24 rad/s at 20 px. No ball is slower than the largest one measured:
-`radius` counts as 20 px at most, or a full-grown ball would trail 200 px behind a quick hand. Gravity does not apply. A held ball never breaks from the hand's own pull, though it can break a joint by jerking. On release it
+`radius` counts as 20 px at most, or a full-grown ball would trail 200 px behind a quick hand. A stack counts with its whole weight. Gravity does not apply. A held ball never breaks from the hand's own pull, though it can break a joint by jerking. On release it
 keeps its speed: that is the throw. Until it first falls asleep, its fresh surface clings to snow it stops on (slopes up to
-45° at stickiness 1), so that it does not come rolling back down its own track.
+45° at stickiness 1), so that it does not come rolling back down its own track. Until
+then it also rolls harder on snow (0.12 of its radius), as no heap before it brings it to a stop.
 
 **A stack in the hand** (`physics/carry.ts`). The held ball goes where the hand goes and the joints pull the rest along,
 so it is as true to the pointer as a ball on its own. The pull is that of one ball with the mass of the whole, halved,

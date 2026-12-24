@@ -33,7 +33,7 @@ const SWIPE_SHARE = 0.1; // of the pointer's speed: enough to topple a snowman, 
 export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void {
   const { ball } = grip;
   const goal = reachableGoal(grip, scene, settings);
-  const stiffness = gripStiffness(ball.radius, settings);
+  const stiffness = gripStiffness(Math.min(ball.radius, HEAVIEST), settings);
   const damping = 2 * Math.sqrt(stiffness);
   const divisor = 1 + h * damping + h * h * stiffness; // implicit, so no setting can make it oscillate
   ball.vx = (ball.vx + h * stiffness * (goal.x - ball.x)) / divisor;
@@ -47,7 +47,7 @@ export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: numbe
 
 /** How hard the hand pulls, 1/s²: the less, the heavier the ball. */
 export function gripStiffness(radius: number, settings: Settings): number {
-  return (GRIP_STIFFNESS * settings.gripStrength) / (1 + (Math.min(radius, HEAVIEST) / GRIP_RADIUS) ** 2);
+  return (GRIP_STIFFNESS * settings.gripStrength) / (1 + (radius / GRIP_RADIUS) ** 2);
 }
 
 interface Goal {
@@ -74,6 +74,7 @@ export function reachableGoal(grip: Grip, scene: Scene, settings: Settings): Goa
       x += normalX * (radius - distance);
       y += normalY * (radius - distance);
     }
+    if (surface.kind === 'ground') x = Math.min(Math.max(x, radius), scene.width - radius);
     if (!surface.field || x < surface.x || x > surface.x + surface.width) continue;
     const bare = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
     const face = bare - rideHeight(grip.ball, surface, settings);
