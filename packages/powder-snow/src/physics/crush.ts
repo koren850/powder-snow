@@ -58,7 +58,7 @@ export function crushSnow(
   for (const ball of balls) {
     if (ball.asleep || ball.held) continue;
     for (const surface of scene.surfaces) {
-      if (surface.active && surface.field && surface.field.give > 0 && isOver(ball, surface)) {
+      if (surface.active && surface.field && surface.field.yields > 0 && isOver(ball, surface)) {
         crush(ball, surface, settings, debris, random, h);
       }
     }
@@ -97,13 +97,14 @@ function crush(
   for (let column = first; column <= last; column++) {
     const drop = dropAt(column);
     if (drop <= 0) continue;
-    const out = Math.min(drop * share, field.depth[column]! - field.firm[column]!);
+    const out = Math.min(drop * share, lightSnow(field, column));
     field.depth[column]! -= out;
     thrown += out * CELL;
-    // Packing this much lowers the column by what is left of the drop.
-    const amount = Math.min((drop - out) / field.give, field.depth[column]! - field.firm[column]!);
-    field.firm[column]! += amount;
-    field.packed[column]! += amount;
+    // Pressing this much light snow lowers the column by what is left of the drop. What was dense goes firm with it.
+    const down = drop - out;
+    const set = Math.max(field.firm[column]!, field.packed[column]!);
+    field.firm[column] = Math.min(field.depth[column]!, set + down / field.yields);
+    field.packed[column] = Math.min(field.depth[column]!, field.packed[column]! + down / field.give);
     trim(field, column);
     pressed = Math.max(pressed, drop);
   }
@@ -162,10 +163,19 @@ function penetration(ball: Ball, surface: Surface, column: number, x: number, ai
   return overlap > aim.least ? overlap + aim.margin : 0;
 }
 
+/** The snow of a column that is neither pressed nor dense yet. */
+function lightSnow(field: SnowField, column: number): number {
+  return field.depth[column]! - Math.max(field.firm[column]!, field.packed[column]!);
+}
+
+/** How far pressing has lowered a column, px. Snow that is only dense from being pushed about does not count. */
+function pressedDent(field: SnowField, column: number): number {
+  return Math.min(field.firm[column]!, field.packed[column]!) * field.give;
+}
+
 /** How far this column can still be lowered by packing, px. */
 function squeezable(ball: Ball, field: SnowField, column: number): number {
-  const loose = field.depth[column]! - field.firm[column]!;
-  return Math.min(loose * field.give, DEEPEST * ball.radius - field.packed[column]! * field.give);
+  return Math.min(lightSnow(field, column) * field.yields, DEEPEST * ball.radius - pressedDent(field, column));
 }
 
 /**
@@ -188,7 +198,7 @@ function middleColumn(ball: Ball, surface: Surface): number {
 /** How far the snow under the middle of the ball has been lowered by packing, px. */
 function packedUnder(ball: Ball, surface: Surface): number {
   const field = surface.field!;
-  return field.packed[middleColumn(ball, surface)]! * field.give;
+  return pressedDent(field, middleColumn(ball, surface));
 }
 
 /** Packing the snow ahead costs a rolling ball speed. */

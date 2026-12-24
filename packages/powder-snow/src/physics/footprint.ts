@@ -5,7 +5,17 @@
 import { heightOf } from '../geometry';
 import { clamp } from '../math';
 import { CELL, STEP, type Ball, type Grip, type Scene, type Settings, type Spill, type Surface } from '../model';
-import { addSnow, amountBelow, columnTop, columnX, restingX, supportAt, takeAbove, topAt } from '../snow/field';
+import {
+  addSnow,
+  amountBelow,
+  columnTop,
+  columnX,
+  firmHeight,
+  restingX,
+  supportAt,
+  takeAbove,
+  topAt,
+} from '../snow/field';
 import { pourBank } from '../snow/heap';
 import { bankHeight, spillOverEnd } from '../snow/plough';
 import { metDepths } from './hand-forces';
@@ -41,7 +51,7 @@ export function stampBalls(
     for (const surface of scene.surfaces) {
       if (!surface.active || !isOver(ball, surface)) continue;
       // Where snow compacts, a free ball packs what it meets instead of taking it (physics/crush.ts).
-      const packs = surface.field!.give > 0 && !ball.held;
+      const packs = surface.field!.yields > 0 && !ball.held;
       const taken = ball.asleep || packs ? 0 : takeLoose(ball, surface);
       if (taken > 0) {
         // A crumb too small to push stays with the ball: thrown away each time, it would add up.
@@ -83,7 +93,7 @@ export function rollUp(balls: readonly Ball[], scene: Scene, settings: Settings)
     const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
     if (!surface?.field) continue;
     // Where snow compacts, the track also gives what elsewhere is taken from the band the ball sinks into.
-    const band = surface.field.give > 0 ? sinkOf(ball.radius) : 0;
+    const band = surface.field.yields > 0 ? sinkOf(ball.radius) : 0;
     takeTrack(ball as SettledBall, surface, eagerness * (ROLL_LAYER + band) * settings.pickup, settings);
   }
 }
@@ -149,7 +159,7 @@ function takeLoose(ball: Ball, surface: Surface): number {
 
     if (pressing) {
       // Pressed to the line that already holds the ball, or less: pressing never lowers it, so no digging down.
-      const line = top + Math.min(field.depth[column]! - firm, sinkOf(ball.radius));
+      const line = top + Math.min(bare - top - firmHeight(field, column), sinkOf(ball.radius));
       const bottom = patch.y + patch.slope * (x - patch.x);
       const reached = bottom >= line - REACHED;
       // Otherwise the ball is still on its way into the snow, unless it already stands here: then this is a
@@ -160,12 +170,12 @@ function takeLoose(ball: Ball, surface: Surface): number {
       // Nor may pressing raise it under a rolling ball: the columns just ahead would become a ramp that throws it into
       // the air. Under one at rest all is pressed, or the wind would blow its footing away and keep waking it.
       const below = Math.abs(ball.vx) >= ROLLING ? amountBelow(field, column, bare - line) : field.depth[column]!;
-      field.firm[column] = Math.max(below, field.packed[column]!);
+      field.firm[column] = Math.min(below, field.depth[column]!);
     } else {
       // A free ball only takes loose snow, and leaves the band it can still press into: cut any lower, the snow
       // line would drop away under it. A held one is driven by the hand and scrapes everything.
       let cut = outlineY(ball, across);
-      if (!ball.held) cut = Math.min(cut - sinkOf(ball.radius), bare - firm);
+      if (!ball.held) cut = Math.min(cut - sinkOf(ball.radius), bare - firmHeight(field, column));
       if (top >= cut) continue;
       area += takeAbove(surface, column, cut);
       field.firm[column] = Math.min(firm, field.depth[column]!);
@@ -201,7 +211,7 @@ function limitDepth(ball: Ball, surface: Surface): void {
     const across = columnX(surface, column) - ball.x;
     if (Math.abs(across) >= ball.radius) continue;
     const room = surface.y + field.base[column]! - outlineY(ball, across);
-    const limit = Math.max(0, room, field.firm[column]! - field.packed[column]! * field.give);
+    const limit = Math.max(0, room, firmHeight(field, column));
     field.ceiling[column] = Math.min(field.ceiling[column]!, limit);
   }
 }

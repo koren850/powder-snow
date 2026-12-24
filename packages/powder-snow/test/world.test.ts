@@ -22,13 +22,14 @@ function expectSane(world: World): void {
     expect(ball.x).toBeLessThan(width + ball.radius);
     expect(ball.y).toBeLessThan(height + ball.radius);
   }
+  const { count, x, y, vx, vy } = world.grains;
+  for (const values of [x, y, vx, vy]) expect(values.subarray(0, count).every(Number.isFinite)).toBe(true);
   for (const { field } of world.scene.surfaces) {
     if (!field) continue;
     for (const depth of field.depth) expect(depth >= 0 && depth < 2000).toBe(true);
   }
   const booked = world.ledger.created - world.ledger.lost;
-  // Crumbs are stored in single precision.
-  expect(Math.abs(totalSnow(world) - booked)).toBeLessThan(1 + booked * 1e-5);
+  expect(Math.abs(totalSnow(world) - booked)).toBeLessThan(1e-6 + booked * 1e-9);
 }
 
 /** Random presses, sweeps, throws and buttons. */

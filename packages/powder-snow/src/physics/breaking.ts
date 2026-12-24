@@ -79,7 +79,7 @@ function cushioned(closing: number, contact: Contact, h: number, scene: Scene): 
   if (!surface?.field || column < 0) return closing;
   // Snow that gives way has been packed out of the ball's path (physics/crush.ts): it takes only the speed that the
   // gap left cannot, where hard snow stops all of it.
-  const speed = surface.field.give > 0 ? Math.max(0, closing - Math.max(0, contact.gap) / h) : closing;
+  const speed = surface.field.yields > 0 ? Math.max(0, closing - Math.max(0, contact.gap) / h) : closing;
   const loose = surface.field.depth[column]! - surface.field.firm[column]!;
   return Math.sqrt(Math.max(0, speed * speed - CUSHION * Math.min(loose, contact.a.radius / 2)));
 }

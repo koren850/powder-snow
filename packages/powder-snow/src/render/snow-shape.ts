@@ -50,7 +50,8 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   // A full loaf of frozen snow ends level with the corner; hanging as low as the corner does, its lip would be a knob.
   const inner = Math.min(Math.max(index, LIP_COLUMNS), field.columns - 1 - LIP_COLUMNS);
   const under = field.hold > 0 && kind !== 'ground' ? Math.min(base, field.base[inner]!) : base;
-  const dent = field.packed[index]! * field.give;
+  // Only snow pressed by a ball is dented; a pushed heap is dense, but nothing has stood on it.
+  const dent = field.yields > 0 ? Math.min(field.packed[index]!, field.firm[index]!) * field.give : 0;
   const crisp = field.hold > 0 && index >= INSIDE && index < field.columns - INSIDE;
   return { x, top: base - smoothed, bottom: under + (SEAT + wave) * fade, dent, depth: smoothed, crisp };
 }

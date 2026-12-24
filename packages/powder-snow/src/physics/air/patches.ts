@@ -1,5 +1,5 @@
 /** Snow stuck on an upright face: it holds, begins to slide, and drops. */
-import { areaForRadius, radiusForArea } from '../../geometry';
+import { areaOfPiece, radiusOfPiece } from '../../geometry';
 import { GRAIN, type Grains, type Scene } from '../../model';
 import { emitGrain } from './grain-store';
 
@@ -9,7 +9,7 @@ const SLIDE_TIME = 3.5; // s of sliding before it lets go; with the longest hold
 const SLIDE_ACCELERATION = 25; // px/s²
 const FASTEST_SLIDE = 45; // px/s
 const REACH = 4; // px from a face that still counts as on it
-const DROPPED_LUMP = areaForRadius(4); // of each lump it drops as, at least
+const DROPPED_LUMP = areaOfPiece(4); // of each lump it drops as, at least
 
 export function stepPatch(grains: Grains, i: number, dt: number, scene: Scene): void {
   const x = grains.x[i]!;
@@ -47,7 +47,7 @@ function drop(grains: Grains, i: number): void {
   grains.vx[i] = side * 15;
   grains.age[i] = 0;
   for (let piece = 1; piece < pieces; piece++) {
-    const y = grains.y[i]! - piece * radiusForArea(share);
+    const y = grains.y[i]! - piece * radiusOfPiece(share);
     emitGrain(grains, grains.x[i]!, y, side * (15 + 12 * piece), speed, share, GRAIN.lump);
   }
 }

@@ -150,7 +150,7 @@ describe('breaking', () => {
   it('leaves a low mound with all of the snow', () => {
     const world = makeWorld(STILL);
     ball(world, 640, 150, 20);
-    run(world, 6);
+    run(world, 9); // its lumps lie for a few seconds before they slump
     expect(world.balls.list).toHaveLength(0);
     expect(world.grains.count).toBe(0);
     conserved(world);

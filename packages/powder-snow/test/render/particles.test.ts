@@ -1,8 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { crumbSize, drawnAt, traceCrumb } from '../../src/render/particles-layer';
-import { STEP } from '../../src/model';
+import { GRAIN, STEP } from '../../src/model';
+import { emitGrain } from '../../src/physics/air/grain-store';
+import { createFlakes } from '../../src/physics/air/flakes';
+import { createGrains } from '../../src/physics/air/grains';
+import { crumbSize, drawnAt, drawParticles, traceCrumb } from '../../src/render/particles-layer';
+import { themeFor } from '../../src/render/theme';
+import { resolveSettings } from '../../src/settings/resolve';
+
+/** Every number that drawing one grain at `y` gives to the canvas, seen from there. */
+function outlineOf(y: number, kind: number, area: number): number[] {
+  const seen: number[] = [];
+  const note = (...values: number[]) => void seen.push(...values.map((value, i) => (i % 2 === 0 ? value : value - y)));
+  const context = new Proxy({} as Record<string | symbol, unknown>, {
+    get: (_, name) => (name === 'moveTo' || name === 'lineTo' || name === 'quadraticCurveTo' ? note : () => {}),
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+  const grains = createGrains(1);
+  emitGrain(grains, 320, y, 1, 0, area, kind);
+  const settings = resolveSettings('claude-style', { theme: 'dark' });
+  drawParticles(context, createFlakes(1), grains, themeFor(settings, true), settings, 1);
+  return seen;
+}
 
 describe('particles', () => {
+  it.each([
+    ['a patch that slides', GRAIN.patch, 300],
+    ['a crumb that falls', GRAIN.fine, 8],
+    ['a large crumb that falls', GRAIN.fine, 30],
+  ])('keep their shape on the way: %s', (_, kind, area) => {
+    const first = outlineOf(200, kind, area);
+    expect(first.length).toBeGreaterThan(0);
+    for (const y of [200.3, 207.9, 251.41]) {
+      outlineOf(y, kind, area).forEach((value, i) => expect(value).toBeCloseTo(first[i]!, 3));
+    }
+  });
+
   it('are drawn between their last two steps', () => {
     expect(drawnAt(100, 60, 1)).toBe(100);
     expect(drawnAt(100, 60, 0)).toBeCloseTo(100 - 60 * STEP);

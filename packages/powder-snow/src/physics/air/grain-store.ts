@@ -1,5 +1,6 @@
 /** Where grains are kept: a fixed number of places, so that nothing is allocated in flight. */
-import { GRAIN, type Grains } from '../../model';
+import { chanceOf } from '../../math';
+import { GRAIN, STEP, type Grains } from '../../model';
 
 export function createGrains(capacity: number): Grains {
   return {
@@ -8,12 +9,18 @@ export function createGrains(capacity: number): Grains {
     y: new Float32Array(capacity),
     vx: new Float32Array(capacity),
     vy: new Float32Array(capacity),
-    area: new Float32Array(capacity),
+    previousX: new Float32Array(capacity),
+    previousY: new Float32Array(capacity),
+    area: new Float64Array(capacity),
     kind: new Uint8Array(capacity),
     age: new Float32Array(capacity),
+    splashX: new Float32Array(capacity),
+    splashY: new Float32Array(capacity),
+    turn: new Float32Array(capacity),
   };
 }
 
+/** Puts a grain in the air. Returns its place, or -1 if another one took the snow. */
 export function emitGrain(
   grains: Grains,
   x: number,
@@ -22,22 +29,26 @@ export function emitGrain(
   vy: number,
   area: number,
   kind: number = GRAIN.spray,
-): void {
-  if (area <= 0) return;
+): number {
+  if (area <= 0) return -1;
   if (grains.count === grains.x.length) {
     // No free place: the nearest crumb takes the snow along, so none is lost and it stays close by.
     const i = nearest(grains, x, y);
     grains.area[i] = grains.area[i]! + area;
-    return;
+    return -1;
   }
   const i = grains.count++;
   grains.x[i] = x;
   grains.y[i] = y;
   grains.vx[i] = vx;
   grains.vy[i] = vy;
+  grains.previousX[i] = x - vx * STEP;
+  grains.previousY[i] = y - vy * STEP;
   grains.area[i] = area;
   grains.kind[i] = kind;
   grains.age[i] = 0;
+  grains.turn[i] = 2 * Math.PI * chanceOf(area);
+  return i;
 }
 
 /** Moves the last grain into place `i`. */
@@ -47,9 +58,14 @@ export function removeGrain(grains: Grains, i: number): void {
   grains.y[i] = grains.y[last]!;
   grains.vx[i] = grains.vx[last]!;
   grains.vy[i] = grains.vy[last]!;
+  grains.previousX[i] = grains.previousX[last]!;
+  grains.previousY[i] = grains.previousY[last]!;
   grains.area[i] = grains.area[last]!;
   grains.kind[i] = grains.kind[last]!;
   grains.age[i] = grains.age[last]!;
+  grains.splashX[i] = grains.splashX[last]!;
+  grains.splashY[i] = grains.splashY[last]!;
+  grains.turn[i] = grains.turn[last]!;
 }
 
 function nearest(grains: Grains, x: number, y: number): number {

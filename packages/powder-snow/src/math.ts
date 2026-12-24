@@ -10,6 +10,11 @@ export function smoothstep(low: number, high: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** A fixed number 0..1 that goes with `value`: the same each time, and unlike that of its neighbours. */
+export function chanceOf(value: number): number {
+  return Math.abs(value * 7919.37) % 1;
+}
+
 /** A repeatable stream of numbers from 0 up to, but not including, 1 (the "mulberry32" generator). */
 export function createRandom(seed: number): () => number {
   let state = seed >>> 0;

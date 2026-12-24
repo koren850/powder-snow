@@ -1,4 +1,5 @@
 /** Owns all state and runs one fixed step (architecture, sections 4.1 and 4.2). */
+import { HANDLED_GIVE } from './geometry';
 import { Hand, type HandContext } from './interaction/hand';
 import { clamp, createRandom } from './math';
 import {
@@ -232,12 +233,16 @@ export class World implements HandContext {
     this.soften();
   }
 
-  /** Tells every field how far its snow can be packed (`compaction` 1: twice as dense) and how well it holds. */
+  /**
+   * Tells every field how far its snow gives way under balls (`compaction` 1: to twice as dense) and how well it holds.
+   * Snow that gives way further than handling packs it is that much fluffier, and handling packs it as far.
+   */
   private soften(): void {
     const { compaction, cling } = this.settings;
     for (const { field } of this.scene.surfaces) {
       if (!field) continue;
-      field.give = compaction / (1 + compaction);
+      field.yields = compaction / (1 + compaction);
+      field.give = Math.max(HANDLED_GIVE, field.yields);
       field.hold = cling * HOLD_HEIGHT;
     }
   }

@@ -2,7 +2,7 @@
  * The column arrays of lying snow, and reading and changing single spots in them.
  * Column `i` covers CELL px from `surface.x + start + i * CELL`; its values are those at its middle.
  */
-import { heightOf, roundedTop } from '../geometry';
+import { HANDLED_GIVE, heightOf, roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
 
@@ -27,7 +27,8 @@ export function createField(width: number, radius: number): SnowField {
     depth: new Float64Array(columns),
     firm: new Float64Array(columns),
     packed: new Float64Array(columns),
-    give: 0,
+    give: HANDLED_GIVE,
+    yields: 0,
     bonded: new Float64Array(columns),
     hold: 0,
     freezing: false,
@@ -99,7 +100,7 @@ export function heightsOf(field: SnowField): Float64Array {
   return field.depth.map((depth, column) => depth - field.packed[column]! * field.give);
 }
 
-/** The amount of this column's snow that lies below `height`: the packed part is at the bottom and denser. */
+/** The amount of this column's snow that lies below `height`: the dense part counts as lying at the bottom. */
 export function amountBelow(field: SnowField, column: number, height: number): number {
   const squeezed = field.packed[column]! * (1 - field.give);
   return height >= squeezed ? height + field.packed[column]! * field.give : height / (1 - field.give);
@@ -108,18 +109,24 @@ export function amountBelow(field: SnowField, column: number, height: number): n
 /** Keeps the parts of a column within it after snow has left its top. */
 export function trim(field: SnowField, column: number): void {
   if (field.firm[column]! > field.depth[column]!) field.firm[column] = field.depth[column]!;
-  if (field.packed[column]! > field.firm[column]!) field.packed[column] = field.firm[column]!;
+  if (field.packed[column]! > field.depth[column]!) field.packed[column] = field.depth[column]!;
   if (field.bonded[column]! > field.depth[column]!) field.bonded[column] = field.depth[column]!;
 }
 
-/** How much of `amount` leaving the top of a column is packed snow: none while there is loose snow to take. */
+/** How high the pressed snow of a column stands, px. */
+export function firmHeight(field: SnowField, column: number): number {
+  const firm = field.firm[column]!;
+  return firm - Math.min(firm, field.packed[column]!) * field.give;
+}
+
+/** How much of `amount` leaving the top of a column is dense snow: none while there is light snow to take. */
 export function packedIn(field: SnowField, column: number, amount: number): number {
   return Math.max(0, amount - (field.depth[column]! - field.packed[column]!));
 }
 
 /**
- * Slides snow from one column to another. What is packed of it arrives packed, so that no height is made or lost on
- * the way: it would slide to and fro for ever.
+ * Slides snow from one column to another. What is dense of it arrives dense, so that no height is made or lost on the
+ * way: it would slide to and fro for ever. It arrives loose, as pressed snow that slides has broken up.
  */
 export function shift(field: SnowField, from: number, to: number, amount: number): void {
   const packed = packedIn(field, from, amount);
@@ -127,7 +134,6 @@ export function shift(field: SnowField, from: number, to: number, amount: number
   field.depth[to]! += amount;
   field.packed[from]! -= packed;
   field.packed[to]! += packed;
-  field.firm[to]! += packed;
   trim(field, from);
 }
 
@@ -139,9 +145,9 @@ export function supportAt(surface: Surface, column: number, sink: number): numbe
   // Past the ends of an element there is nothing to rest on until snow hangs there.
   const x = columnX(surface, column) - surface.x;
   if (depth <= 0 && (x < 0 || x > surface.width)) return Infinity;
-  const loose = depth - field.firm[column]!;
+  const loose = height(field, column) - firmHeight(field, column);
   // Snow that compacts yields by packing (physics/crush.ts), so nothing sinks into it without moving it.
-  const into = field.give > 0 ? 0 : Math.min(loose, sink);
+  const into = field.yields > 0 ? 0 : Math.min(loose, sink);
   return surface.y + field.base[column]! - height(field, column) + into;
 }
 
@@ -178,11 +184,15 @@ function slopeTo(field: SnowField, from: number, to: number): number {
   return (height(field, from) - height(field, to)) / (Math.abs(to - from) * CELL);
 }
 
-/** Lays `area` of loose snow as a round heap about `spread` px each way. Returns the area that did not fit. */
-export function addSnow(surface: Surface, x: number, area: number, spread: number): number {
+/**
+ * Lays `area` of loose snow as a round heap about `spread` px each way: `dense` if it has been handled, such as what a
+ * tool has pushed or a ball was made of. Returns the area that did not fit.
+ */
+export function addSnow(surface: Surface, x: number, area: number, spread: number, dense = false): number {
   if (area <= 0 || columnAt(surface, x) < 0) return Math.max(0, area);
   const field = surface.field!;
-  const reach = Math.max(spread, Math.sqrt(SOFT_REACH * area)) + CELL;
+  const room = dense ? 1 - field.give : 1; // px of height for every px of snow
+  const reach = Math.max(spread, Math.sqrt(SOFT_REACH * area * room)) + CELL;
   const first = Math.max(0, columnAt(surface, Math.max(x - reach, columnX(surface, 0))));
   const last = Math.min(field.columns - 1, Math.floor((x + reach - surface.x - field.start) / CELL));
 
@@ -197,10 +207,11 @@ export function addSnow(surface: Surface, x: number, area: number, spread: numbe
 
     const perWeight = left / weights / CELL;
     for (let column = first; column <= last; column++) {
-      const room = field.ceiling[column]! - height(field, column);
-      if (room <= 0) continue;
-      const added = Math.min(room, perWeight * roundWeight(columnX(surface, column) - x, reach));
+      const free = field.ceiling[column]! - height(field, column);
+      if (free <= 0) continue;
+      const added = Math.min(free / room, perWeight * roundWeight(columnX(surface, column) - x, reach));
       field.depth[column]! += added;
+      if (dense) field.packed[column]! += added;
       left -= added * CELL;
     }
   }

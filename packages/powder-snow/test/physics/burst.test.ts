@@ -1,7 +1,8 @@
 /** Where a broken ball's snow goes (architecture, section 4.6). */
 import { describe, expect, it } from 'vitest';
-import { closestOnRounded } from '../../src/geometry';
-import { STEP, type Ball } from '../../src/model';
+import { closestOnRounded, radiusOfPiece } from '../../src/geometry';
+import { CELL, GRAIN, STEP, type Ball } from '../../src/model';
+import { heightsOf } from '../../src/snow/field';
 import { emitGrain } from '../../src/physics/air/grains';
 import type { World } from '../../src/world';
 import { makeWorld, run, totalSnow } from '../helpers';
@@ -33,18 +34,69 @@ describe('a burst', () => {
       const world = makeWorld(STILL);
       ball(world, 640, 400 - 17, 14, 0, speed);
       breakOn(world);
+      run(world, 0.1); // the last of the pieces have arrived and been thrown off by then
       return meanSpeed(world);
     };
-    expect(after(700)).toBeGreaterThan(150);
+    expect(after(700)).toBeGreaterThan(130);
     expect(after(1500) / after(600)).toBeGreaterThan(1.5);
   });
 
-  it.each([8, 14, 26])('of radius %i appears no higher than half a radius above what it hit', (radius) => {
+  it.each([8, 14, 26])('of radius %i starts as the ball, not as a pancake: its far side goes on falling', (radius) => {
     const world = makeWorld(STILL);
-    ball(world, 640, 400 - radius - 3, radius, 0, 900);
+    const speed = 700;
+    const thrown = ball(world, 640, 400 - radius - 3, radius, 0, speed);
+    const from = thrown.y;
     for (let step = 0; step < 60 && world.events.length === 0; step++) world.step();
-    // Before the first flight: a crumb born this step has already moved once.
-    for (const crumb of crumbs(world)) expect(400 - (crumb.y - crumb.vy * STEP)).toBeLessThan(radius / 2 + 2);
+    // One step later: what was further from the hit than the ball goes in a step is still on its way, side by side.
+    const { count, age, x, y } = world.grains;
+    const waiting = Array.from({ length: count }, (_, i) => i).filter((i) => age[i]! < 0);
+    expect(waiting.length).toBeGreaterThan(count / 10);
+    for (const i of waiting) {
+      expect(Math.hypot(x[i]! - 640, y[i]! - from - speed * STEP)).toBeLessThan(radius + 1);
+    }
+    expect(400 - Math.min(...waiting.map((i) => y[i]!))).toBeGreaterThan(2 * radius - speed * STEP - 3);
+    run(world, 0.1);
+    expect(age.subarray(0, world.grains.count).every((value) => value >= 0)).toBe(true);
+  });
+
+  it.each([14, 18, 24])('of radius %i leaves about as much snow as the ball was, in a low heap', (radius) => {
+    for (const startDepth of [0, 20, 40]) {
+      const world = makeWorld({ ...STILL, startDepth });
+      const { field } = surface(world, 1);
+      const before = heightsOf(field!);
+      ball(world, 650, 400 - startDepth - radius - 150, radius);
+      run(world, 10);
+      expect(world.resting).toBe(true);
+      const raised = heightsOf(field!).map((height, column) => Math.max(0, height - before[column]!));
+      const discs = (raised.reduce((sum, height) => sum + height, 0) * CELL) / (Math.PI * radius ** 2);
+      expect(discs).toBeGreaterThan(1);
+      expect(discs).toBeLessThan(1.7); // it was 3: a packed ball came down as fluff
+      expect(Math.max(...raised)).toBeLessThan(0.95 * radius); // it was up to 1.7
+    }
+  });
+
+  it('does not swell once all of it is down: snow and lumps together keep their size', () => {
+    const world = makeWorld({ ...STILL, startDepth: 20 });
+    const { field } = surface(world, 1);
+    ball(world, 650, 400 - 20 - 14 - 150, 14);
+    breakOn(world);
+    const { grains } = world;
+    const lying = () => grains.kind.subarray(0, grains.count).every((kind) => kind === GRAIN.lying);
+    for (let step = 0; step < 120 && !lying(); step++) world.step();
+    expect(grains.count).toBeGreaterThan(0);
+    const size = () => {
+      const lumps = Array.from(grains.area.subarray(0, grains.count), (area) => Math.PI * radiusOfPiece(area) ** 2);
+      return [...heightsOf(field!)].reduce((sum, h) => sum + h * CELL, 0) + lumps.reduce((sum, area) => sum + area, 0);
+    };
+    const whole = size();
+    for (let step = 0; step < 600; step++) {
+      const was = heightsOf(field!);
+      world.step();
+      const now = heightsOf(field!);
+      expect(Math.max(...now.map((height, column) => height - was[column]!))).toBeLessThan(1);
+      expect(Math.abs(size() - whole)).toBeLessThan(0.1 * Math.PI * 14 ** 2);
+    }
+    expect(grains.count).toBe(0);
   });
 
   it('leaves a low mound under a big ball, not a heap as tall as the ball', () => {

@@ -203,8 +203,8 @@ and moving elements are read every frame. All reads happen before any write.
 
 `STEP = 1/60` s. Balls take 8 substeps of 1/480 s, so at the 3000 px/s speed limit a ball moves 6 px per substep.
 `advance` adds the frame time (at most 0.1 s) times `timeScale` to a store, runs whole steps (at most 8, the rest is
-dropped), and returns `alpha`, the fraction left over. Balls are drawn between their last two positions; flakes and
-crumbs are drawn at `position - velocity · STEP · (1 - alpha)`.
+dropped), and returns `alpha`, the fraction left over. Balls and crumbs are drawn between their last two positions;
+flakes are drawn at `position - velocity · STEP · (1 - alpha)`.
 
 ### 4.2 Order of one step
 
@@ -259,16 +259,21 @@ crushed under a hand, or while `stickiness` is 0. The numbers are chosen by eye 
 A ball breaks when the speed change it takes in one hit exceeds
 `BREAK_SPEED · toughness · (14 / radius)^0.25`. For two balls the speed change is shared by mass, so a light ball
 cannot break a heavy one. Loose snow cushions a landing: use `sqrt(max(0, v² - 10000 · min(loose, radius / 2)))`.
-A broken ball becomes debris that carries exactly its area (`physics/burst.ts`). A hit one splashes where it touched:
+A broken ball becomes debris that carries exactly its area (`physics/burst.ts`). Every piece starts where it was in the
+round ball. In a hit ball it goes on at the ball's speed until it reaches what was hit (`air/pieces.ts`), so the near
+side splashes at once and the far side comes down behind it, 1 to 4 steps later. There it is thrown off:
 snow has almost no bounce, so the pieces keep 0.7 of the ball's speed along the surface and fan out along it, 0.3 to
-1.25 rad off it (less far off an upright face). Above 900 px/s only half of the extra speed throws; the rest crushes.
+1.25 rad off it (less far off an upright face), to its own side of the middle. Above 900 px/s only half of the extra speed throws; the rest crushes.
 Two balls that both break splash about their shared velocity; one that stands is what the other splashes on. A ball
 that breaks without a hit falls apart where it is.
 
+Debris is denser than fallen snow: it takes half the room for the same area (`HANDLED_GIVE`, section 4.12), in the air, as a lump and as
+lying snow alike. So a heap is about one and a half times what was seen of the ball, and nothing swells as it lands.
+
 | Piece | What it does                                                                                                |
 | ----- | ----------------------------------------------------------------------------------------------------------- |
-| lumps | up to 6, at 0.7 of the fines' speed; they tumble, roll, lie 0.6 s and slump into the snow at 18 px/s         |
-| fines | crumbs of about 10 px², at 0.4 to 0.75 of the impact speed; the finer, the more the air takes them            |
+| lumps | up to 6, at 0.7 of the fines' speed; they roll, stop and lie where they stopped                               |
+| fines | crumbs of about 10 px², at 0.5 to 0.8 of the impact speed; the finer, the more the air takes them            |
 | patch | 0.3 of the ball, on an upright face; holds 1.5 to 3.5 s, slides and drops, all within 10 s; at most 12 |
 | dust  | 10 wide motes a burst (40 in all), carrying no snow, gone within 1 s; none at spray 0                             |
 
@@ -277,6 +282,13 @@ the ball could stand: 0.6 at onset, 0.5 at twice it, 0.125 at four times. The ne
 Nobody has measured how snowballs break; these are chosen numbers. Snow clings in proportion to `stickiness` above 1
 (fully from 1.3): only then are lumps wider than 10 px and patches left, so `claude-style` breaks into small pieces
 and leaves its walls clean.
+
+A lump at rest never rises: snow that lands on it buries it, and it is drawn behind the lying snow. If what it lies on
+goes away, it falls on. After 2 to 4.5 s, each in its own time, it slumps: its radius falls to a third in 1.5 s, and its
+snow goes about its own width to each side. Pieces turn at 1 to 3 rad/s in the air, a rolling lump at up to 6.
+
+At a side of the page a crumb loses its sideways speed. One that comes down there beside an element ending at that side
+falls through the gap: caught by the snow over that end, it would slide off and be caught again, and build a needle.
 
 A crumb that flies into a ball from outside glances off it. One left too slow to glance off, or drifting up from
 below, passes in front, so none hangs on a ball. Snow that has hopped once and still finds no room, because balls lie
@@ -522,11 +534,17 @@ Falling flakes are decoration: they vanish where they land and add no snow. Dept
 
 ### 4.12 Snow that gives way (`physics/crush.ts`)
 
-With `compaction` above 0, a ball that is not held densifies the loose snow it presses. A column's `depth` stays the
-**amount** of snow, so the ledger does not change; `packed` of it has been densified and the column **stands**
-`depth - packed · give` high, with `give = compaction / (1 + compaction)`: at `compaction` 1, packed snow is twice as
-dense. Everything that asks how high snow is reads `heightOf`. At `compaction` 0, the default and `claude-style`,
-`give` is 0 and the height is the depth, bit for bit.
+A column's `depth` is the **amount** of snow, so the ledger never changes; `packed` of it is dense, and the column
+**stands** `depth - packed · give` high. Everything that asks how high snow is reads `heightOf`. Two things make snow
+dense:
+
+- Handling: the pieces of a broken ball lie in half the room of fresh snow (`HANDLED_GIVE`), in every preset. Shovelled
+  snow is 2 to 4 times as dense as it fell. Dense snow is not firm: it slides like any other.
+- A ball, where `compaction` is above 0. The snow under it `yields` the share `compaction / (1 + compaction)`: at
+  `compaction` 1, it gives way to twice as dense. `give` is the larger of the two, as a column has one density.
+
+At `compaction` 0, the default and `claude-style`, balls rest on top, and the height is the depth, bit for bit, until a
+ball breaks. Above 0, a ball that is not held densifies and firms the loose snow it presses:
 
 - A falling ball (above 60 px/s) packs what its underside, slightly widened, is about to enter, and is braked by the
   packed snow under its middle: the deceleration grows with the square of the depth, up to 40 g, and only ever slows
@@ -537,8 +555,8 @@ dense. Everything that asks how high snow is reads `heightOf`. At `compaction` 0
   sides, and crumbs that leap from its lips when fast. Above 450 px/s it also raises a puff of powder. With `spray` 0
   there are neither.
 - Impact breaking counts only the speed the gap cannot take, so deep powder saves a ball that hard snow breaks.
-- Slides, creep and flow move loose snow first. Packed snow that does move arrives packed, or it would stand taller
-  where it landed and slide back.
+- Slides, creep and flow move light snow first. Dense snow that does move arrives dense, or it would stand taller where
+  it landed and slide back; and it arrives loose, as pressed snow that slides has broken up.
 - Growth fills by height, so a track closes again as snow falls.
 
 ## 5. Pointer
@@ -637,8 +655,9 @@ export interface SnowField {
   base: Float64Array;         // how far the rounded top is below surface.y
   depth: Float64Array;        // all snow above the base
   firm: Float64Array;         // the pressed part of depth, never more than depth
-  packed: Float64Array;       // the densified part of depth, never more than firm (section 4.12)
-  give: number;               // share of its height that packed snow has lost
+  packed: Float64Array;       // the dense part of depth, firm or not (section 4.12)
+  give: number;               // share of its height that dense snow has lost
+  yields: number;             // the share it loses under a ball; 0 where balls rest on top
   cap: Float64Array;          // natural maximum depth
   ceiling: Float64Array;      // maximum allowed by balls above; Infinity when free
   flow: Float64Array;         // px/s of a slide across the edge after each column, or SHAKEN
@@ -668,7 +687,8 @@ export interface Pusher { x: number; y: number; vx: number; vy: number; radius: 
 export interface Flakes { count: number; x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array;
   size: Float32Array; phase: Float32Array }
 export interface Grains { count: number; x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array;
-  area: Float32Array; kind: Uint8Array; age: Float32Array }
+  previousX: Float32Array; previousY: Float32Array; area: Float64Array; kind: Uint8Array; age: Float32Array;
+  splashX: Float32Array; splashY: Float32Array; turn: Float32Array }
 export interface Velocity { x: number; y: number }
 export interface Air { speedAt(x: number, y: number): number }                // horizontal, px/s
 export interface FlakeAir { velocityAt(x: number, y: number, out: Velocity): void }  // as a falling flake feels it
@@ -692,6 +712,8 @@ export function noise(seed: number, x: number): number;            // smooth, -1
 // geometry.ts
 export function radiusForArea(area: number): number;               // section 3.1
 export function areaForRadius(radius: number): number;
+export function radiusOfPiece(area: number): number;              // of a broken ball, section 4.3
+export function areaOfPiece(radius: number): number;
 export function roundedTop(width: number, radius: number, localX: number): number;  // px below the top edge
 export function heightOf(field: SnowField, column: number): number;              // section 4.12
 export function closestOnRounded(rect: Rect, radius: number, x: number, y: number):
@@ -721,8 +743,9 @@ export function createField(width: number, radius: number): SnowField;
 export function layoutField(field: SnowField, width: number, radius: number): void; // keeps total area
 export function columnAt(surface: Surface, x: number): number; // -1 outside
 export function topAt(surface: Surface, x: number): number; // world y of the snow top; Infinity outside
+export function firmHeight(field: SnowField, column: number): number; // px that the pressed snow stands
 export function supportAt(surface: Surface, column: number, sink: number): number; // world y, section 4.4
-export function addSnow(surface: Surface, x: number, area: number, spread: number): number; // area that did not fit
+export function addSnow(surface: Surface, x: number, area: number, spread: number, dense?: boolean): number; // area that did not fit
 export function takeAbove(surface: Surface, column: number, y: number): number; // cuts to y, rest firm; area
 export function restingX(surface: Surface, x: number, steepness: number): number; // where snow landing at x runs to
 export function takeNear(surface: Surface, x: number, halfWidth: number, area: number): number; // area taken
@@ -869,7 +892,8 @@ export function stepFlakes(
 // air/grains.ts
 export function createGrains(capacity: number): Grains; // 600
 export function emitGrain(grains: Grains, x: number, y: number, vx: number, vy: number, area: number, kind?: number): void;
-// air/grain-store.ts holds the places; air/lumps.ts and air/patches.ts move the two kinds that are not crumbs.
+// air/grain-store.ts holds the places; air/lumps.ts and air/patches.ts move the two kinds that are not crumbs,
+// and air/pieces.ts what has still to reach what the ball hit.
 // air/dust.ts
 export function raiseDust(dust: Mote[], x: number, y: number, radius: number, normalX: number, normalY: number,
   speed: number, spray: number, random: () => number): void;

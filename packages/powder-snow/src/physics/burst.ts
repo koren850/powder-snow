@@ -1,7 +1,7 @@
 /** What a broken ball turns into: a few lumps, many fine crumbs, powder, and snow stuck to a wall. */
-import { areaForRadius, radiusForArea } from '../geometry';
+import { areaOfPiece, radiusOfPiece } from '../geometry';
 import { clamp } from '../math';
-import { GRAIN, type Ball, type Mote, type Grains, type Scene, type Settings } from '../model';
+import { GRAIN, STEP, type Ball, type Mote, type Grains, type Scene, type Settings } from '../model';
 import { raiseDust } from './air/dust';
 import { emitGrain } from './air/grains';
 import { faceNear } from './air/patches';
@@ -13,8 +13,8 @@ const LARGEST = 0.6; // most of a ball that stays in one piece
 const MOST_LUMPS = 6;
 const RANK = 1.25; // piece k is k^-RANK of the largest, as when counts go as (piece mass)^-0.8
 const IN_LUMPS = 0.75; // of the snow at most; the rest is fines
-const SMALLEST_LUMP = areaForRadius(2.5); // anything less is a crumb
-const LOOSE_LUMP = areaForRadius(5); // 10 px across: the largest piece of snow that does not cling
+const SMALLEST_LUMP = areaOfPiece(2.5); // anything less is a crumb
+const LOOSE_LUMP = areaOfPiece(5); // 10 px across: the largest piece of snow that does not cling
 const LUMP_PACE = 0.7; // of the fines' speed: the heavier pieces lag
 const PATCH_SHARE = 0.3; // of the ball that stays on a wall it hits
 const MOST_PATCHES = 12;
@@ -25,14 +25,12 @@ const CRUMB_AREA = 10; // px² of snow per crumb on average
 const FEWEST_CRUMBS = 12;
 const MOST_CRUMBS = 180; // of the 600 the world can hold, so that other snow in flight has room
 const KEPT_ALONG = 0.7; // share of the speed along the surface that the snow keeps: friction takes the rest
-const SPLASH = [0.4, 0.75] as const; // shares of the impact speed that crumbs leave the hit at, lumps to fine bits
+const SPLASH = [0.5, 0.8] as const; // shares of the impact speed that crumbs leave the hit at, lumps to fine bits
 const ANGLE = [0.3, 1.25] as const; // rad off the surface, mostly low, so that the splash is a fan and not a bounce
 const UPRIGHT_DAMPING = 0.2; // share of the speed back off an upright face that is taken away, so snow drops near it
 const FULL_SPEED = 900; // px/s of impact above which more goes into crushing the snow than into throwing it
 const BEYOND_FULL = 0.5; // share of the speed above that which still throws
-const PRINT_WIDTH = 1.4; // radii to each side that the ball covers as it flattens
-const PRINT_HEIGHT = 0.45; // radii off the surface
-const UPPER_HALF = 0.4; // share of its height that the upper half of an upright print keeps
+const GOLDEN = 2.39996; // rad, the golden angle: pieces set out by it fill a disc evenly
 const COLLAPSE_SPEED = 45; // px/s outwards when a ball falls apart without being hit
 const SMALLEST_BIT = 0.3; // of an even share
 const BIT_SPREAD = 2.1; // so that bits average an even share
@@ -88,14 +86,18 @@ export function crumble(
     left -= stick(ball, hit, cling * PATCH_SHARE, grains, scene);
   }
 
-  const emit = (side: number, lightness: number, area: number, kind: number) => {
-    if (hit) splash(ball, hit, side, lightness, area, kind, grains, random);
-    else collapse(ball, side, area, kind, grains, random);
+  const turned = random() * 2 * Math.PI;
+  /** A piece whose middle is `out` radii from that of the ball, 0 to 1, in a direction of its own. */
+  const emit = (out: number, index: number, lightness: number, area: number, kind: number) => {
+    const reach = out * Math.max(0, ball.radius - radiusOfPiece(area));
+    const angle = turned + index * GOLDEN;
+    const piece = { fromX: Math.cos(angle) * reach, fromY: Math.sin(angle) * reach, area, kind, lightness };
+    if (hit) splash(ball, hit, piece, grains, random);
+    else collapse(ball, piece, grains);
   };
-  // Lumps first, so that a full store merges fines and not them. The largest stays near the middle.
+  // Lumps first, so that a full store merges fines and not them. The largest is from near the middle.
   lumpAreas(left, force, LOOSE_LUMP + cling * ball.area, random).forEach((area, rank) => {
-    const out = (rank === 0 ? 0.2 : 0.35 + 0.6 * random()) * (random() < 0.5 ? -1 : 1);
-    emit(out, 0, area, GRAIN.lump);
+    emit(rank === 0 ? 0.2 : 0.4 + 0.6 * random(), rank, 0, area, GRAIN.lump);
     left -= area;
   });
 
@@ -103,14 +105,12 @@ export function crumble(
   const room = Math.max(FEWEST_CRUMBS, grains.x.length - grains.count);
   const count = Math.min(room, Math.round(clamp(left / CRUMB_AREA, FEWEST_CRUMBS, MOST_CRUMBS)));
   for (let crumb = 0; crumb < count; crumb++) {
-    // Spread evenly from side to side, with a little chance on top.
-    const side = ((crumb + random()) / count) * 2 - 1;
     // Fine bits fly fastest. The last crumb takes what is left, so no snow is lost to rounding.
     const lightness = random();
     const share = (left / (count - crumb)) * (SMALLEST_BIT + BIT_SPREAD * (1 - lightness) ** 2);
     const area = crumb === count - 1 ? left : Math.min(left, share);
     left -= area;
-    emit(side, lightness, area, GRAIN.fine);
+    emit(Math.sqrt((crumb + random()) / count), crumb, lightness, area, GRAIN.fine);
   }
 }
 
@@ -127,18 +127,33 @@ function stick(ball: Ball, hit: Hit, share: number, grains: Grains, scene: Scene
   return area;
 }
 
+interface Piece {
+  fromX: number; // px from the middle of the ball
+  fromY: number;
+  area: number;
+  kind: number;
+  lightness: number; // 0 to 1: the finest bits fly fastest
+}
+
+/**
+ * Sends a piece on with the speed the ball had, to be thrown off along the surface when it gets there. The ball does
+ * not go flat at once: what touches splashes first, and the far side comes down behind it.
+ */
 function splash(
   ball: Ball,
   { normalX, normalY, speed, alongX, alongY, vx, vy }: Hit,
-  side: number,
-  lightness: number,
-  area: number,
-  kind: number,
+  { fromX, fromY, area, kind, lightness }: Piece,
   grains: Grains,
   random: () => number,
 ): void {
   const tangentX = -normalY;
   const tangentY = normalX;
+  const across = clamp((fromX * tangentX + fromY * tangentY) / ball.radius, -1, 1);
+  // The more a piece is squeezed, the more of the full speed it gets however near the middle it was. How much is chance:
+  // all alike, they would leave either a cone where the ball hit or a gap.
+  const side = Math.sign(across) * Math.abs(across) ** random();
+  const height = 1 + (fromX * normalX + fromY * normalY) / ball.radius; // radii above what was hit
+
   const impact = Math.min(speed, FULL_SPEED) + BEYOND_FULL * Math.max(0, speed - FULL_SPEED);
   const pace = kind === GRAIN.lump ? LUMP_PACE : 1;
   // A speed and an angle off the surface for each, which fills a dome; drawn apart, the two would fill a box.
@@ -149,25 +164,22 @@ function splash(
   // Thrown back off an upright face, snow would sail far before it fell; most of it drops near the foot.
   const off = Math.sin(angle) * burst * (1 - UPRIGHT_DAMPING * Math.abs(normalX));
 
-  const across = side * ball.radius * PRINT_WIDTH;
-  const thick = ball.radius * PRINT_HEIGHT * Math.sqrt(1 - side * side);
-  // A lump keeps its own place in the flattening ball, the fines fill what is under and between.
-  const height = 1 + (kind === GRAIN.lump ? Math.min(thick, radiusForArea(area)) : random() * thick);
-  const reach = height - ball.radius; // from the ball's centre, along the normal
-  let y = ball.y + tangentY * across + normalY * reach;
-  // On a wall the print runs up and down; its upper half is drawn in, so that nothing appears high above the hit.
-  if (y < ball.y) y = ball.y + (y - ball.y) * UPPER_HALF;
-  const x = ball.x + tangentX * across + normalX * reach;
-  // One that starts inside an element or past a side of the page is put right in its first step.
-  const flyX = alongX + tangentX * along + normalX * off;
-  const flyY = alongY + tangentY * along + normalY * off;
-  emitGrain(grains, x, y, flyX, flyY, area, kind);
+  // Back to where the ball was as this step began: the crumbs still have all of it before them.
+  const i = emitGrain(grains, ball.previousX + fromX, ball.previousY + fromY, vx, vy, area, kind);
+  if (i < 0) return;
+  const closing = Math.max(COLLAPSE_SPEED, (alongX - vx) * normalX + (alongY - vy) * normalY);
+  const since = Math.min(
+    STEP,
+    Math.hypot(ball.x - ball.previousX, ball.y - ball.previousY) / Math.max(1, Math.hypot(vx, vy)),
+  );
+  grains.age[i] = -since - Math.max(0, height * ball.radius - radiusOfPiece(area)) / closing;
+  grains.splashX[i] = alongX + tangentX * along + normalX * off;
+  grains.splashY[i] = alongY + tangentY * along + normalY * off;
 }
 
-function collapse(ball: Ball, side: number, area: number, kind: number, grains: Grains, random: () => number): void {
-  const across = side * ball.radius;
-  const down = (random() * 2 - 1) * Math.sqrt(ball.radius ** 2 - across ** 2);
+function collapse(ball: Ball, { fromX, fromY, area, kind }: Piece, grains: Grains): void {
   const out = COLLAPSE_SPEED / ball.radius;
-  const vx = ball.vx * KEPT_ALONG + across * out;
-  emitGrain(grains, ball.x + across, ball.y + down, vx, ball.vy * KEPT_ALONG + down * out, area, kind);
+  const vx = ball.vx * KEPT_ALONG + fromX * out;
+  const vy = ball.vy * KEPT_ALONG + fromY * out;
+  emitGrain(grains, ball.x + fromX, ball.y + fromY, vx, vy, area, kind);
 }

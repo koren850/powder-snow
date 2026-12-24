@@ -39,9 +39,10 @@ export interface SnowField {
   base: Float64Array; // how far the rounded top is below surface.y
   depth: Float64Array; // all snow above the base
   firm: Float64Array; // the pressed part of depth, never more than depth
-  // Depth is the amount of snow; where balls have packed it, the same snow stands lower (snow/field.ts).
-  packed: Float64Array; // the densified part, never more than firm
-  give: number; // share of its height that snow loses by being packed; 0 where snow does not compact
+  // Depth is the amount of snow; where it has been handled or pressed, the same snow stands lower (snow/field.ts).
+  packed: Float64Array; // the dense part of depth. Dense snow need not be firm: a pushed heap is, and still slides
+  give: number; // share of its height that snow loses by becoming dense
+  yields: number; // the share it loses under the weight of a ball; 0 where balls rest on top
   bonded: Float64Array; // the part of depth that has frozen together (section 4.10)
   hold: number; // px of vertical face that frozen snow holds up; 0 where snow does not cling
   freezing: boolean; // some of it has moved and not yet frozen together again
@@ -135,13 +136,21 @@ export interface Grains {
   y: Float32Array;
   vx: Float32Array;
   vy: Float32Array;
-  area: Float32Array; // px²
+  previousX: Float32Array; // position one step ago, for drawing between steps: a splash turns a sharp corner
+  previousY: Float32Array;
+  area: Float64Array; // px²: in full, as snow is counted to the last bit
   kind: Uint8Array; // one of GRAIN
-  age: Float32Array; // s, counted for lumps and patches only
+  age: Float32Array; // s; below 0, a piece of a broken ball that has still to reach what the ball hit (air/pieces.ts)
+  splashX: Float32Array; // px/s that such a piece is thrown off at when it gets there
+  splashY: Float32Array;
+  turn: Float32Array; // rad that it has turned, to be seen only
 }
 
-/** What a grain is. A patch is snow stuck on an upright face; its vx is the way out of that face, 1 or -1. */
-export const GRAIN = { spray: 0, fine: 1, lump: 2, patch: 3 } as const;
+/**
+ * What a grain is. Fines and lumps are pieces of a broken ball; a lump that has come to rest lies on the snow. A patch
+ * is snow stuck on an upright face; its vx is the way out of that face, 1 or -1.
+ */
+export const GRAIN = { spray: 0, fine: 1, lump: 2, patch: 3, lying: 4 } as const;
 
 /** A puff of the fine powder a burst leaves hanging for a moment. Only to be seen: it carries no snow. */
 export interface Mote {

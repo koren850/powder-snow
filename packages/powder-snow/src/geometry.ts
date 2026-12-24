@@ -3,6 +3,9 @@ import { clamp } from './math';
 import type { Rect, SnowField } from './model';
 
 export const PACKING = 3; // packed ball snow is this much denser than lying snow (gives the measured ball sizes)
+// Share of its height that snow loses by being handled. Ploughed and shovelled fresh snow is 2 to 4 times as dense as
+// it lay: its crystals break and pack closer. At twice, a broken ball leaves 1.5 times what was seen of it.
+export const HANDLED_GIVE = 0.5;
 const MIN_BALL_RADIUS = 3; // px; anything smaller is a crumb
 
 export function radiusForArea(area: number): number {
@@ -53,7 +56,17 @@ export function closestOnRounded(
   return { normalX: 0, normalY: sideY, distance: pastY - corner };
 }
 
-/** How high the snow of a column stands, px: the packed part takes less room than its amount says. */
+/** The radius a piece of a broken ball has, px: loosened by the break, it is as dense as it will lie. */
+export function radiusOfPiece(area: number): number {
+  return Math.sqrt((Math.max(0, area) * (1 - HANDLED_GIVE)) / Math.PI);
+}
+
+/** The snow in a piece of this radius, px². */
+export function areaOfPiece(radius: number): number {
+  return (Math.PI * radius * radius) / (1 - HANDLED_GIVE);
+}
+
+/** How high the snow of a column stands, px: the dense part takes less room than its amount says. */
 export function heightOf(field: SnowField, column: number): number {
   return field.depth[column]! - field.packed[column]! * field.give;
 }

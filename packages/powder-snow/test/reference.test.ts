@@ -7,7 +7,7 @@
  * it from getting worse. When a change meets such a line, `it.fails` turns red: make it a plain `it` then.
  */
 import { describe, expect, it } from 'vitest';
-import { areaForRadius } from '../src/geometry';
+import { areaForRadius, heightOf } from '../src/geometry';
 import { CELL, STEP, type Ball, type Settings, type SurfaceSpec } from '../src/model';
 import { outlineScale } from '../src/render/ball-shape';
 import { drawParticles } from '../src/render/particles-layer';
@@ -43,11 +43,11 @@ function snowed(depth: number): World {
 const boxField = (world: World) => world.scene.surfaces.find((surface) => surface.id === 1)!.field!;
 const groundField = (world: World) => world.scene.surfaces[0]!.field!;
 
-/** Depths on the box at every column from `from` to `to` px from its left end. */
+/** How high the snow stands on the box at every column from `from` to `to` px from its left end. */
 function depths(world: World, from: number, to: number): number[] {
   const field = boxField(world);
   const found: number[] = [];
-  for (let x = from; x <= to; x += CELL) found.push(field.depth[Math.floor((x - field.start) / CELL)]!);
+  for (let x = from; x <= to; x += CELL) found.push(heightOf(field, Math.floor((x - field.start) / CELL)));
   return found;
 }
 

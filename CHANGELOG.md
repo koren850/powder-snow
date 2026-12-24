@@ -12,7 +12,8 @@ First version.
   track without climbing its own bank.
 - Snow at the side of the page slides down to a natural slope instead of standing as a spike.
 - Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
-- A broken ball comes apart into lumps and crumbs with a puff of powder; snow that clings leaves some on walls.
+- A broken ball comes apart from where it hit into lumps and crumbs with a puff of powder, and leaves a low heap of about
+  its own size; lumps lie a few seconds before they slump. Snow that clings leaves some on walls.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.
 - A snowman sways, rocks and topples in one piece; its necks bend, crack and shed crumbs, and each face stays on its
   own ball.

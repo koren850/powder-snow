@@ -3,7 +3,7 @@ import type { Rect } from '../model';
 import type { World } from '../world';
 import { createBallPainter } from './balls-layer';
 import { createDustPainter } from './dust-layer';
-import { drawParticles } from './particles-layer';
+import { drawLumps, drawParticles } from './particles-layer';
 import { createSnowPainter } from './snow-layer';
 import type { Theme } from './theme';
 
@@ -52,6 +52,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, canvas.width, canvas.height);
       context.setTransform(ratio, 0, 0, ratio, -view.x * ratio, -view.y * ratio);
+      drawLumps(context, world.grains, theme, alpha);
       snow.draw(context, world.scene.surfaces, theme, world.settings);
       const time = world.reducedMotion ? undefined : world.age;
       const { list, bonds } = world.balls;

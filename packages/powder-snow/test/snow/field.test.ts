@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CELL } from '../../src/model';
-import { addSnow, columnAt, layoutField, supportAt, takeAbove, takeNear, topAt } from '../../src/snow/field';
+import { addSnow, columnAt, layoutField, shift, supportAt, takeAbove, takeNear, topAt } from '../../src/snow/field';
 import { area, box, cover, depthAt, sharpestCrest, steepestStep } from './surfaces';
 
 describe('a field', () => {
@@ -50,6 +50,18 @@ describe('adding snow', () => {
     expect(depthAt(surface, 648)).toBeGreaterThan(depthAt(surface, 670));
     expect(steepestStep(surface)).toBeLessThan(2.7);
     expect(sharpestCrest(surface)).toBeLessThan(1);
+  });
+
+  it('lays snow that has been handled denser: the same area in half the height, and loose', () => {
+    const [light, dense] = [box(), box()];
+    addSnow(light, 600, 600, 40);
+    expect(addSnow(dense, 600, 600, 40, true)).toBe(0);
+    expect(area(dense)).toBeCloseTo(600, 6);
+    expect(depthAt(dense, 600)).toBeCloseTo(depthAt(light, 600) / 2, 6);
+    expect(Math.max(...dense.field!.firm)).toBe(0); // so that it slides as other snow does
+    const column = columnAt(dense, 600);
+    shift(dense.field!, column, column + 1, 2);
+    expect(dense.field!.firm[column + 1]).toBe(0);
   });
 
   it('returns what would land outside the field', () => {

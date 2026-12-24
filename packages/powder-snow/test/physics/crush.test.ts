@@ -126,7 +126,7 @@ describe('snow that gives way', () => {
 
   it('leaves snow as it was at compaction 0', () => {
     const { field } = land(14, 500, { changes: { compaction: 0 } });
-    expect(field.give).toBe(0);
+    expect(field.yields).toBe(0);
     expect(field.packed.every((packed) => packed === 0)).toBe(true);
   });
 });

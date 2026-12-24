@@ -1,6 +1,6 @@
 /** How playing with the snow should feel: growing balls, soft heaps, and a snowman that lasts. */
 import { describe, expect, it } from 'vitest';
-import { areaForRadius } from '../src/geometry';
+import { areaForRadius, heightOf } from '../src/geometry';
 import { CELL } from '../src/model';
 import type { World } from '../src/world';
 import { hand, makeWorld, run, totalSnow } from './helpers';
@@ -19,7 +19,7 @@ function depthsBetween(world: World, index: number, from: number, to: number): n
   const surface = world.scene.surfaces[index]!;
   const depths: number[] = [];
   for (let x = from; x <= to; x += CELL) {
-    depths.push(surface.field!.depth[Math.floor((x - surface.x - surface.field!.start) / CELL)]!);
+    depths.push(heightOf(surface.field!, Math.floor((x - surface.x - surface.field!.start) / CELL)));
   }
   return depths;
 }

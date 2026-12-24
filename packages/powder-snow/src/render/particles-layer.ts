@@ -1,6 +1,6 @@
 /** Draws flakes and crumbs. */
-import { PACKING, radiusForArea } from '../geometry';
-import { clamp } from '../math';
+import { PACKING, radiusForArea, radiusOfPiece } from '../geometry';
+import { chanceOf, clamp } from '../math';
 import { GRAIN, STEP, type Flakes, type Grains, type Settings } from '../model';
 import { createCanvas, createSoftDot } from './textures';
 import type { Theme } from './theme';
@@ -25,10 +25,10 @@ const POWDER_SHARE = 0.75; // powder is finer than a lump carrying the same snow
 const LUMP_CORNERS = 7;
 const POWDER_CORNERS = 5; // the fewest that do not read as a block or a splinter on a sharp screen
 const BATCH = 50; // crumbs per fill: one path of hundreds is several times slower to fill than a few small ones
-// A burst's pieces are drawn as dense as the ball they were, so that it is seen to come apart and not to shrink.
-const FINE_PACKING = 1; // as dense as lying snow: looser than a ball or a lump
-const WIDEST_FINE = 7; // px
+const ROUNDED_FROM = 1.5; // px of radius; a smaller piece shows no corners to round
 const LUMP_OUTLINE = 8;
+const FINE_OUTLINE = 6;
+const LUMP_BUMPS = 0.37; // which bumps: any number will do
 const LUMP_UNEVEN = 0.36; // of its radius between the nearest and farthest corner
 const CURVE_GAIN = 1.08; // curves pass inside their corners: this gives a lump back its area
 const LUMP_SHADE_SIZE = 1.7; // of the lump's radius, across
@@ -36,18 +36,18 @@ const SHADE_OPACITY = 0.22; // at the middle of the shaded side of a lump
 const PATCH_HEIGHT = 2; // half height of a patch, in radii of the ball that holds its snow
 const PATCH_CORNERS = 7; // of its outline, between the two ends on the face
 
-/** Where a particle is between steps: a little behind its position, along its speed. */
+/** Where a grain is between its last two steps. */
+function between(before: number, now: number, alpha: number): number {
+  return before + (now - before) * alpha;
+}
+
+/** Where a flake is between steps: a little behind its position, along its speed. */
 export function drawnAt(position: number, speed: number, alpha: number): number {
   return position - speed * STEP * (1 - alpha);
 }
 
 export function crumbSize(area: number): number {
   return clamp(2 * Math.sqrt(area / Math.PI), SMALLEST_CRUMB, LARGEST_CRUMB);
-}
-
-/** A fixed number 0..1 for a crumb, taken from its snow: its place in the store changes, this does not. */
-function chanceOf(area: number): number {
-  return (area * 7919.37) % 1;
 }
 
 /** An irregular outline with the crumb's own turn and unevenness, sharp at any pixel density. */
@@ -169,46 +169,50 @@ function traceRagged(
 }
 
 function traceGrain(context: CanvasRenderingContext2D, grains: Grains, i: number, alpha: number): void {
-  const x = drawnAt(grains.x[i]!, grains.vx[i]!, alpha);
-  const y = drawnAt(grains.y[i]!, grains.vy[i]!, alpha);
+  const x = between(grains.previousX[i]!, grains.x[i]!, alpha);
+  const y = between(grains.previousY[i]!, grains.y[i]!, alpha);
   const area = grains.area[i]!;
   if (grains.kind[i] === GRAIN.spray) {
     traceCrumb(context, x, y, area);
     return;
   }
-  const chance = chanceOf(area);
-  if (grains.kind[i] === GRAIN.lump) traceLump(context, x, y, area);
-  else {
-    const fine = clamp(Math.sqrt(area / (FINE_PACKING * Math.PI)), SMALLEST_CRUMB / 2, WIDEST_FINE / 2);
-    traceRagged(context, x, y, fine, POWDER_CORNERS, chance, chance * 7 + x / 3);
-  }
+  // As dense as it will lie, so that a ball is seen to come apart into what then lies there.
+  const radius = Math.max(SMALLEST_CRUMB / 2, radiusOfPiece(area));
+  const turn = grains.turn[i]!;
+  if (radius < ROUNDED_FROM) traceRagged(context, x, y, radius, POWDER_CORNERS, chanceOf(area), turn);
+  else traceRounded(context, x, y, radius, FINE_OUTLINE, chanceOf(area), turn);
 }
 
 type Point = [number, number];
 
-const between = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
 /** Curves past `points` from the middle of one side to the next, so that a ragged outline has no thorns. */
 function traceSmooth(context: CanvasRenderingContext2D, start: Point, points: Point[], end: Point): void {
   context.moveTo(...start);
   points.forEach((point, i) => {
     const next = points[i + 1];
-    context.quadraticCurveTo(...point, ...(next ? between(point, next) : end));
+    context.quadraticCurveTo(...point, ...(next ? middle(point, next) : end));
   });
   context.closePath();
 }
 
-/** A clod, turned by where it is: it tumbles in flight and rolls on the ground. Uneven, but with no corners. */
-function traceLump(context: CanvasRenderingContext2D, x: number, y: number, area: number): void {
-  const radius = radiusForArea(area);
-  // Its bumps are its own, whatever it has shed; its size is what it still holds.
-  const turn = (x + 0.4 * y) / (radius + 2);
-  const points = Array.from({ length: LUMP_OUTLINE }, (_, corner): Point => {
-    const angle = (corner / LUMP_OUTLINE) * 2 * Math.PI + turn;
-    const reach = radius * (CURVE_GAIN - LUMP_UNEVEN / 2 + LUMP_UNEVEN * chanceOf(0.37 + corner));
+/** An uneven piece of snow with no corners. `chance` is what tells its bumps from those of others. */
+function traceRounded(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  corners: number,
+  chance: number,
+  turn: number,
+): void {
+  const points = Array.from({ length: corners }, (_, corner): Point => {
+    const angle = (corner / corners) * 2 * Math.PI + turn;
+    const reach = radius * (CURVE_GAIN - LUMP_UNEVEN / 2 + LUMP_UNEVEN * chanceOf(chance + corner));
     return [x + Math.cos(angle) * reach, y + Math.sin(angle) * reach];
   });
-  const start = between(points[LUMP_OUTLINE - 1]!, points[0]!);
+  const start = middle(points[corners - 1]!, points[0]!);
   traceSmooth(context, start, points, start);
 }
 
@@ -216,7 +220,7 @@ function traceLump(context: CanvasRenderingContext2D, x: number, y: number, area
 function tracePatch(context: CanvasRenderingContext2D, x: number, y: number, side: number, area: number): void {
   const half = PATCH_HEIGHT * radiusForArea(area);
   const thick = area / PACKING / (1.5 * half); // the area of a half ellipse of that height and reach
-  const chance = chanceOf(x + y - Math.round(y));
+  const chance = chanceOf(area); // not from its place, or its outline would run as it slides
   const points = Array.from({ length: PATCH_CORNERS }, (_, corner): Point => {
     const height = (2 * (corner + 1)) / (PATCH_CORNERS + 1) - 1;
     const out = thick * Math.sqrt(1 - height * height) * (0.8 + 0.4 * chanceOf(chance + corner));
@@ -225,49 +229,73 @@ function tracePatch(context: CanvasRenderingContext2D, x: number, y: number, sid
   traceSmooth(context, [x, y - half], points, [x, y + half]);
 }
 
-function drawGrains(context: CanvasRenderingContext2D, grains: Grains, theme: Theme, alpha: number): void {
-  // White crumbs need their soft edge too, or they vanish on a light page.
-  const flush = () => {
-    context.fill();
-    if (theme.rim > 0) {
-      context.globalAlpha = theme.rim;
-      context.stroke();
-      context.globalAlpha = 1;
-    }
-    context.beginPath();
-  };
+const isLump = (grains: Grains, i: number): boolean => grains.kind[i] === GRAIN.lump || grains.kind[i] === GRAIN.lying;
+
+/** Fills the path so far and starts the next. White crumbs need their soft edge too, or they vanish on a light page. */
+function flushSnow(context: CanvasRenderingContext2D, theme: Theme): void {
+  context.fill();
+  if (theme.rim > 0) {
+    context.globalAlpha = theme.rim;
+    context.stroke();
+    context.globalAlpha = 1;
+  }
+  context.beginPath();
+}
+
+function startSnow(context: CanvasRenderingContext2D, theme: Theme): void {
   context.fillStyle = theme.snow;
   context.strokeStyle = theme.shade;
   context.lineWidth = 1;
   context.beginPath();
+}
+
+function drawGrains(context: CanvasRenderingContext2D, grains: Grains, theme: Theme, alpha: number): void {
+  const flush = () => flushSnow(context, theme);
+  startSnow(context, theme);
   for (let i = 0; i < grains.count; i++) {
     if (grains.kind[i] === GRAIN.patch) {
       flush(); // alone, or a crumb over it that winds the other way would cut a hole
-      tracePatch(context, grains.x[i]!, drawnAt(grains.y[i]!, grains.vy[i]!, alpha), grains.vx[i]!, grains.area[i]!);
+      tracePatch(
+        context,
+        grains.x[i]!,
+        between(grains.previousY[i]!, grains.y[i]!, alpha),
+        grains.vx[i]!,
+        grains.area[i]!,
+      );
       flush();
-    } else {
+    } else if (!isLump(grains, i)) {
       traceGrain(context, grains, i, alpha);
     }
     if ((i + 1) % BATCH === 0) flush();
   }
   flush();
-  shadeLumps(context, grains, theme, alpha);
 }
 
 let shadeDot: { color: string; picture: HTMLCanvasElement } | null = null;
 
-/** A soft darker lower right side, as on the balls, so that a lump has a body and is not a flat cut-out. */
-function shadeLumps(context: CanvasRenderingContext2D, grains: Grains, theme: Theme, alpha: number): void {
+/** Draws lumps. Before the snow, so that it covers the part of them that is in it, and at last all of them. */
+export function drawLumps(context: CanvasRenderingContext2D, grains: Grains, theme: Theme, alpha: number): void {
+  context.save();
+  startSnow(context, theme);
   for (let i = 0; i < grains.count; i++) {
-    const radius = radiusForArea(grains.area[i]!);
-    if (grains.kind[i] !== GRAIN.lump || radius < 3) continue;
-    if (shadeDot?.color !== theme.shade) shadeDot = { color: theme.shade, picture: createSoftDot(theme.shade) };
-    const size = radius * LUMP_SHADE_SIZE;
-    const x = drawnAt(grains.x[i]!, grains.vx[i]!, alpha) + radius * 0.2 - size / 2;
-    const y = drawnAt(grains.y[i]!, grains.vy[i]!, alpha) + radius * 0.25 - size / 2;
-    context.globalAlpha = SHADE_OPACITY;
-    context.drawImage(shadeDot.picture, x, y, size, size);
+    if (!isLump(grains, i)) continue;
+    const x = between(grains.previousX[i]!, grains.x[i]!, alpha);
+    const y = between(grains.previousY[i]!, grains.y[i]!, alpha);
+    const radius = radiusOfPiece(grains.area[i]!);
+    // Bumps that go with its snow would change as it slumps.
+    traceRounded(context, x, y, radius, LUMP_OUTLINE, LUMP_BUMPS, grains.turn[i]!);
+    flushSnow(context, theme);
+    shadeLump(context, x, y, radius, theme.shade);
   }
+  context.restore();
+}
+
+/** A soft darker lower right side, as on the balls, so that a lump has a body and is not a flat cut-out. */
+function shadeLump(context: CanvasRenderingContext2D, x: number, y: number, radius: number, shade: string): void {
+  if (shadeDot?.color !== shade) shadeDot = { color: shade, picture: createSoftDot(shade) };
+  const size = radius * LUMP_SHADE_SIZE;
+  context.globalAlpha = SHADE_OPACITY;
+  context.drawImage(shadeDot.picture, x + radius * 0.2 - size / 2, y + radius * 0.25 - size / 2, size, size);
   context.globalAlpha = 1;
 }
 

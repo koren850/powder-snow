@@ -35,7 +35,7 @@ function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Sur
   const half = FOOTING_WIDTH * ball.radius;
   const sole = ball.y + ball.radius * (1 - ball.flat);
   // A ball that has packed the snow under it sits in its own hollow, which holds it without a mound.
-  if ((field.packed[Math.floor((ball.x - surface.x - field.start) / CELL)] ?? 0) > 0) return;
+  if (field.yields > 0 && (field.firm[Math.floor((ball.x - surface.x - field.start) / CELL)] ?? 0) > 0) return;
   const topAt = (x: number) => {
     const column = Math.floor((x - surface.x - field.start) / CELL);
     const depth = column >= 0 && column < field.columns ? heightOf(field, column) : 0;

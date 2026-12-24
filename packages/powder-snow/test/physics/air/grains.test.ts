@@ -111,6 +111,14 @@ describe('crumbs', () => {
     expect(totalArea(floor.field!)).toBeCloseTo(20, 6);
   });
 
+  it('come down a wall one by one, not in step as a straight line', () => {
+    const grains = createGrains(600);
+    for (let i = 0; i < 20; i++) emitGrain(grains, 5, 100, -900, 0, 4 + i * 0.37);
+    fall(grains, 0.3);
+    const heights = grains.y.subarray(0, grains.count);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(30);
+  });
+
   it('stop at the side of an element and at the walls', () => {
     const block = solid(400, 0, 100, 800);
     const grains = crumbs(1, 380, 100, 900);
@@ -118,6 +126,6 @@ describe('crumbs', () => {
     fall(grains, 0.2, [block]);
     expect(grains.x[0]!).toBeLessThanOrEqual(400);
     expect(grains.x[1]!).toBeGreaterThanOrEqual(0);
-    expect(grains.vx[1]!).toBeLessThan(900 / 4); // it comes off the wall at a fraction of its speed
+    expect(grains.vx[1]!).toBe(0); // snow does not bounce
   });
 });

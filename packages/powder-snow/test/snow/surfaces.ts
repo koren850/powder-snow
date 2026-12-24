@@ -1,8 +1,9 @@
 /** Surfaces and measurements for the lying snow tests. */
+import { heightOf } from '../../src/geometry';
 import { CELL, type Settings, type Spill, type Surface, type SurfaceKind } from '../../src/model';
 import { resolveSettings } from '../../src/settings/resolve';
 import { setCapacity } from '../../src/snow/capacity';
-import { columnAt, createField, totalArea } from '../../src/snow/field';
+import { columnAt, createField, heightsOf, totalArea } from '../../src/snow/field';
 
 export const SEED = 1;
 
@@ -25,8 +26,9 @@ export function withCapacity(surface: Surface, changes?: Partial<Settings>, othe
   return surface;
 }
 
+/** How high the snow stands at `x`, px. */
 export function depthAt(surface: Surface, x: number): number {
-  return surface.field!.depth[columnAt(surface, x)]!;
+  return heightOf(surface.field!, columnAt(surface, x));
 }
 
 /** The same depth everywhere over the element itself, none on the lips. */
@@ -55,7 +57,7 @@ export function area(surface: Surface): number {
 
 /** The largest step between neighbouring columns, px. */
 export function steepestStep(surface: Surface): number {
-  const depth = surface.field!.depth;
+  const depth = heightsOf(surface.field!);
   let steepest = 0;
   for (let column = 1; column < depth.length; column++) {
     steepest = Math.max(steepest, Math.abs(depth[column]! - depth[column - 1]!));
@@ -65,7 +67,7 @@ export function steepestStep(surface: Surface): number {
 
 /** How far the sharpest crest stands above the columns 6 px to either side, px. */
 export function sharpestCrest(surface: Surface): number {
-  const depth = surface.field!.depth;
+  const depth = heightsOf(surface.field!);
   let sharpest = 0;
   for (let column = 2; column < depth.length - 2; column++) {
     const here = depth[column]!;

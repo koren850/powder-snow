@@ -74,7 +74,7 @@ export function creep(surface: Surface, dt: number): void {
   const { depth, ceiling } = field;
   const share = Math.min(0.25, (CREEP * dt) / (CELL * CELL)); // above 0.25 diffusion overshoots
   let inflow = 0;
-  let packedInflow = 0; // the part of `inflow` that is packed snow
+  let packedInflow = 0; // the part of `inflow` that is dense snow
   let largest = 0;
   for (let column = 0; column < field.columns; column++) {
     let outflow = 0;
@@ -89,9 +89,8 @@ export function creep(surface: Surface, dt: number): void {
     const packedOutflow =
       outflow > 0 ? packedIn(field, column, outflow) : outflow < 0 ? -packedIn(field, column + 1, -outflow) : 0;
     depth[column]! += inflow - outflow;
-    // As in `shift`: packed snow arrives packed.
+    // As in `shift`: dense snow arrives dense, and loose.
     field.packed[column]! += packedInflow - packedOutflow;
-    field.firm[column]! += Math.max(0, packedInflow) + Math.max(0, -packedOutflow);
     trim(field, column);
     largest = Math.max(largest, Math.abs(outflow));
     inflow = outflow;
@@ -169,8 +168,8 @@ function roundCrest(
 function move(field: SnowField, from: number, to: number, amount: number): number {
   const { depth, ceiling } = field;
   const moved = Math.min(amount, depth[from]!, ceiling[to]! - height(field, to));
-  // Against a ball the room left is a rounding error, never quite zero on packed snow: that is not a move.
-  if (moved <= (field.give > 0 ? ROUNDING : 0)) return 0;
+  // Against a ball the room left is a rounding error, never quite zero on dense snow: that is not a move.
+  if (moved <= ROUNDING) return 0;
   shift(field, from, to, moved);
   return moved;
 }
