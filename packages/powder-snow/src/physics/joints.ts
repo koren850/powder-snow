@@ -2,7 +2,8 @@
 import { wrapAngle } from '../math';
 import type { Ball, Bond, Settings } from '../model';
 import { createBond } from './bonds';
-import { TOUCHING, type SettledBall } from './shape';
+import type { SettledBall } from './ball';
+import { TOUCHING } from './shape';
 import type { Contact } from './solver';
 
 const FORM_ANGLE = (32 * Math.PI) / 180; // from straight up; further out a ball rolls off instead

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Surface } from '../../src/model';
-import { heightsOf } from '../../src/snow/field';
+import { ownHeights } from '../../src/snow/field';
 import { plough } from '../../src/snow/plough';
 import { slide } from '../../src/snow/settle';
 import { area, box, collector, cover, depthAt, ground, settings, sharpestCrest, steepestStep } from './surfaces';
@@ -30,7 +30,7 @@ describe('ploughing', () => {
     const surface = deepBox();
     pass(surface, 400, 600, 0);
     for (let x = 420; x < 570; x += 6) expect(depthAt(surface, x)).toBeLessThan(2);
-    const heap = Math.max(...heightsOf(surface.field!));
+    const heap = Math.max(...ownHeights(surface.field!));
     expect(heap).toBeGreaterThan(39);
     expect(heap).toBeLessThan(80);
   });
@@ -38,7 +38,7 @@ describe('ploughing', () => {
   it('makes the measured heap: 24 px of snow becomes about 39 px after a short push', () => {
     const surface = deepBox();
     pass(surface, 400, 430);
-    expect(Math.abs(Math.max(...heightsOf(surface.field!)) - 39)).toBeLessThan(5);
+    expect(Math.abs(Math.max(...ownHeights(surface.field!)) - 39)).toBeLessThan(5);
   });
 
   it('leaves a round heap, not a spike or a pyramid', () => {
@@ -123,7 +123,7 @@ describe('the bank in front of the pointer', () => {
     cover(surface, 60);
     const fallen = collector();
     for (let x = 900; x <= 1299; x += 3) plough(surface, x, 870, RADIUS, 1, 0, fallen.spill);
-    expect(Math.max(...heightsOf(surface.field!))).toBeLessThan(220);
+    expect(Math.max(...ownHeights(surface.field!))).toBeLessThan(220);
     expect(fallen.total()).toBeLessThan(100);
   });
 

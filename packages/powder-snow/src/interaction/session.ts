@@ -19,7 +19,7 @@ export interface Position {
   timeStamp: number;
 }
 
-/** What the mouse, touch and key listeners share. */
+/** One listened-to page or element, with its hand. */
 export interface Session {
   readonly root: HTMLElement | Window;
   readonly hand: Hand;

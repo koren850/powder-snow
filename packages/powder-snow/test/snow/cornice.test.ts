@@ -1,9 +1,9 @@
 /** Faces of set snow that break (architecture, section 4.10). */
 import { describe, expect, it } from 'vitest';
 import { radiusOfPiece } from '../../src/geometry';
-import type { Spill } from '../../src/model';
+import type { SnowField, Spill } from '../../src/model';
 import { dropBlock } from '../../src/snow/cornice';
-import { flow } from '../../src/snow/flow';
+import { flow, substepsFor } from '../../src/snow/flow';
 import { slide } from '../../src/snow/settle';
 import { markChanged } from '../../src/snow/field';
 import { ground, settings } from './surfaces';
@@ -55,6 +55,10 @@ describe('a face of set snow that gives way', () => {
 });
 
 it('slides a field the same way whatever wider field was stepped before it', () => {
+  const { count, seconds } = substepsFor(settings(), 1 / 60);
+  const runSlides = (field: SnowField) => {
+    for (let substep = 0; substep < count; substep++) flow(field, settings().steepness, seconds);
+  };
   const run = (before: boolean) => {
     const wide = ground();
     wide.field!.depth.fill(150, 0, 299);
@@ -63,8 +67,8 @@ it('slides a field the same way whatever wider field was stepped before it', () 
     field.columns = 299; // ends where the wide one has its cliff
     field.depth.fill(20, 297, 299);
     for (let step = 0; step < 30; step++) {
-      if (before) flow(wide.field!, settings(), 1 / 60);
-      flow(field, settings(), 1 / 60);
+      if (before) runSlides(wide.field!);
+      runSlides(field);
     }
     return [...field.depth];
   };

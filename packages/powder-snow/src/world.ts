@@ -14,6 +14,7 @@ import {
   type Settings,
   type Spill,
   type Streaks,
+  type Surface,
   type SurfaceSpec,
   type WorldEvent,
 } from './model';
@@ -29,9 +30,9 @@ import { fitGround, fitSurfaces, refreshCapacity, type SurfaceWorld } from './ph
 import { applyStartDepth } from './snow/capacity';
 import { HOLD_HEIGHT } from './snow/cohesion';
 import { drift, isBlowing } from './snow/drift';
-import { markChanged, remember, totalArea } from './snow/field';
+import { emptyField, markChanged, remember, totalArea } from './snow/field';
 import { coverWith, grow } from './snow/grow';
-import { throwGrains } from './snow/flow';
+import { throwGrains } from './snow/tumble';
 import { creep, relax, slide } from './snow/settle';
 
 const FLAKE_CAPACITY = 3000;
@@ -141,7 +142,14 @@ export class World implements HandContext {
     for (const { field } of scene.surfaces) if (field) remember(field);
     wind.step(STEP, settings, scene.surfaces, this.balls.list);
     this.hand.step(STEP);
-    this.balls.step(STEP, scene, wind, settings, this.pushOver, this.events, this.ledger);
+    this.balls.step(STEP, {
+      scene,
+      air: wind,
+      settings,
+      spill: this.pushOver,
+      events: this.events,
+      ledger: this.ledger,
+    });
     throwRubble(this.grains, this.random, this.rubble, settings.spray > 0);
     stepGrains(this.grains, STEP, wind, scene, settings, this.ledger, this.balls.list);
     stepDust(this.dust, STEP, wind, scene);
@@ -176,8 +184,7 @@ export class World implements HandContext {
       this.age += dt;
       for (const surface of this.scene.surfaces) {
         if (!surface.active) continue;
-        this.ledger.created += grow(surface, dt, this.age, this.settings);
-        creep(surface, dt);
+        this.growOn(surface, dt);
       }
     }
   }
@@ -190,8 +197,7 @@ export class World implements HandContext {
       this.age += dt;
       for (const surface of this.scene.surfaces) {
         if (!surface.active) continue;
-        this.ledger.created += grow(surface, dt, this.age, this.settings);
-        creep(surface, dt);
+        this.growOn(surface, dt);
         relax(surface, this.settings, this.meltAway);
       }
     }
@@ -213,13 +219,7 @@ export class World implements HandContext {
       this.balls.show(id); // so that those waiting out of sight go too
       if (!field) continue;
       this.ledger.lost += totalArea(field);
-      field.depth.fill(0);
-      field.firm.fill(0);
-      field.packed.fill(0);
-      field.bonded.fill(0);
-      field.ceiling.fill(Infinity);
-      field.flux = 0;
-      markChanged(field);
+      emptyField(field);
     }
     for (const ball of [...this.balls.list]) {
       this.ledger.lost += ball.area;
@@ -296,10 +296,15 @@ export class World implements HandContext {
         drift(surface, SLIDE_EVERY * STEP, wind, settings, this.spill, this.ledger);
       }
       if (this.steps % GROW_EVERY === 0) {
-        this.ledger.created += grow(surface, GROW_EVERY * STEP, this.age, settings);
-        creep(surface, GROW_EVERY * STEP);
+        this.growOn(surface, GROW_EVERY * STEP);
       }
     }
+  }
+
+  /** What time does to lying snow by itself: it grows, smooths and freezes. */
+  private growOn(surface: Surface, dt: number): void {
+    this.ledger.created += grow(surface, dt, this.age, this.settings);
+    creep(surface, dt);
   }
 
   private surfaceWorld(): SurfaceWorld {

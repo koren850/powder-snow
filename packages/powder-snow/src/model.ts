@@ -39,7 +39,7 @@ export interface SnowField {
   base: Float64Array; // how far the rounded top is below surface.y
   depth: Float64Array; // all snow above the base
   firm: Float64Array; // the pressed part of depth, never more than depth
-  // Depth is the amount of snow; where it has been handled or pressed, the same snow stands lower (snow/field.ts).
+  // Depth is the amount of snow; where it has been handled or pressed, the same snow stands lower (geometry.ts).
   packed: Float64Array; // the dense part of depth. Dense snow need not be firm: a pushed heap is, and still slides
   give: number; // share of its height that snow loses by becoming dense
   yields: number; // the share it loses under the weight of a ball; 0 where balls rest on top

@@ -7,7 +7,8 @@
  */
 import { clamp, wrapAngle } from '../math';
 import type { Ball, Bond } from '../model';
-import { NESTLE, type SettledBall } from './shape';
+import type { SettledBall } from './ball';
+import { NESTLE } from './shape';
 
 const NECK = 0.55; // width of the frozen neck as a share of the smaller radius
 const STRENGTH = 120000; // force per px² of neck; a hanging 9 px ball uses 40 % of its joint

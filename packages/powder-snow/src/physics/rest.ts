@@ -1,11 +1,13 @@
 /** Which balls are held up by what, how a settled ball flattens, and sleeping (architecture, sections 4.6, 4.7). */
-import type { Air, Ball, Bond, Scene, Settings, Surface } from '../model';
-import { columnAt, supportAt } from '../snow/field';
+import { GRAVITY, type Air, type Ball, type Bond, type Scene, type Settings, type Surface } from '../model';
+import { supportAt } from '../snow/around-balls';
+import { columnAt } from '../snow/field';
 import { footingOf, isFooted, isSwaying } from './foot';
 import { windPush } from './forces';
-import { FLATTEN_RATE, sinkOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
-import { GRAVITY } from '../model';
+import type { SettledBall } from './ball';
+import { FLATTEN_RATE, sinkOf, SUPPORTING_NORMAL, TOUCHING } from './shape';
 import type { Contact } from './solver';
+import { surfaceById } from './under-ball';
 
 const FLAT_ALONE = 0.08; // share of the radius a calm ball settles
 const FLAT_LOADED = 0.14; // the same with others on top: weight shows
@@ -177,7 +179,7 @@ export function wake(ball: Ball, balls: readonly SettledBall[]): void {
 export function wakeDisturbed(balls: readonly SettledBall[], scene: Scene, air: Air, settings: Settings): void {
   for (const ball of balls) {
     if (!ball.asleep) continue;
-    const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
+    const surface = surfaceById(scene, ball.support);
     const gone = !surface?.active;
     const sunk = ball.level === 1 && snowLine(ball, scene) > ball.restLine + SNOW_DROP;
     if (gone || sunk || isBlown(ball, surface, air, settings)) wake(ball, balls);
@@ -197,7 +199,7 @@ function snowDepth(surface: Surface, x: number): number {
 
 /** World y of what holds the ball up in its own column. */
 function snowLine(ball: Ball, scene: Scene): number {
-  const surface = scene.surfaces.find((candidate) => candidate.id === ball.support);
+  const surface = surfaceById(scene, ball.support);
   if (!surface?.field) return surface?.y ?? Infinity;
   const line = supportAt(surface, columnAt(surface, ball.x), sinkOf(ball.radius));
   return line === Infinity ? surface.y : line;

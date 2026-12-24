@@ -1,10 +1,11 @@
 /** Sharp crests crumble, snow drops off ends, and the top slowly smooths itself (architecture, section 4.10). */
-import { heightOf, lyingOn } from '../geometry';
+import { heightOf } from '../geometry';
 import { CELL, STEP, type Settings, type SnowField, type Spill, type Surface } from '../model';
+import { entryOf, isCovered, roomToEnter, takeable } from './around-balls';
 import { harden, holdOf, holds } from './cohesion';
 import { breakLip, dropBlock } from './cornice';
-import { columnTop, columnX, entryOf, heightsOf, isCovered, markChanged, roomToEnter, shift, trim } from './field';
-import { flow, speedAt } from './flow';
+import { columnTop, columnX, markChanged, ownHeights, shift, trim } from './field';
+import { flow, speedAt, substepsFor } from './flow';
 import { hangOf, isPressed, REPOSE, reposeOf } from './repose';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.
@@ -29,18 +30,29 @@ export function slide(surface: Surface, settings: Settings, spill: Spill, portio
   const field = surface.field;
   if (!field || !field.awake) return;
   const dt = portion * 2 * STEP;
-  // With no spray, as for a visitor who asks for less motion, a face just slides.
-  const broke =
-    settings.spray > 0
-      ? (high: number, low: number, friction: number) => dropBlock(surface, high, low, friction, spill)
-      : undefined;
-  let moved = flow(field, settings, dt, broke);
+  let moved = runSlides(surface, settings, dt, spill);
   const most = CREST_SPEED * Math.sqrt(settings.gravity) * dt;
   moved = roundAllCrests(field, settings.steepness, portion, most) || moved;
   // Crumbs fall from the ends less often than snow slides, or they would be smaller and more.
   if (checkEnds) moved = tipOffEnds(surface, settings, spill) || moved;
   if (moved) field.version++;
   else if (checkEnds) field.awake = false;
+}
+
+/** Lets slides run for `dt` seconds, and faces of frozen snow break. Returns whether any snow slid. */
+function runSlides(surface: Surface, settings: Settings, dt: number, spill: Spill): boolean {
+  const { count, seconds } = substepsFor(settings, dt);
+  let moved = false;
+  let running = true;
+  for (let substep = 0; substep < count && running; substep++) {
+    const slid = flow(surface.field!, settings.steepness, seconds);
+    running = slid.running;
+    moved ||= slid.moved;
+    // With no spray, as for a visitor who asks for less motion, a face just slides.
+    if (settings.spray <= 0) continue;
+    for (const { high, low, friction } of slid.broken) dropBlock(surface, high, low, friction, spill);
+  }
+  return moved;
 }
 
 /**
@@ -75,7 +87,7 @@ export function creep(surface: Surface, dt: number): void {
   // Snow that is still sliding has not come to its shape yet.
   if (field.flow.some((speed) => speed !== 0)) return;
   const share = Math.min(0.25, (CREEP * dt) / (CELL * CELL)); // above 0.25 diffusion overshoots
-  const heights = heightsOf(field);
+  const heights = ownHeights(field);
   let largest = 0;
   for (let column = 0; column < field.columns - 1; column++) {
     const bump = share * bumpAt(field, heights, column);
@@ -159,11 +171,6 @@ function move(field: SnowField, from: number, to: number, amount: number): numbe
   if (moved <= 0) return 0;
   shift(field, from, to, moved);
   return moved;
-}
-
-/** Px of a column that can leave it at the top: of one with a ball in it, what lies on the ball. */
-function takeable(field: SnowField, column: number): number {
-  return isCovered(field, column) ? lyingOn(field, column) : field.depth[column]!;
 }
 
 function tipOffEnds(surface: Surface, settings: Settings, spill: Spill): boolean {

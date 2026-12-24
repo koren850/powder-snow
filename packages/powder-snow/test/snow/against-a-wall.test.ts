@@ -1,14 +1,14 @@
 /** Snow piled at the side of the page, where it can only slide one way. */
 import { describe, expect, it } from 'vitest';
 import { CELL, STEP } from '../../src/model';
-import { heightsOf } from '../../src/snow/field';
+import { ownHeights } from '../../src/snow/field';
 import type { World } from '../../src/world';
 import { hand, makeWorld, run, totalSnow } from '../helpers';
 
 const REACH = 3; // columns over which a slope is read, so that a ball's edge does not count as a face
 
 function groundDepths(world: World): Float64Array {
-  return heightsOf(world.scene.surfaces.find((surface) => surface.kind === 'ground')!.field!);
+  return ownHeights(world.scene.surfaces.find((surface) => surface.kind === 'ground')!.field!);
 }
 
 /** The steepest angle, in degrees, in the 240 px next to the left side of the page. */
@@ -73,11 +73,11 @@ describe('snow against the side of the page', () => {
     let tallest = 0;
     for (let step = 1; step <= 36; step++) {
       pointer.move(x + 280 - (270 * step) / 36, 392, STEP);
-      tallest = Math.max(tallest, ...heightsOf(field!));
+      tallest = Math.max(tallest, ...ownHeights(field!));
     }
     for (let step = 0; step < 180; step++) {
       world.step();
-      tallest = Math.max(tallest, ...heightsOf(field!));
+      tallest = Math.max(tallest, ...ownHeights(field!));
     }
     // Up to 949 px: crumbs went round between the wall and the end of the box, up on the heap each time.
     expect(tallest).toBeLessThan(120);

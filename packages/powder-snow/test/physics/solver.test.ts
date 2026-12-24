@@ -87,7 +87,7 @@ describe('elements', () => {
     for (let step = 0; step < 90; step++) {
       world.step();
       for (const shot of shots) {
-        if (!world.balls.list.includes(shot)) continue;
+        if (!world.balls.list.some((one) => one === shot)) continue;
         const { distance } = closestOnRounded(box, box.radius, shot.x, shot.y);
         expect(distance).toBeGreaterThan(shot.radius * 0.5);
       }

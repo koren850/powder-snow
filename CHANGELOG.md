@@ -6,35 +6,37 @@ First version.
 
 - Falling snow, lying snow on any element and on the ground, wind and drifting.
 - Gusts that cross the page and curl the flakes, snow that blows round elements, and swirls behind a swipe.
-- Calm air: flakes meander together, a passing hand stirs them gently, and the smallest fall behind elements and come out
-  below. Storms get up and die down over a couple of seconds.
+- Calm air: flakes meander together, a passing hand stirs them gently, and the smallest fall behind elements and come
+  out below. Storms get up and die down over a couple of seconds.
 - In a wind, lying snow skates along in streamers and streams off edges as spindrift, fed by snow from upwind.
-- A storm levels the snow on an element at about a third of a snowman's height, and leaves a low tail behind the snowman.
+- A storm levels the snow on an element at about a third of a snowman's height, and leaves a low tail behind the
+  snowman.
 - A rolling ball runs on the floor of its own track.
 - Lying snow moves as smoothly as balls on fast screens, and its edge on light pages is steady.
-- Snow slides with speed: a loaded face hangs until something touches it, then starts from rest, runs down and
-  out, and stops.
+- Snow slides with speed: a loaded face hangs until something touches it, then starts from rest, runs down and out, and
+  stops.
 - Snow that rises above a ball runs over it and buries it. Snow hangs over the ends of an element as a soft lip.
 - The ground rolls on in one line under elements. `cover(depth)` starts a page with snow that deep, whatever the preset.
 - Heaps and furrows are lit from the upper left, and balls shade the snow and each other.
 - The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it
-  into the track. At the side of the page it rides up over a heap that leans there. Faster swipes cast more of it. Deep under the snow the pointer leaves a
-  furrow, and a trembling hand digs no hole.
-- A ball rolled over the ground takes up what sticks and presses the rest under it, so it leaves a track and no dunes. It
-  stays close to the pointer however big it is, and holds on to the snow it stops on.
-- A held ball cuts a bare track on an element without climbing its own bank. Let go on the
-  move, it rolls on, packing the snow, and comes to rest after a few ball widths unless it is thrown.
-- Snow pushed over the end of an element, by the pointer or by a ball, falls as clods and crumbs that spread where they land.
+  into the track. At the side of the page it rides up over a heap that leans there. Faster swipes cast more of it. Deep
+  under the snow the pointer leaves a furrow, and a trembling hand digs no hole.
+- A ball rolled over the ground takes up what sticks and presses the rest under it, so it leaves a track and no dunes.
+  It stays close to the pointer however big it is, and holds on to the snow it stops on.
+- A held ball cuts a bare track on an element without climbing its own bank. Let go on the move, it rolls on, packing
+  the snow, and comes to rest after a few ball widths unless it is thrown.
+- Snow pushed over the end of an element, by the pointer or by a ball, falls as clods and crumbs that spread where they
+  land.
 - Balls and snowmen sink into deep snow from below, with their arms and scarves, and are gone once it covers them.
 - A harder push sends a ball off faster, and a big ball takes longer to get going.
 - A ball that lands on loose snow leaves a hollow with a rim.
 - Snow at the side of the page slides down to a natural slope instead of standing as a spike.
 - Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
-- A broken ball comes apart from where it hit into lumps and crumbs with a puff of powder, and leaves a low heap of about
-  its own size; lumps lie a few seconds before they slump. Snow that clings leaves some on walls.
+- A broken ball comes apart from where it hit into lumps and crumbs with a puff of powder, and leaves a low heap of
+  about its own size; lumps lie a few seconds before they slump. Snow that clings leaves some on walls.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.
-- A snowman sways, rocks and topples in one piece; its necks bend, crack and shed crumbs, and each face stays on its
-  own ball.
+- A snowman sways, rocks and topples in one piece; its necks bend, crack and shed crumbs, and each face stays on its own
+  ball.
 - Any ball stands on any other it can balance on: a big head on a small body stays there, a ball set down askew stays
   askew, and a stack that cannot stand tips over in one piece.
 - A snowman picked up by any of its balls stays at the pointer, swings and hangs straight, stands again when put down,
@@ -43,9 +45,9 @@ First version.
 - The snow round a ball stays as it is when its element changes width.
 - Snow that gives way (`compaction`): balls leave craters with rims and grooves, and deep powder saves a falling ball.
   Off in `claude-style`.
-- Snow that freezes together (`cling`): cut walls stand crisp, narrow things wear tall loaves, and heavy lips break
-  off as lumps. Off in `claude-style`.
-- Eight presets, with `claude-style` as the default. It recreates the holiday snow on claude.ai, designed by
-  Anthropic. Unofficial, not affiliated with or endorsed by Anthropic.
+- Snow that freezes together (`cling`): cut walls stand crisp, narrow things wear tall loaves, and heavy lips break off
+  as lumps. Off in `claude-style`.
+- Eight presets, with `claude-style` as the default. It recreates the holiday snow on claude.ai, designed by Anthropic.
+  Unofficial, not affiliated with or endorsed by Anthropic.
 - ESM package with types, a `powder-snow/settings` entry for settings panels, and a script-tag build.
 - Respects the system's reduced-motion setting and is safe to import on a server.

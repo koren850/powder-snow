@@ -5,8 +5,9 @@
  */
 import { heightOf } from '../geometry';
 import { clamp } from '../math';
-import { CELL, SHAKEN, type SnowField, type Surface } from '../model';
-import { columnAt, columnX, cutAbove, markChanged } from './field';
+import { CELL, SHAKEN, type SnowField, type Spill, type Surface } from '../model';
+import { cutAbove } from './add-and-take';
+import { columnAt, columnX, LIP, markChanged } from './field';
 import { REPOSE } from './repose';
 
 const SEARCH = 14; // attempts at most to find how long the bank must be
@@ -14,6 +15,10 @@ const FIRST_GUESS = 4; // times the square root of its area
 const ENOUGH = 1.03; // times the area that finds room: near enough, as the area is made exact afterwards
 const CLOSE_ENOUGH = 0.02; // of the toe's distance
 const PAST_THE_END = 64; // px beyond twice the way to the end that a bank is worked out, which bounds the search
+
+/** Px/s that thrown snow counts the speed of what throws it from, and up to: a flick must not shoot it across the page. */
+export const SPRAY_SPEED = 60;
+export const FASTEST_SPRAY = 400;
 
 export interface Pour {
   from: number; // world x of the pushing face
@@ -181,4 +186,17 @@ export function bankArea(surface: Surface, before: Float64Array, from: number, d
     } else gap++;
   }
   return area;
+}
+
+/** What the bank would have held past the end of an element falls from there, no faster than it was pushed. */
+export function spillOverEnd(
+  surface: Surface,
+  direction: -1 | 1,
+  y: number,
+  area: number,
+  spill: Spill,
+  speed = SPRAY_SPEED,
+): void {
+  const end = direction > 0 ? surface.x + surface.width + LIP : surface.x - LIP;
+  spill(end + direction * CELL, Math.min(y, surface.y), area, direction * Math.min(speed, FASTEST_SPRAY), true);
 }

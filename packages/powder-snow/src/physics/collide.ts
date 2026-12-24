@@ -1,7 +1,8 @@
 /** Finds what touches what. */
 import { closestOnRounded } from '../geometry';
 import { GRAVITY, type Ball, type Scene, type Settings, type Surface } from '../model';
-import { soleOf, SUPPORTING_NORMAL, TOUCHING, type SettledBall } from './shape';
+import type { SettledBall } from './ball';
+import { soleOf, SUPPORTING_NORMAL, TOUCHING } from './shape';
 import { findSnowPoints } from './snow-contacts';
 import { separatingSpeed, type Contact } from './solver';
 

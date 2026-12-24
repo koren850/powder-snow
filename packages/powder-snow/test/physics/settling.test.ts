@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createBond } from '../../src/physics/bonds';
 import { Joints } from '../../src/physics/joints';
 import { fallAsleep, findSupport } from '../../src/physics/rest';
-import type { SettledBall } from '../../src/physics/shape';
+import type { SettledBall } from '../../src/physics/ball';
 import type { Contact } from '../../src/physics/solver';
 import { makeWorld, run } from '../helpers';
 import { ball } from './scenes';

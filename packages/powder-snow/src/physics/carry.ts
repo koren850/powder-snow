@@ -1,13 +1,15 @@
 /**
- * A hand that carries a stack by one of its balls (architecture, section 4.6). It goes where the pointer goes,
+ * A hand that carries a stack by one of its balls (architecture, section 4.5). It goes where the pointer goes,
  * whatever hangs from it, only slower the heavier the whole is; the joints pull the rest along. What hangs below the
  * held ball swings from the wrist and comes to hang straight; what stands on it is held level.
  */
 import { closestOnRounded } from '../geometry';
 import { CELL, GRAVITY, type Ball, type Bond, type Grip, type Scene, type Settings, type Surface } from '../model';
-import { columnAt, columnX, supportAt } from '../snow/field';
+import { supportAt } from '../snow/around-balls';
+import { columnAt, columnX } from '../snow/field';
 import { gripStiffness, reachableGoal } from './hand-forces';
-import { soleOf, SUPPORTING_NORMAL, type SettledBall } from './shape';
+import type { SettledBall } from './ball';
+import { soleOf, SUPPORTING_NORMAL } from './shape';
 import { joinedWith, weigh, type Weight } from './stack';
 
 const LEVEL = Math.cos((60 * Math.PI) / 180); // weight within this of straight above the held ball stands on it
@@ -25,7 +27,7 @@ export interface Load {
 }
 
 /** What the hand has hold of besides the ball itself, or null for a ball on its own. */
-export function takeUp(grip: Grip, bonds: readonly Bond[]): Load | null {
+export function loadOf(grip: Grip, bonds: readonly Bond[]): Load | null {
   const { ball } = grip;
   const balls = [...joinedWith([ball], bonds)];
   if (balls.length === 1) return null;

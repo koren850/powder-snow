@@ -7,7 +7,8 @@ import { snowRuns } from '../src/render/snow-shape';
 import { PRESET_NAMES } from '../src/settings/presets';
 import { resolveSettings } from '../src/settings/resolve';
 import { SETTINGS } from '../src/settings/definitions';
-import { markChanged, takeNear } from '../src/snow/field';
+import { takeNear } from '../src/snow/add-and-take';
+import { markChanged } from '../src/snow/field';
 import { World } from '../src/world';
 import { makeWorld, run, totalSnow } from './helpers';
 

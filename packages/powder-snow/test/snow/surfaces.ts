@@ -3,7 +3,7 @@ import { heightOf } from '../../src/geometry';
 import { CELL, type Ledger, type Settings, type Spill, type Surface, type SurfaceKind } from '../../src/model';
 import { resolveSettings } from '../../src/settings/resolve';
 import { setCapacity } from '../../src/snow/capacity';
-import { columnAt, createField, heightsOf, totalArea } from '../../src/snow/field';
+import { columnAt, createField, ownHeights, totalArea } from '../../src/snow/field';
 
 export const SEED = 1;
 
@@ -57,7 +57,7 @@ export function area(surface: Surface): number {
 
 /** The largest step between neighbouring columns, px. */
 export function steepestStep(surface: Surface): number {
-  const depth = heightsOf(surface.field!);
+  const depth = ownHeights(surface.field!);
   let steepest = 0;
   for (let column = 1; column < depth.length; column++) {
     steepest = Math.max(steepest, Math.abs(depth[column]! - depth[column - 1]!));
@@ -67,7 +67,7 @@ export function steepestStep(surface: Surface): number {
 
 /** How far the sharpest crest stands above the columns 6 px to either side, px. */
 export function sharpestCrest(surface: Surface): number {
-  const depth = heightsOf(surface.field!);
+  const depth = ownHeights(surface.field!);
   let sharpest = 0;
   for (let column = 2; column < depth.length - 2; column++) {
     const here = depth[column]!;

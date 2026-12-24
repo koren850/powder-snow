@@ -58,7 +58,7 @@ export function hand(world: World): {
   };
 }
 
-/** All snow in the world: lying, in balls and in the air (architecture, section 6.7). */
+/** All snow in the world: lying, in balls and in the air (architecture, section 6.6). */
 export function totalSnow(world: World): number {
   const lying = world.scene.surfaces.reduce((sum, surface) => sum + (surface.field ? totalArea(surface.field) : 0), 0);
   const waiting = [...world.balls.waiting.values()].flatMap(({ balls }) => balls);

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createRandom } from '../../../src/math';
 import type { Scene, Settings, Surface } from '../../../src/model';
 import { createFlakes, stepFlakes } from '../../../src/physics/air/flakes';
-import { addSnow, topAt } from '../../../src/snow/field';
+import { addSnow } from '../../../src/snow/add-and-take';
+import { topAt } from '../../../src/snow/field';
 import { LONG } from '../../helpers';
 import { box, settings, solid, VIEW, windWith } from './scene';
 

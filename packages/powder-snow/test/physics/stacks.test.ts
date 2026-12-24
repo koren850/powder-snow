@@ -26,7 +26,7 @@ function standing(): { world: World; balls: [Ball, Ball, Ball] } {
   const world = snowed();
   world.addSnowman(640, BOX, 3, 1);
   run(world, 2);
-  return { world, balls: [...world.balls.list] as [Ball, Ball, Ball] };
+  return { world, balls: [...world.balls.list] as Ball[] as [Ball, Ball, Ball] };
 }
 
 /** Degrees `upper` stands from straight above `lower`, clockwise. */
@@ -334,7 +334,7 @@ describe('a pointer that passes slowly over a snowman', () => {
       mouse.move(target.x + 30, target.y, 60 / pace);
       run(world, 3);
       expect(world.balls.bonds).toHaveLength(2);
-      const [low, , high] = world.balls.list as [Ball, Ball, Ball];
+      const [low, , high] = world.balls.list as Ball[] as [Ball, Ball, Ball];
       expect(Math.abs(lean(high, low))).toBeLessThan(8);
     }
   });

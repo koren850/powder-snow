@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CELL } from '../../src/model';
-import {
-  addSnow,
-  columnAt,
-  heightsOf,
-  layoutField,
-  shift,
-  supportAt,
-  takeAbove,
-  takeNear,
-  topAt,
-} from '../../src/snow/field';
+import { addSnow, takeAbove, takeNear } from '../../src/snow/add-and-take';
+import { supportAt } from '../../src/snow/around-balls';
+import { columnAt, ownHeights, shift, topAt } from '../../src/snow/field';
+import { layoutField } from '../../src/snow/resize';
 import { area, box, cover, depthAt, sharpestCrest, steepestStep } from './surfaces';
 
 describe('a field', () => {
@@ -147,9 +140,9 @@ describe('snow round a ball, when the element changes size', () => {
       field.roof[column] = 28;
       field.depth[column] = 14;
     }
-    const before = heightsOf(field).slice(80, 110);
+    const before = ownHeights(field).slice(80, 110);
     layoutField(field, width, 20);
-    const after = heightsOf(field).slice(80, 110);
+    const after = ownHeights(field).slice(80, 110);
     // All of the snow is kept, so it lies a little deeper or thinner everywhere.
     after.forEach((height, i) => expect(Math.abs(height - before[i]!)).toBeLessThan(0.45 * before[i]!));
     expect(Array.from(field.ceiling.slice(90, 102))).toEqual(Array(12).fill(2));

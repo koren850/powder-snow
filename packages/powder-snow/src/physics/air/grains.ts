@@ -4,9 +4,10 @@ import { GRAIN, GRAVITY, STEP } from '../../model';
 import { closestOnRounded, roundedTop } from '../../geometry';
 import type { Air, Ball, Grains, Ledger, Scene, Settings, Surface } from '../../model';
 import { driftRoom, isBlowing } from '../../snow/drift';
-import { addSnow, columnAt, columnTop, LIP, restingX, topAt } from '../../snow/field';
+import { addSnow, restingX } from '../../snow/add-and-take';
+import { LIP, columnAt, columnTop, topAt } from '../../snow/field';
 import { emitGrain, removeGrain } from './grain-store';
-import { liftOf, rollLump, stepLying } from './lumps';
+import { clearanceOf, rollLump, stepLying } from './lumps';
 import { stepPatch } from './patches';
 import { goOn, spinOf } from './pieces';
 
@@ -164,7 +165,7 @@ function touch(
 
   if (surface.field) {
     const top = topAt(surface, x);
-    if (fromAbove && grains.vy[i]! >= 0 && y >= top - liftOf(grains, i, surface)) {
+    if (fromAbove && grains.vy[i]! >= 0 && y >= top - clearanceOf(grains, i, surface)) {
       // Spray that flies into the face of a bank drops at its foot; laid where it struck, it would build a knob.
       const intoFace = grains.kind[i] === GRAIN.spray && fromY > top + INTO_A_FACE && columnAt(surface, fromX) >= 0;
       if (intoFace) grains.x[i] = fromX;

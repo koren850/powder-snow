@@ -104,6 +104,19 @@ function addColumn(patches: Patch[], column: number, top: number): void {
   }
 }
 
+/** How high and how low the snow of all the runs reaches, and its top where that is lowest. */
+function extentOf(runs: readonly SnowPoint[][]): { top: number; lowestTop: number; bottom: number } {
+  const extent = { top: Infinity, lowestTop: -Infinity, bottom: -Infinity };
+  for (const run of runs) {
+    for (const point of run) {
+      extent.top = Math.min(extent.top, point.top);
+      extent.lowestTop = Math.max(extent.lowestTop, point.top);
+      extent.bottom = Math.max(extent.bottom, point.bottom);
+    }
+  }
+  return extent;
+}
+
 /** Returns a function that lays the light over the snow of the runs; the caller keeps it to snow already there. */
 export function createSnowLight(theme: Theme, shading: number) {
   const map = createCanvas(1, 1);
@@ -111,17 +124,8 @@ export function createSnowLight(theme: Theme, shading: number) {
   const shade = rgbOf(theme.shade);
 
   return function drawLight(context: CanvasRenderingContext2D, runs: readonly SnowPoint[][]): void {
-    let top = Infinity;
-    let lowestTop = -Infinity;
-    let bottom = -Infinity;
-    for (const run of runs) {
-      for (const point of run) {
-        top = Math.min(top, point.top);
-        lowestTop = Math.max(lowestTop, point.top);
-        bottom = Math.max(bottom, point.bottom);
-      }
-    }
     if (runs.length === 0 || shading <= 0) return;
+    const { top, lowestTop, bottom } = extentOf(runs);
     const last = runs[runs.length - 1]!;
     // An end can lie between two columns; the map keeps to the columns, so that it does not swim as the end moves.
     const { column, x: endX } = runs[0]![0]!;

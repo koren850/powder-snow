@@ -2,9 +2,11 @@
 import { roundedTop } from '../geometry';
 import { CELL, type Ledger, type Scene, type Settings, type Spill, type Surface, type SurfaceSpec } from '../model';
 import { applyStartDepth, setCapacity } from '../snow/capacity';
-import { createField, layoutField, totalArea } from '../snow/field';
+import { createField, totalArea } from '../snow/field';
+import { layoutField } from '../snow/resize';
 import type { BallSet } from './balls';
 import { keepInside } from './keep-inside';
+import { surfaceById } from './under-ball';
 
 const GROUND_ID = 0;
 const GROUND_THICKNESS = 1000; // px below the content; thick enough that nothing gets past it
@@ -84,10 +86,6 @@ function isOpening(surface: Surface, spec: SurfaceSpec, age: number): boolean {
   if (!spec.active) return false;
   if (surface.width === 0 || surface.height === 0) return true;
   return spec.width > surface.width && age < surface.openingUntil!;
-}
-
-export function surfaceById(scene: Scene, id: number): Surface | undefined {
-  return scene.surfaces.find((surface) => surface.id === id);
 }
 
 export function refreshCapacity(world: SurfaceWorld): void {

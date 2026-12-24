@@ -2,7 +2,8 @@
 import { areaOfPiece, heightOf, radiusOfPiece } from '../../geometry';
 import { chanceOf, clamp } from '../../math';
 import { CELL, GRAIN, GRAVITY, type Grains, type Scene, type Surface } from '../../model';
-import { addSnow, columnAt, columnTop, restingX, topAt } from '../../snow/field';
+import { addSnow, restingX } from '../../snow/add-and-take';
+import { columnAt, columnTop, topAt } from '../../snow/field';
 
 const SUNK = 0.4; // of its radius that a lump sinks into the snow, if that is deep enough
 const ROLL_SPEED = 35; // px/s along the snow under which a lump stops
@@ -18,7 +19,7 @@ const ROUNDING_REST = 1e-6; // px²; what addSnow can leave over from rounding, 
 const LONGEST = 10; // s after which it lands like a crumb: a ball stands in the way of its snow
 
 /** How far above the snow this grain touches down: nothing for all but lumps, which lie less deep in thin snow. */
-export function liftOf(grains: Grains, i: number, surface: Surface): number {
+export function clearanceOf(grains: Grains, i: number, surface: Surface): number {
   if (grains.kind[i] !== GRAIN.lump && grains.kind[i] !== GRAIN.lying) return 0;
   const radius = radiusOfPiece(grains.area[i]!);
   const column = columnAt(surface, grains.x[i]!);
@@ -33,7 +34,7 @@ export function rollLump(grains: Grains, i: number, surface: Surface, dt: number
   const stopped = Math.abs(speed) < ROLL_SPEED || grains.age[i]! > ROLLS_FOR;
   grains.vx[i] = stopped ? 0 : speed - Math.sign(speed) * ROLL_FRICTION * dt;
   grains.vy[i] = 0;
-  grains.y[i] = topAt(surface, x) - liftOf(grains, i, surface);
+  grains.y[i] = topAt(surface, x) - clearanceOf(grains, i, surface);
   grains.turn[i] = grains.turn[i]! + clamp(speed / radiusOfPiece(grains.area[i]!), -FASTEST_TURN, FASTEST_TURN) * dt;
   if (!stopped) return;
   grains.kind[i] = GRAIN.lying;
@@ -60,7 +61,7 @@ export function stepLying(grains: Grains, i: number, dt: number, scene: Scene, s
   }
   const age = (grains.age[i] = grains.age[i]! + dt);
   if (age > LIES_FOR + LIES_SPREAD * chanceOf(grains.turn[i]!)) slump(grains, i, surface, dt, steepness);
-  grains.y[i] = Math.max(grains.y[i]!, topAt(surface, grains.x[i]!) - liftOf(grains, i, surface));
+  grains.y[i] = Math.max(grains.y[i]!, topAt(surface, grains.x[i]!) - clearanceOf(grains, i, surface));
   if (age > LONGEST) grains.kind[i] = GRAIN.fine;
 }
 

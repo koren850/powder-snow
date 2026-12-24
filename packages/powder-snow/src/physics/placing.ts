@@ -2,10 +2,13 @@
 import { areaForRadius, closestOnRounded, roundedTop } from '../geometry';
 import { clamp } from '../math';
 import type { Ball, Scene, Settings, Surface } from '../model';
-import { columnAt, supportAt } from '../snow/field';
+import { supportAt } from '../snow/around-balls';
+import { columnAt } from '../snow/field';
 import type { BallSet } from './balls';
 import { createBond } from './bonds';
-import { NESTLE, sinkOf, type SettledBall } from './shape';
+import type { SettledBall } from './ball';
+import { NESTLE, sinkOf } from './shape';
+import { surfaceById } from './under-ball';
 
 const SMALLEST = 3; // px, the smallest ball there is
 const SNOWMAN_BOTTOM = 18; // px radius of the lowest ball at size 1
@@ -55,7 +58,7 @@ export function placeSnowman(place: Placing, x: number, surfaceId: number | null
   let area = 0;
   for (const radius of radii) {
     const y: number = below ? below.y - below.radius - radius * (1 - NESTLE) : spot.floor - radius * (1 - SNOWMAN_FLAT);
-    const ball = place.balls.add(spot.x, y, areaForRadius(radius)) as SettledBall;
+    const ball = place.balls.add(spot.x, y, areaForRadius(radius));
     area += ball.area;
     if (below) {
       const bond = createBond(ball, below);
@@ -83,16 +86,12 @@ function findSpot(
     const aside = side * Math.ceil(attempt / 2) * (2 * radius + SIDE_GAP);
     const at = clamp(x + aside, radius, width - radius);
     const surface = surfaceId === null ? surfaceBelow(place, at) : surfaceById(place.scene, surfaceId);
-    if (!surface) continue;
+    if (!surface?.active) continue;
     if (surfaceId !== null && (at < surface.x || at > surface.x + surface.width)) continue;
     const floor = floorAt(surface, at, radius);
     if (isFree(place, surface, at, floor, radius, height)) return { x: at, floor, surface };
   }
   return null;
-}
-
-function surfaceById(scene: Scene, id: number): Surface | null {
-  return scene.surfaces.find((surface) => surface.id === id && surface.active) ?? null;
 }
 
 /** The highest surface below the top of the view at this x. */

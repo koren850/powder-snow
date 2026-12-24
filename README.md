@@ -20,7 +20,7 @@ import { createSnow } from 'powder-snow';
 const snow = createSnow({ surfaces: '.card' }); // snow piles up on these
 ```
 
-Call it once the page has a `<body>`. It adds one canvas that lets clicks through. Move the pointer through lying snow
+Change `.card` to a selector for boxes on your own page. Call it once the page has a `<body>`. It adds one canvas that lets clicks through. Move the pointer through lying snow
 to push it; press and hold in it to make a ball.
 
 The default, `claude-style`, is calm and starts bare: the first snow shows on an element after about 17 seconds, and
@@ -179,16 +179,16 @@ types are included.
 
 Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 
-|                        |                                         |
-| ---------------------- | --------------------------------------- |
-| Calm snow, one surface | about 1.2 ms per frame                  |
-| 60 balls in a blizzard | 3.5 to 4.5 ms per frame (budget: 4 ms)  |
-| Download, gzipped      | 56 kB script tag, 57 kB in a Vite build |
-| Run-time dependencies  | none                                    |
+|                        |                                        |
+| ---------------------- | -------------------------------------- |
+| Calm snow, one surface | about 1.2 ms per frame                 |
+| 60 balls in a blizzard | 3.5 to 4.5 ms per frame (budget: 4 ms) |
+| Download, gzipped      | about 57 kB                            |
+| Run-time dependencies  | none                                   |
 
-It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a canvas drawn
-by the graphics chip. Without one, or on a much slower processor, a storm can take 9 to 15 ms per frame. The `quiet`
-preset is the lightest.
+It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a
+canvas drawn by the graphics chip. Without one, or on a much slower processor, a storm can take 9 to 15 ms per frame.
+The `quiet` preset is the lightest.
 
 ## More
 

@@ -1,10 +1,15 @@
-/** What a broken ball turns into: a few lumps, many fine crumbs, powder, and snow stuck to a wall. */
+/**
+ * What a broken ball turns into: a few lumps, many fine crumbs, powder, and snow stuck to a wall. A joint that cracks sheds
+ * a few crumbs too.
+ */
 import { areaOfPiece, radiusOfPiece } from '../geometry';
 import { clamp } from '../math';
-import { GRAIN, STEP, type Ball, type Mote, type Grains, type Scene, type Settings } from '../model';
+import { GRAIN, STEP, type Ball, type Bond, type Mote, type Grains, type Scene, type Settings } from '../model';
 import { raiseDust } from './air/dust';
 import { emitGrain } from './air/grains';
 import { faceNear } from './air/patches';
+import { setBallArea } from './ball';
+import { neckRim } from './bonds';
 import type { Hit } from './breaking';
 
 // Lumps. No one has measured how snowballs break, so these follow ice and packed snow only in shape: the harder the
@@ -34,6 +39,11 @@ const GOLDEN = 2.39996; // rad, the golden angle: pieces set out by it fill a di
 const COLLAPSE_SPEED = 45; // px/s outwards when a ball falls apart without being hit
 const SMALLEST_BIT = 0.3; // of an even share
 const BIT_SPREAD = 2.1; // so that bits average an even share
+
+// A cracking joint.
+const CHIPPED = 0.03; // share of the smaller ball's snow that a crack or a break sheds
+const CHIPS = 8;
+const CHIP_SPEED = 90; // px/s
 
 /** Where broken balls go. */
 export interface Debris {
@@ -181,4 +191,19 @@ function collapse(ball: Ball, { fromX, fromY, area, kind }: Piece, grains: Grain
   const vx = ball.vx * KEPT_ALONG + fromX * out;
   const vy = ball.vy * KEPT_ALONG + fromY * out;
   emitGrain(grains, ball.x + fromX, ball.y + fromY, vx, vy, area, kind);
+}
+
+/** A cracking neck spits a few crumbs out of both sides, taken from the two balls it joined. */
+export function chip(bond: Bond, grains: Grains, random: () => number): void {
+  const { a, b } = bond;
+  const area = CHIPPED * Math.min(a.area, b.area);
+  for (const ball of [a, b]) setBallArea(ball, ball.area - area / 2);
+  for (let crumb = 0; crumb < CHIPS; crumb++) {
+    const { x, y, outX, outY } = neckRim(bond, crumb % 2 === 0 ? -1 : 1);
+    const speed = CHIP_SPEED * (0.3 + 0.7 * random());
+    const vx = (a.vx + b.vx) / 2 + outX * speed;
+    const vy = (a.vy + b.vy) / 2 + outY * speed - random() * CHIP_SPEED * 0.5;
+    // Just clear of both outlines, so that they glance off the balls and do not fly through them.
+    emitGrain(grains, x + outX, y + outY, vx, vy, area / CHIPS, GRAIN.fine);
+  }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, STEP } from '../../src/model';
 import { resolveSettings } from '../../src/settings/resolve';
-import { heightsOf } from '../../src/snow/field';
+import { ownHeights } from '../../src/snow/field';
 import { World } from '../../src/world';
 
 const BOX = { id: 1, x: 312, y: 420, width: 656, height: 103, radius: 20, kind: 'surface', active: true } as const;
@@ -20,7 +20,7 @@ function push<T>(speed: number, look: (depth: Float64Array, pointerColumn: numbe
     world.step();
     if (step < 30) continue;
     const at = x - BOX.x - field.start;
-    seen.push(look(heightsOf(field), Math.floor(at / CELL), at));
+    seen.push(look(ownHeights(field), Math.floor(at / CELL), at));
   }
   return seen;
 }

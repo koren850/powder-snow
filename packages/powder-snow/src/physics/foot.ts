@@ -7,9 +7,11 @@
 import { roundedTop } from '../geometry';
 import { clamp } from '../math';
 import { CELL, GRAVITY, type Ball, type Bond, type Scene, type Settings, type Surface } from '../model';
-import { supportAt } from '../snow/field';
-import { FLATTEN_RATE, sinkOf, soleOf, type SettledBall } from './shape';
+import { supportAt } from '../snow/around-balls';
+import type { SettledBall } from './ball';
+import { FLATTEN_RATE, sinkOf, soleOf } from './shape';
 import { carriedBy, joinedWith, weigh } from './stack';
+import { surfaceById } from './under-ball';
 
 const HALF_WIDTH = 0.5; // of the radius: the flat that a loaded ball settles to (rest.ts) is this wide each way
 // How many times stiffer the two points are against tipping than the weight above them is in tipping. Snow holding a
@@ -93,8 +95,8 @@ export function updateFeet(balls: readonly SettledBall[], bonds: readonly Bond[]
 }
 
 function surfaceUnder(ball: SettledBall, scene: Scene): Surface | undefined {
-  const under = ball.foot?.surfaceId ?? ball.support;
-  return under < 0 ? undefined : scene.surfaces.find((candidate) => candidate.id === under && candidate.active);
+  const surface = surfaceById(scene, ball.foot?.surfaceId ?? ball.support);
+  return surface?.active ? surface : undefined;
 }
 
 function lift(ball: SettledBall): void {
@@ -174,7 +176,7 @@ function pointOf(ball: Ball, foot: Foot, point: FootPoint): { x: number; y: numb
  */
 export function prepareFoot(ball: SettledBall, scene: Scene, settings: Settings, h: number): void {
   const foot = ball.foot;
-  const surface = foot && scene.surfaces.find((candidate) => candidate.id === foot.surfaceId);
+  const surface = foot && surfaceById(scene, foot.surfaceId);
   if (!foot || !surface) return;
 
   // A little each substep: let down in whole steps, the stack would hop.

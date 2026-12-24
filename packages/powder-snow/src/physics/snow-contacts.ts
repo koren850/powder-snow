@@ -4,7 +4,8 @@
  */
 import { clamp } from '../math';
 import { CELL, type Ball, type Surface } from '../model';
-import { columnAt, columnX, firmHeight, isCovered, standsAbove, supportAt } from '../snow/field';
+import { isCovered, supportAt } from '../snow/around-balls';
+import { columnAt, columnX, firmHeight, standsAbove } from '../snow/field';
 import { outlineY, sinkOf, soleOf } from './shape';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.

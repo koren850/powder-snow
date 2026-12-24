@@ -6,7 +6,8 @@
 import { heightOf } from '../geometry';
 import { CELL, type Settings, type Surface } from '../model';
 import { GROUND_DEPTH, lying, openDepth, SURFACE_DEPTH } from './capacity';
-import { isCovered, markChanged } from './field';
+import { isCovered } from './around-balls';
+import { markChanged } from './field';
 
 const SURFACE_START = 14; // s before the first snow settles on an element, as measured
 const SURFACE_RATE = 0.443 / 85; // share of the cap per second when bare; fitted to the measured depths

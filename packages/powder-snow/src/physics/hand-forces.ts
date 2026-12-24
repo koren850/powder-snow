@@ -4,7 +4,7 @@ import { clamp } from '../math';
 import { CELL } from '../model';
 import type { Ball, Grip, Pusher, Scene, Settings } from '../model';
 import { topAt } from '../snow/field';
-import { rideHeight } from './footprint';
+import { rideHeight } from './ride';
 
 const GRIP_STIFFNESS = 3600; // 1/s² for a tiny ball; with GRIP_RADIUS it gives the measured follow times
 const GRIP_RADIUS = 8.6; // px; the radius at which weight has halved the stiffness

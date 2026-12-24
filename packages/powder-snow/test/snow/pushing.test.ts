@@ -1,7 +1,7 @@
 /** Pushing snow with the pointer, watched during the push and not only once it lies still (architecture, section 5). */
 import { describe, expect, it } from 'vitest';
 import { GRAIN, STEP, type Surface } from '../../src/model';
-import { columnX, heightsOf } from '../../src/snow/field';
+import { columnX, ownHeights } from '../../src/snow/field';
 import type { World } from '../../src/world';
 import { hand, makeWorld, run, totalSnow } from '../helpers';
 
@@ -11,21 +11,21 @@ const GROUND = 900;
 
 const boxOf = (world: World) => world.scene.surfaces.find((surface) => surface.id === 1)!;
 const groundOf = (world: World) => world.scene.surfaces.find((surface) => surface.kind === 'ground')!;
-const top = (surface: Surface) => Math.max(...heightsOf(surface.field!));
+const top = (surface: Surface) => Math.max(...ownHeights(surface.field!));
 
 /** Pushes `length` px along the box, 6 px above it, through `depth` px of snow. */
 function pushOnBox(depth: number, length: number) {
   const world = makeWorld({ startDepth: depth, growth: 0 });
   run(world, 0.1);
   const box = boxOf(world);
-  const before = heightsOf(box.field!);
+  const before = ownHeights(box.field!);
   const total = totalSnow(world);
   const mouse = hand(world);
   mouse.move(420, BOX_TOP - 60, 0);
   mouse.move(420, BOX_TOP - 6, 0.05);
   mouse.move(420 + length, BOX_TOP - 6, length / 250);
   const pointer = 420 + length;
-  const rises = [...heightsOf(box.field!)].map((height, column) => ({
+  const rises = [...ownHeights(box.field!)].map((height, column) => ({
     ahead: columnX(box, column) - pointer,
     by: height - before[column]!,
   }));
@@ -66,7 +66,7 @@ describe('the bank that the pointer pushes', () => {
     mouse.move(950, GROUND - 10, 1.6);
     expect(Math.abs(top(ground) - half)).toBeLessThan(4);
     run(world, 2);
-    const heights = heightsOf(ground.field!);
+    const heights = ownHeights(ground.field!);
     const track = [...heights].filter((_, column) => Math.abs(columnX(ground, column) - 700) < 150);
     expect(Math.min(...track)).toBeGreaterThan(5);
     expect(Math.max(...track)).toBeLessThan(35); // lower than the snow that lay there
@@ -87,7 +87,7 @@ describe('the bank that the pointer pushes', () => {
     let steepest = 0;
     for (let step = 0, steps = s / STEP; step < steps; step++) {
       mouse.move(x + ((5 - x) * (step + 1)) / steps, GROUND - 15, STEP);
-      const heights = heightsOf(ground.field!);
+      const heights = ownHeights(ground.field!);
       tallest = Math.max(tallest, ...heights);
       heights.forEach(
         (height, i) => (steepest = Math.max(steepest, Math.abs(height - (heights[i + 3] ?? height)) / 9)),
@@ -101,7 +101,7 @@ describe('the bank that the pointer pushes', () => {
     const world = makeWorld({ startDepth: 24, growth: 0, spray: 0 }); // spray may fly over the end, ahead of the bank
     run(world, 0.1);
     const box = boxOf(world);
-    const before = heightsOf(box.field!);
+    const before = ownHeights(box.field!);
     const mouse = hand(world);
     const speed = 330;
     mouse.move(380, BOX_TOP - 60, 0);
@@ -114,7 +114,7 @@ describe('the bank that the pointer pushes', () => {
         if (grains.x[i]! < BOX_END + 6) continue;
         expect(Math.abs(grains.vx[i]!)).toBeLessThanOrEqual(speed);
         if (!fell) {
-          const pushed = [...heightsOf(box.field!)].map((height, column) => height - before[column]! > 1);
+          const pushed = [...ownHeights(box.field!)].map((height, column) => height - before[column]! > 1);
           expect(columnX(box, pushed.lastIndexOf(true))).toBeGreaterThan(BOX_END - 30);
         }
         fell = true;
@@ -139,7 +139,7 @@ describe('the pointer deep under the snow', () => {
     const furrow = (under: number) => {
       const { ground, mouse, y } = buried(under);
       mouse.move(700, y, 1.2);
-      return 150 - heightsOf(ground.field!)[Math.floor(500 / 3)]!;
+      return 150 - ownHeights(ground.field!)[Math.floor(500 / 3)]!;
     };
     const [shallow, middle, deep] = [20, 60, 100].map(furrow) as [number, number, number];
     expect(shallow).toBeCloseTo(29.5, 0);
@@ -149,7 +149,7 @@ describe('the pointer deep under the snow', () => {
 
   it.each([60, 100])('does not drill down when it trembles %i px under the top', (under) => {
     const { ground, mouse, y } = buried(under);
-    const lowest = () => Math.min(...heightsOf(ground.field!));
+    const lowest = () => Math.min(...ownHeights(ground.field!));
     const before = lowest();
     for (let step = 0; step < 60; step++) mouse.move(step % 2 ? 300 : 302, y, STEP);
     expect(before - lowest()).toBeLessThan(10);

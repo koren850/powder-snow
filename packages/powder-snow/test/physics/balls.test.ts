@@ -122,7 +122,7 @@ describe('a ball put on another', () => {
     flat(world);
     world.addSnowman(640, 1, 2, 1);
     run(world, 1);
-    const [, head] = world.balls.list as [Ball, Ball];
+    const [, head] = world.balls.list as Ball[] as [Ball, Ball];
     const extra = ball(world, head.x, head.y - head.radius - 8, 8);
     run(world, 3);
     expect(world.balls.list).toHaveLength(3);

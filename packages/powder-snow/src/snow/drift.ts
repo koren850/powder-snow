@@ -12,7 +12,7 @@
 import { heightOf } from '../geometry';
 import { clamp, smoothstep } from '../math';
 import { CELL, type Air, type Ledger, type Settings, type SnowField, type Spill, type Surface } from '../model';
-import { columnTop, columnX, heightsOf, markChanged, trim } from './field';
+import { columnTop, columnX, markChanged, ownHeights, trim } from './field';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.
 const height = heightOf;
@@ -105,7 +105,7 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     // Too calm to lift even off a crest, and nothing to put down: skip the look around.
     if (flux === 0 && speed * (1 + CREST_WIND + FASTEST_ON_HILL) <= limit) continue;
     if (!near || !wide) {
-      const heights = heightsOf(field);
+      const heights = ownHeights(field);
       near = averagesWithin(heights, CREST_REACH);
       wide = averagesWithin(heights, HILL_REACH);
     }

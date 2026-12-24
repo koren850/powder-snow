@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { closestOnRounded, radiusOfPiece } from '../../src/geometry';
 import { CELL, GRAIN, STEP, type Ball } from '../../src/model';
-import { heightsOf } from '../../src/snow/field';
+import { ownHeights } from '../../src/snow/field';
 import { emitGrain } from '../../src/physics/air/grains';
 import type { World } from '../../src/world';
 import { makeWorld, run, totalSnow } from '../helpers';
@@ -63,11 +63,11 @@ describe('a burst', () => {
     for (const startDepth of [0, 20, 40]) {
       const world = makeWorld({ ...STILL, startDepth });
       const { field } = surface(world, 1);
-      const before = heightsOf(field!);
+      const before = ownHeights(field!);
       ball(world, 650, 400 - startDepth - radius - 150, radius);
       run(world, 10);
       expect(world.resting).toBe(true);
-      const raised = heightsOf(field!).map((height, column) => Math.max(0, height - before[column]!));
+      const raised = ownHeights(field!).map((height, column) => Math.max(0, height - before[column]!));
       const discs = (raised.reduce((sum, height) => sum + height, 0) * CELL) / (Math.PI * radius ** 2);
       expect(discs).toBeGreaterThan(1);
       expect(discs).toBeLessThan(1.7); // it was 3: a packed ball came down as fluff
@@ -86,13 +86,13 @@ describe('a burst', () => {
     expect(grains.count).toBeGreaterThan(0);
     const size = () => {
       const lumps = Array.from(grains.area.subarray(0, grains.count), (area) => Math.PI * radiusOfPiece(area) ** 2);
-      return [...heightsOf(field!)].reduce((sum, h) => sum + h * CELL, 0) + lumps.reduce((sum, area) => sum + area, 0);
+      return [...ownHeights(field!)].reduce((sum, h) => sum + h * CELL, 0) + lumps.reduce((sum, area) => sum + area, 0);
     };
     const whole = size();
     for (let step = 0; step < 600; step++) {
-      const was = heightsOf(field!);
+      const was = ownHeights(field!);
       world.step();
-      const now = heightsOf(field!);
+      const now = ownHeights(field!);
       expect(Math.max(...now.map((height, column) => height - was[column]!))).toBeLessThan(1);
       expect(Math.abs(size() - whole)).toBeLessThan(0.1 * Math.PI * 14 ** 2);
     }
@@ -102,11 +102,11 @@ describe('a burst', () => {
   it('leaves its heap where it hit, not two with a hole between them', () => {
     const holes = [500, 560, 620, 680, 740, 800].map((x) => {
       const world = makeWorld({ ...STILL, startDepth: 14 });
-      const before = heightsOf(surface(world, 1).field!);
+      const before = ownHeights(surface(world, 1).field!);
       ball(world, x, 400 - 14 - 16 - 20, 16, 0, 800);
       breakOn(world);
       run(world, 7);
-      const heap = [...heightsOf(surface(world, 1).field!)].map((height, column) => height - before[column]!);
+      const heap = [...ownHeights(surface(world, 1).field!)].map((height, column) => height - before[column]!);
       const deepest = Math.max(
         ...heap.map((height, at) => Math.min(Math.max(...heap.slice(0, at + 1)), Math.max(...heap.slice(at))) - height),
       );

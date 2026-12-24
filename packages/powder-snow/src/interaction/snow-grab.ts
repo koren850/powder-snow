@@ -1,8 +1,9 @@
 /** Where the pointer finds snow, and taking it up into a ball. */
 import { areaForRadius, radiusForArea, roundedTop } from '../geometry';
 import { CELL, type Ball, type Scene, type Surface } from '../model';
-import { setBallArea } from '../physics/balls';
-import { columnAt, takeNear, topAt } from '../snow/field';
+import { setBallArea } from '../physics/ball';
+import { takeNear } from '../snow/add-and-take';
+import { columnAt, topAt } from '../snow/field';
 import type { HandContext } from './hand';
 
 export const SNOW_REACH = 6; // px: a press this close to snow takes it

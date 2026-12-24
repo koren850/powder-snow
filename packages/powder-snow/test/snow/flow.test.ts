@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CELL, STEP, type Settings, type Surface } from '../../src/model';
-import { addSnow, markChanged } from '../../src/snow/field';
-import { throwGrains } from '../../src/snow/flow';
+import { addSnow } from '../../src/snow/add-and-take';
+import { markChanged } from '../../src/snow/field';
+import { throwGrains } from '../../src/snow/tumble';
 import { slide } from '../../src/snow/settle';
 import { area, collector, ground, settings } from './surfaces';
 

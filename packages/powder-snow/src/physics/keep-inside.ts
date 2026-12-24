@@ -1,6 +1,7 @@
 /** What becomes of the balls that a page leaves outside as it gets narrower (architecture, section 3.4). */
 import type { Ball, Bond } from '../model';
-import { TOUCHING, type SettledBall } from './shape';
+import type { SettledBall } from './ball';
+import { TOUCHING } from './shape';
 import { joinedWith } from './stack';
 
 /**

@@ -18,7 +18,8 @@ import { sprayGrains } from '../physics/air/grains';
 import { piecesFor, split, sum, throwRubble, type Thrown } from '../physics/air/rubble';
 import type { Wind } from '../physics/air/wind';
 import type { BallSet } from '../physics/balls';
-import { endStroke, plough } from '../snow/plough';
+import { plough } from '../snow/plough';
+import { endStroke } from '../snow/stroke';
 import { gather, scoop, snowAt, SNOW_REACH } from './snow-grab';
 
 const PLOUGH_RADIUS = 9; // px at ploughSize 1: about the tip of a mouse arrow

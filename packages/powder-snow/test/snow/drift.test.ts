@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Air, Settings, Surface } from '../../src/model';
 import { resolveSettings } from '../../src/settings/resolve';
 import { drift } from '../../src/snow/drift';
-import { heightsOf } from '../../src/snow/field';
+import { ownHeights } from '../../src/snow/field';
 import { creep, slide } from '../../src/snow/settle';
 import { area, box, collector, cover, depthAt, ground, ledger, settings, steepestStep } from './surfaces';
 import { LONG, makeWorld, run, totalSnow } from '../helpers';
@@ -223,7 +223,7 @@ describe('a storm of two minutes', () => {
     run(world, 120);
     const surface = world.scene.surfaces[1]!;
     const crown = surface.y - Math.min(...world.balls.list.map((ball) => ball.y - ball.radius));
-    const heights = [...heightsOf(surface.field!)].sort((a, b) => a - b);
+    const heights = [...ownHeights(surface.field!)].sort((a, b) => a - b);
     // Before, half of the box lay under 77 px of snow, and 95 px is all that the snowman has.
     expect(heights[Math.floor(heights.length / 2)]).toBeLessThan(0.45 * crown);
     expect(heights.at(-1)).toBeLessThan(0.75 * crown);
