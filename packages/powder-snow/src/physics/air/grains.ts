@@ -1,12 +1,18 @@
 /** Crumbs: snow in flight. They ride the wind, fall, and land again with all of their area. */
 import { clamp } from '../../math';
-import { GRAVITY } from '../../model';
+import { GRAIN, GRAVITY, STEP } from '../../model';
 import { closestOnRounded, roundedTop } from '../../geometry';
 import type { Air, Ball, Grains, Ledger, Scene, Settings, Surface } from '../../model';
 import { driftRoom, DRIFTING_WIND } from '../../snow/drift';
 import { addSnow, columnAt, LIP, topAt } from '../../snow/field';
+import { emitGrain, removeGrain } from './grain-store';
+import { landLump, liftOf, spreadOf } from './lumps';
+import { stepPatch } from './patches';
+
+export { createGrains, emitGrain } from './grain-store';
 
 const RESPONSE_TIME = 0.6; // s to take up the air's speed: a crumb is heavier than a flake
+const FINE_AREA = 10; // px²; a grain of this size takes RESPONSE_TIME, a finer one follows the air sooner
 const ROUNDING_REST = 1e-6; // px²; what addSnow can leave over from rounding, not from lack of room
 const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and not a spike
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
@@ -16,33 +22,6 @@ const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on 
 const BALL_REBOUND = 0.3; // of the speed into it: a small splash back, far from a bounce
 const SLIP_SPEED = 45; // px/s against a ball under which a crumb no longer glances off it
 const SLIP_IN = 1.5; // px inside the outline, past the half px of slack that still counts as outside
-
-export function createGrains(capacity: number): Grains {
-  return {
-    count: 0,
-    x: new Float32Array(capacity),
-    y: new Float32Array(capacity),
-    vx: new Float32Array(capacity),
-    vy: new Float32Array(capacity),
-    area: new Float32Array(capacity),
-  };
-}
-
-export function emitGrain(grains: Grains, x: number, y: number, vx: number, vy: number, area: number): void {
-  if (area <= 0) return;
-  if (grains.count === grains.x.length) {
-    // No free place: the nearest crumb takes the snow along, so none is lost and it stays close by.
-    const i = nearest(grains, x, y);
-    grains.area[i] = grains.area[i]! + area;
-    return;
-  }
-  const i = grains.count++;
-  grains.x[i] = x;
-  grains.y[i] = y;
-  grains.vx[i] = vx;
-  grains.vy[i] = vy;
-  grains.area[i] = area;
-}
 
 /** How snow that leaves the ground breaks up: into crumbs of about `piece` px², at most `most` of them. */
 export interface Spray {
@@ -104,10 +83,18 @@ export function stepGrains(
   };
   // Backwards, because removing a crumb moves the last one into its place.
   for (let i = grains.count - 1; i >= 0; i--) {
+    const kind = grains.kind[i]!;
+    if (kind === GRAIN.patch) {
+      stepPatch(grains, i, dt, scene);
+      continue;
+    }
+    if (kind === GRAIN.lump) grains.age[i] = grains.age[i]! + dt;
     const x = grains.x[i]!;
     const y = grains.y[i]!;
-    grains.vx[i] = grains.vx[i]! + (air.speedAt(x, y) - grains.vx[i]!) * blend;
-    grains.vy[i] = grains.vy[i]! * (1 - blend) + fall;
+    // The air's grip on a piece of snow goes as its face over its weight: less the wider it is.
+    const own = kind === GRAIN.spray ? blend : blend * clamp(Math.sqrt(FINE_AREA / grains.area[i]!), 0.25, 2);
+    grains.vx[i] = grains.vx[i]! + (air.speedAt(x, y) - grains.vx[i]!) * own;
+    grains.vy[i] = grains.vy[i]! * (1 - own) + fall;
     grains.x[i] = x + grains.vx[i]! * dt;
     grains.y[i] = y + grains.vy[i]! * dt;
     keepBetweenWalls(grains, i, scene.width);
@@ -117,10 +104,10 @@ export function stepGrains(
       if (touch(grains, i, surface, x, y, full)) break; // one thing per step
     }
     if (grains.area[i]! <= 0) {
-      remove(grains, i); // all of it has landed
+      removeGrain(grains, i); // all of it has landed
     } else if (grains.y[i]! > scene.height) {
       ledger.lost += grains.area[i]!;
-      remove(grains, i);
+      removeGrain(grains, i);
     }
   }
 }
@@ -145,8 +132,9 @@ function touch(
 
   if (surface.field) {
     const top = topAt(surface, x);
-    if (fromAbove && grains.vy[i]! >= 0 && y >= top) {
-      if (!full(surface, i)) land(grains, i, surface, top);
+    if (fromAbove && grains.vy[i]! >= 0 && y >= top - liftOf(grains, i)) {
+      if (full(surface, i)) return true;
+      if (grains.kind[i] !== GRAIN.lump || !landLump(grains, i, surface, STEP)) land(grains, i, surface, top);
       return true;
     }
   }
@@ -229,7 +217,7 @@ function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: num
 }
 
 function land(grains: Grains, i: number, surface: Surface, top: number): void {
-  let left = addSnow(surface, grains.x[i]!, grains.area[i]!, LANDING_SPREAD);
+  let left = addSnow(surface, grains.x[i]!, grains.area[i]!, Math.max(LANDING_SPREAD, spreadOf(grains, i)));
   // Only a crumb that has hopped already comes down this slowly. Balls around it leave no room, and it could hop
   // among them for ever: it goes to their feet instead.
   if (left >= ROUNDING_REST && grains.vy[i]! < HOP_SPEED * 1.5)
@@ -247,26 +235,4 @@ function keepBetweenWalls(grains: Grains, i: number, width: number): void {
   if (x >= 0 && x <= width) return;
   grains.x[i] = x < 0 ? 0 : width;
   grains.vx[i] = 0;
-}
-
-function remove(grains: Grains, i: number): void {
-  const last = --grains.count;
-  grains.x[i] = grains.x[last]!;
-  grains.y[i] = grains.y[last]!;
-  grains.vx[i] = grains.vx[last]!;
-  grains.vy[i] = grains.vy[last]!;
-  grains.area[i] = grains.area[last]!;
-}
-
-function nearest(grains: Grains, x: number, y: number): number {
-  let best = 0;
-  let bestDistance = Infinity;
-  for (let i = 0; i < grains.count; i++) {
-    const distance = (grains.x[i]! - x) ** 2 + (grains.y[i]! - y) ** 2;
-    if (distance < bestDistance) {
-      best = i;
-      bestDistance = distance;
-    }
-  }
-  return best;
 }

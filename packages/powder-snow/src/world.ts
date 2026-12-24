@@ -3,6 +3,7 @@ import { Hand, type HandContext } from './interaction/hand';
 import { clamp, createRandom } from './math';
 import {
   STEP,
+  type Mote,
   type Flakes,
   type Grains,
   type Ledger,
@@ -13,6 +14,7 @@ import {
   type SurfaceSpec,
   type WorldEvent,
 } from './model';
+import { stepDust } from './physics/air/dust';
 import { createFlakes, stepFlakes } from './physics/air/flakes';
 import { createGrains, sprayGrains, stepGrains } from './physics/air/grains';
 import { Wind } from './physics/air/wind';
@@ -44,6 +46,7 @@ export class World implements HandContext {
   readonly wind: Wind;
   readonly flakes: Flakes = createFlakes(FLAKE_CAPACITY);
   readonly grains: Grains = createGrains(GRAIN_CAPACITY);
+  readonly dust: Mote[] = [];
   readonly hand: Hand;
   readonly ledger: Ledger = { created: 0, lost: 0 };
   readonly events: WorldEvent[] = []; // the caller empties it
@@ -62,7 +65,7 @@ export class World implements HandContext {
     this.random = createRandom(seed);
     this.chosen = settings;
     this.settings = settings;
-    this.balls = new BallSet(createRandom(seed + 1), this.grains);
+    this.balls = new BallSet(createRandom(seed + 1), { grains: this.grains, dust: this.dust });
     this.wind = new Wind(seed);
     this.hand = new Hand(this);
   }
@@ -120,6 +123,7 @@ export class World implements HandContext {
     this.hand.step(STEP);
     this.balls.step(STEP, scene, wind, settings, this.spill, this.events, this.ledger);
     stepGrains(this.grains, STEP, wind, scene, settings, this.ledger, this.balls.list);
+    stepDust(this.dust, STEP, wind);
     if (this.isQuiet()) this.flakes.count = 0;
     else stepFlakes(this.flakes, STEP, this.view, wind, scene, settings, this.random);
     this.moveLyingSnow();
@@ -189,11 +193,13 @@ export class World implements HandContext {
     }
     for (let i = 0; i < this.grains.count; i++) this.ledger.lost += this.grains.area[i]!;
     this.grains.count = 0;
+    this.dust.length = 0;
   }
 
   /** No flakes, crumbs, awake balls, sliding or drifting, and no press. */
   get resting(): boolean {
-    if (this.flakes.count > 0 || this.grains.count > 0 || this.balls.grip || this.balls.pusher) return false;
+    if (this.flakes.count > 0 || this.grains.count > 0 || this.dust.length > 0 || this.balls.grip || this.balls.pusher)
+      return false;
     if (this.balls.list.some((ball) => !ball.asleep)) return false;
     const { wind, storm, drift: drifting } = this.settings;
     const blowing = drifting > 0 && (Math.abs(wind) > DRIFTING_WIND || storm > 0);

@@ -30,6 +30,8 @@ numbers for powder-snow below come from running its simulation with a box of the
   39 px.
 - **The ends of a pile** taper to a small rounded point, and a thick heap pushed to the end can trail a short tail
   round the corner.
+- **A broken ball** comes apart into lumps up to 10 px across and crumbs, with a faint puff of powder. On claude.ai it
+  breaks into crumbs; whether it also leaves lumps or a puff was not measured.
 - **Shading** on lying snow has folds that look more regular.
 - **A ball held in deep snow** rides on top of it, and dragging it back and forth many times digs a trench.
 - **A scarf.** powder-snow gives snowmen a scarf. What claude.ai puts on a snowman of three balls was not measured.

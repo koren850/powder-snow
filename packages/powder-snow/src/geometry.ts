@@ -2,7 +2,7 @@
 import { clamp } from './math';
 import type { Rect } from './model';
 
-const PACKING = 3; // packed ball snow is this much denser than lying snow (gives the measured ball sizes)
+export const PACKING = 3; // packed ball snow is this much denser than lying snow (gives the measured ball sizes)
 const MIN_BALL_RADIUS = 3; // px; anything smaller is a crumb
 
 export function radiusForArea(area: number): number {

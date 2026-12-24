@@ -259,11 +259,24 @@ crushed under a hand, or while `stickiness` is 0. The numbers are chosen by eye 
 A ball breaks when the speed change it takes in one hit exceeds
 `BREAK_SPEED · toughness · (14 / radius)^0.25`. For two balls the speed change is shared by mass, so a light ball
 cannot break a heavy one. Loose snow cushions a landing: use `sqrt(max(0, v² - 10000 · min(loose, radius / 2)))`.
-A broken ball becomes crumbs that carry exactly its area. A hit one splashes where it touched: snow has almost no
-bounce, so the crumbs keep 0.7 of the ball's speed along the surface and fan out along it at 0.4 to 0.75 of the impact
-speed, 0.3 to 1.25 rad off it (less far off an upright face). Above 900 px/s only half of the extra speed throws; the
-rest crushes. Two balls that both break splash about their shared velocity; one that stands is what the other splashes
-on. A ball that breaks without a hit falls apart where it is.
+A broken ball becomes debris that carries exactly its area (`physics/burst.ts`). A hit one splashes where it touched:
+snow has almost no bounce, so the pieces keep 0.7 of the ball's speed along the surface and fan out along it, 0.3 to
+1.25 rad off it (less far off an upright face). Above 900 px/s only half of the extra speed throws; the rest crushes.
+Two balls that both break splash about their shared velocity; one that stands is what the other splashes on. A ball
+that breaks without a hit falls apart where it is.
+
+| Piece | What it does                                                                                                |
+| ----- | ----------------------------------------------------------------------------------------------------------- |
+| lumps | up to 6, at 0.7 of the fines' speed; they tumble, roll, lie 0.6 s and slump into the snow at 18 px/s         |
+| fines | crumbs of about 10 px², at 0.4 to 0.75 of the impact speed; the finer, the more the air takes them            |
+| patch | 0.3 of the ball, on an upright face; holds 1.5 to 3.5 s, slides and drops, all within 10 s; at most 12 |
+| dust  | 10 wide motes a burst (40 in all), carrying no snow, gone within 1 s; none at spray 0                             |
+
+The largest lump's share of the ball is `min(0.7 - 0.1 f, 2 / f²)`, at most 0.6, where `f` is the hit speed over what
+the ball could stand: 0.6 at onset, 0.5 at twice it, 0.125 at four times. The next are smaller by rank, `k^-1.25`.
+Nobody has measured how snowballs break; these are chosen numbers. Snow clings in proportion to `stickiness` above 1
+(fully from 1.3): only then are lumps wider than 10 px and patches left, so `claude-style` breaks into small pieces
+and leaves its walls clean.
 
 A crumb that flies into a ball from outside glances off it. One left too slow to glance off, or drifting up from
 below, passes in front, so none hangs on a ball. Snow that has hopped once and still finds no room, because balls lie
@@ -580,7 +593,7 @@ export interface Pusher { x: number; y: number; vx: number; vy: number; radius: 
 export interface Flakes { count: number; x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array;
   size: Float32Array; phase: Float32Array }
 export interface Grains { count: number; x: Float32Array; y: Float32Array; vx: Float32Array; vy: Float32Array;
-  area: Float32Array }
+  area: Float32Array; kind: Uint8Array; age: Float32Array }
 export interface Velocity { x: number; y: number }
 export interface Air { speedAt(x: number, y: number): number }                // horizontal, px/s
 export interface FlakeAir { velocityAt(x: number, y: number, out: Velocity): void }  // as a falling flake feels it
@@ -719,7 +732,7 @@ export class BallSet {
   readonly waiting: Map<number, { balls: Ball[]; bonds: Bond[] }>; // out of sight, by surface
   grip: Grip | null;
   pusher: Pusher | null;
-  constructor(random: () => number, grains: Grains); // grains: where broken balls go
+  constructor(random: () => number, debris: Debris); // where broken balls go: the grains and the dust
   add(x: number, y: number, area: number, vx?: number, vy?: number): Ball; // does not touch the ledger
   remove(ball: Ball): void;
   under(x: number, y: number, slack: number): Ball | null;
@@ -764,7 +777,12 @@ export function stepFlakes(
 ): void; // count: 130 per 10⁶ px² · amount · (1 + 4 storm)
 // air/grains.ts
 export function createGrains(capacity: number): Grains; // 600
-export function emitGrain(grains: Grains, x: number, y: number, vx: number, vy: number, area: number): void;
+export function emitGrain(grains: Grains, x: number, y: number, vx: number, vy: number, area: number, kind?: number): void;
+// air/grain-store.ts holds the places; air/lumps.ts and air/patches.ts move the two kinds that are not crumbs.
+// air/dust.ts
+export function raiseDust(dust: Mote[], x: number, y: number, radius: number, normalX: number, normalY: number,
+  speed: number, spray: number, random: () => number): void;
+export function stepDust(dust: Mote[], dt: number, air: Air): void;
 export function stepGrains(
   grains: Grains,
   dt: number,
@@ -776,7 +794,7 @@ export function stepGrains(
 ): void; // lands with addSnow; glances off balls
 ```
 
-Further files in `physics/`: `snow-contacts`, `joints`, `forces`, `rest`, `breaking`, `limits`, `placing`,
+Further files in `physics/`: `snow-contacts`, `joints`, `forces`, `rest`, `breaking`, `burst`, `limits`, `placing`,
 `surfaces`, `shape`.
 
 When the crumb store is full, new area is added to an existing crumb, so none is lost.
@@ -873,7 +891,7 @@ export interface Renderer {
 }
 export function createRenderer(canvas: HTMLCanvasElement): Renderer | null; // null: no 2D context
 // Renderer.animating: an arm is waving or snow still waits for its repaint, so the loop must not sleep.
-// render/snow-layer.ts, balls-layer.ts, particles-layer.ts
+// render/snow-layer.ts, balls-layer.ts, particles-layer.ts, dust-layer.ts
 export function createSnowPainter(): {
   draw(context: CanvasRenderingContext2D, surfaces: readonly Surface[], theme: Theme, settings: Settings): void;
   readonly pending: boolean;
@@ -972,7 +990,7 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   per-frame gradients. Only what is in view is drawn.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 33 kB today, so that check fails. Help texts
+- **Size:** the budget is 20 kB gzipped, checked in CI. The library is about 38 kB today, so that check fails. Help texts
   live only in `powder-snow/settings`.
 
 ## 8. Settings

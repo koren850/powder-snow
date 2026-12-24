@@ -2,6 +2,7 @@
 import type { Rect } from '../model';
 import type { World } from '../world';
 import { createBallPainter } from './balls-layer';
+import { createDustPainter } from './dust-layer';
 import { drawParticles } from './particles-layer';
 import { createSnowPainter } from './snow-layer';
 import type { Theme } from './theme';
@@ -22,6 +23,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   if (!context) return null;
   const snow = createSnowPainter();
   const balls = createBallPainter();
+  const drawDust = createDustPainter();
   let theme: Theme | null = null;
   let ratio = 1;
   let wantedRatio = 1;
@@ -55,6 +57,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
       const { list, bonds } = world.balls;
       balls.draw(context, list, theme, world.settings, alpha, world.scene.surfaces, time, bonds);
       drawParticles(context, world.flakes, world.grains, theme, world.settings, alpha);
+      drawDust(context, world.dust, theme, alpha);
     },
     destroy() {
       canvas.width = 0;

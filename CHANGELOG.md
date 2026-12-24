@@ -8,6 +8,7 @@ First version.
 - Gusts that cross the page and curl the flakes, snow that blows round elements, and swirls behind a swipe.
 - Snow slides with speed: a loaded face hangs until something touches it, then runs down and stops.
 - Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
+- A broken ball comes apart into lumps and crumbs with a puff of powder; snow that clings leaves some on walls.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.
 - Eight presets, with `claude-style` as the default. It recreates the holiday snow on claude.ai, designed by
   Anthropic. Unofficial, not affiliated with or endorsed by Anthropic.

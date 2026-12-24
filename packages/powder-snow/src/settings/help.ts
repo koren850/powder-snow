@@ -163,8 +163,8 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
 
   stickiness: {
     label: 'Stickiness',
-    short: 'How strongly stacked balls freeze together.',
-    more: 'A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and stacks only balance.',
+    short: 'How strongly snow clings to snow.',
+    more: 'A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and stacks only balance. Above 1× a broken ball leaves big lumps, and some of it stays on walls.',
     low: 0.1,
     high: 5,
   },

@@ -128,6 +128,22 @@ export interface Grains {
   vx: Float32Array;
   vy: Float32Array;
   area: Float32Array; // px²
+  kind: Uint8Array; // one of GRAIN
+  age: Float32Array; // s, counted for lumps and patches only
+}
+
+/** What a grain is. A patch is snow stuck on an upright face; its vx is the way out of that face, 1 or -1. */
+export const GRAIN = { spray: 0, fine: 1, lump: 2, patch: 3 } as const;
+
+/** A puff of the fine powder a burst leaves hanging for a moment. Only to be seen: it carries no snow. */
+export interface Mote {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number; // px across at birth
+  age: number; // as a share of its life, 0 to 1
+  life: number; // s
 }
 
 export interface Velocity {

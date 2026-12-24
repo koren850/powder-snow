@@ -44,7 +44,7 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `stickiness` | 0 to 6 (step 0.1) × | `1` | How strongly stacked balls freeze together. A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and stacks only balance. |
+| `stickiness` | 0 to 6 (step 0.1) × | `1` | How strongly snow clings to snow. A ball set gently on another freezes to it, and a hard knock breaks them apart. At 0 nothing sticks and stacks only balance. Above 1× a broken ball leaves big lumps, and some of it stays on walls. |
 | `maxStack` | 1 to 12 (step 1) | `3` | How many balls can be stacked. A ball that ends up higher than this falls apart. At 1 nothing can be stacked, so there are no snowmen. |
 | `snowmanFace` | true or false | `true` | Stacked balls get eyes, a nose, arms and a scarf. Turn it off to keep stacks as plain balls. |
 | `scarfColor` | CSS colour | `"#c8493b"` | Color of the scarf. Seen on snowmen, when the face is on. |

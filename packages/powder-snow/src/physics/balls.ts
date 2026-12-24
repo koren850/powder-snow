@@ -1,21 +1,9 @@
 /** All balls and their joints, and one step of their lives (architecture, section 4.2, steps 3 to 5). */
 import { GRAVITY } from '../model';
-import type {
-  Air,
-  Ball,
-  Bond,
-  BreakReason,
-  Grains,
-  Grip,
-  Ledger,
-  Pusher,
-  Scene,
-  Settings,
-  Spill,
-  WorldEvent,
-} from '../model';
+import type { Air, Ball, Bond, BreakReason, Grip, Ledger, Pusher, Scene, Settings, Spill, WorldEvent } from '../model';
 import { bondLoad, prepareBond, solveBond } from './bonds';
-import { checkImpact, crumble, type Broken, type Hit } from './breaking';
+import { checkImpact, type Broken, type Hit } from './breaking';
+import { crumble, type Debris } from './burst';
 import { findContacts } from './collide';
 import { rollUp, stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
@@ -55,10 +43,11 @@ export class BallSet {
   private readonly awakeBonds: Bond[] = [];
   private readonly snowmen = new SnowmanWatch();
   private nextId = 1;
+  private around!: { scene: Scene; settings: Settings }; // of the step in hand, for the balls that break in it
 
   constructor(
     random: () => number,
-    private readonly grains: Grains, // where broken balls go
+    private readonly debris: Debris, // where broken balls go
   ) {
     this.random = random;
   }
@@ -229,6 +218,7 @@ export class BallSet {
     events: WorldEvent[],
     ledger: Ledger,
   ): void {
+    this.around = { scene, settings };
     wakeDisturbed(this.settled(), scene, air, settings);
     for (const ball of this.list) {
       ball.previousX = ball.x;
@@ -402,7 +392,7 @@ export class BallSet {
   private crumbleAway(ball: Ball, hit: Hit | null, reason: BreakReason, events: WorldEvent[]): void {
     if (!this.list.includes(ball)) return;
     events.push({ type: 'break', x: ball.x, y: ball.y, radius: ball.radius, reason });
-    crumble(ball, hit, this.grains, this.random);
+    crumble(ball, hit, this.debris, this.around.scene, this.around.settings, this.random);
     this.remove(ball);
   }
 }
