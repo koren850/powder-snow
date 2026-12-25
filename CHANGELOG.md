@@ -16,9 +16,10 @@ First version.
 - Lying snow moves as smoothly as balls on fast screens, and its edge on light pages is steady.
 - Snow slides with speed: a loaded face hangs until something touches it, then starts from rest, runs down and out, and
   stops.
-- Snow that rises above a ball runs over it and buries it. Snow hangs over the ends of an element as a soft lip.
+- Snow that rises above a ball runs over it and buries it. Thin snow hangs over the ends of an element as a soft
+  lip, and deep snow stands there with a full round shoulder.
 - The ground rolls on in one line under elements. `cover(depth)` starts a page with snow that deep, whatever the preset.
-- Heaps and furrows are lit from the upper left, and balls shade the snow and each other.
+- Every hill and heap has a bright side and a shaded one, with a crease between them.
 - The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it
   into the track. At the side of the page it rides up over a heap that leans there. Faster swipes cast more of it. Deep
   under the snow the pointer leaves a furrow, and a trembling hand digs no hole.

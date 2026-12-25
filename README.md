@@ -8,6 +8,8 @@ snowmen.
 Recreates the holiday snow on claude.ai, designed by Anthropic. Unofficial, not affiliated with or endorsed by
 Anthropic.
 
+To try it before you install anything, clone this repository and start the [playground](#playground).
+
 **Contents:** [Install](#install) · [Your first snow](#your-first-snow) · [Without a build step](#without-a-build-step) ·
 [What takes part](#choose-what-takes-part) · [Presets](#presets) · [Settings](#settings) ·
 [Change things while it runs](#change-things-while-it-runs) · [Events](#events) · [React](#react) ·
@@ -348,9 +350,11 @@ frame, and 200 about 16 ms. On a page like that, choose fewer elements or a calm
 ## Playground
 
 A page with every preset and setting, boxes you can drag about, and a "Copy code" button that gives you the call for
-what you see. In the folder you cloned:
+what you see.
 
 ```sh
+git clone https://github.com/koren850/powder-snow.git # unless you have it already
+cd powder-snow
 npm install
 npm run dev --workspace powder-snow-playground
 ```

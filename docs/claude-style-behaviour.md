@@ -5,7 +5,8 @@ snow does **as seen on screen**. Numbers come from reading the pixels of the pub
 2280 × 1111 px page area with a 656 × 103 px message box. No code from claude.ai is used or quoted here.
 
 Sizes are CSS pixels. "About" means the measurement was rough. Points under *Not measured yet* have not been
-measured.
+measured. The shapes of piles, the shading and the snowmen were read from screenshots of the same day, taken on a dark
+page; the snowmen in them had been set up from the browser's console.
 
 ## Falling snow
 - About 73 visible flakes in 570,000 px², so roughly 130 per million px². Calm and sparse.
@@ -30,16 +31,24 @@ Depth along the box, in px, after the page opened:
 - With the page clock moved forward: 37 to 57 px after about 5 more minutes, 45 to 75 after 10, 54 to 87 after 20.
   From then on it stays at about 57 to 90 px.
 - The top is a smooth line with two or three broad, low swells. No spikes.
-- The snow follows the rounded corners and hangs slightly over both ends as a soft lip. The lower edge is a little wavy.
+- A thin layer follows the rounded corners and hangs slightly over both ends as a soft lip.
+- A deep one stands over them with a full round shoulder and nearly upright sides, covering the corner like a cap. Seen
+  after about 50 minutes, in px above the box at 0, 17, 33, 50 and 100 px from the left end: 32, 49, 55, 60 and 65.
+- The lower edge is flat under 3 px of snow. Under 20 px it waves, 1 to 6 px below the top of the box, with 100 to
+  140 px from one low place to the next. It stays so under 70 px.
 
 ## Snow on the ground
 - Nothing gathers in the first minutes. It starts some time between 5 and 10 minutes after opening.
 - 7 to 30 px about 5 minutes after it starts, 37 to 141 after 10 more, 67 to 243 after 20 more, 78 to 283 after 30 more.
-- It forms broad hills across the page, highest near the edges, lowest around the middle.
+- It forms broad hills across the page, highest near the edges, lowest around the middle: in one picture, after about
+  50 minutes, 73 px in the middle, 227 px near the left edge and 270 px near the right.
 
 ## Look
 - Dark theme: off-white snow (about `#e8e8e6`) with soft, broad, slightly darker shadows and fine grain. No outlines.
-- Balls are the same colour, slightly irregular circles with soft shading towards the lower right.
+- A crease runs down from the top of each hill, slanting back to the left. Left of it the snow is `#e8e8e8`; right of it
+  a shade of about `#dfdfdf` begins at once and fades away over some 150 px. Every heap has one.
+- Balls are the same colour, slightly irregular circles with very soft shading towards the lower right: `#e9e9e9` in the
+  middle, `#dcdcdc` at the rim. Where one sits on another there is a thin line of the same faint shade.
 
 ## Pointer
 - Moving over the snow **without pressing** ploughs it. A pass at 6 px above the box cleared the snow down to the box and
@@ -62,11 +71,15 @@ Depth along the box, in px, after the page opened:
   dropped from about 150 px broke; a 40 px ball let go 40 px above the box did not. It landed without a visible bounce.
 - A ball placed on another sticks. A stack of two already gets a face: two dark eyes, an orange carrot nose and
   two thin arms, one of which waves briefly. The stack stands upright, and its base sits a little way into the snow.
-  Three make a full snowman. At most 3 balls stack, and at most 12 balls exist.
+  Three make a full snowman, which wears a scarf: a flat orange band, about `#d9775a`, with one end hanging down on the
+  right in a darker shade. One of two balls wears none.
+- The face looks up and to the left, with small eyes and a short carrot pointing that way. The arms are thin, short and
+  dark grey, with a small fork. All snowmen in the pictures look the same way.
+- Stacked balls sit deep in each other: their middles are about 0.8 of the two radii added up apart. 
+- At most 3 balls stack, and at most 12 balls exist.
 
 ## Not measured yet
 - The exact speed at which a ball breaks and how far crumbs fly.
-- What a snowman wears with three balls (a scarf?).
 - How long pressing without moving takes to form a ball.
 - The light theme.
 - The exact moment the ground starts to gather snow.

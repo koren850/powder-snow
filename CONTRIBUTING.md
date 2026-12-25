@@ -25,6 +25,8 @@ npm test --workspace powder-snow-playground
 npm run size
 ```
 
+`npm run format` puts the layout of the code right, if `npm run lint` complains about it.
+
 `npm test` includes the reference gates, `packages/powder-snow/test/reference.test.ts`: one case for each measurable
 line of [how the snow on claude.ai behaves](docs/claude-style-behaviour.md). A line that today's library misses is an
 `it.fails` with the number it gives now; when a change meets it, make it a plain `it`.
@@ -38,7 +40,7 @@ budget, so it ends with `OVER BUDGET` and exit code 1 without your change too: w
 `npm run size` compares the script-tag file with a budget of 60 kB gzipped. It is about 59 kB today; do not make it
 larger without a reason. Imported from npm the library is some 3 kB more, as its internal names are not shortened.
 
-Browser tests need Chrome and Playwright's Firefox and WebKit:
+Browser tests need Chrome and Playwright's Firefox and WebKit. Leave out `chrome` if you have it already:
 
 ```sh
 npx playwright install chrome firefox webkit
@@ -66,6 +68,8 @@ npm run e2e --workspace powder-snow-playground
 - A change in behaviour comes with a test. Do not loosen a test to make it pass.
 - A setting is described once, in `settings/definitions.ts` and `settings/help.ts`. Then run `npm run docs` to
   regenerate [docs/settings.md](docs/settings.md).
+- A change that users notice gets a line in [CHANGELOG.md](CHANGELOG.md). One pull request does one thing, and says what
+  you saw before and after.
 - Judge changes to the look or feel in a real browser, not only in tests.
 
 ## Matching claude.ai

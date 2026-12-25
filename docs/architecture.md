@@ -383,7 +383,7 @@ carried. The weight on a neck holds it straight besides: bending it takes up to 
 the edge of the neck, reached within 0.01 rad. Without that a tall stack would buckle.
 
 `load = max(pull, shear) / (neck² S) + max(0, |bending| - push · neck) / (2.2 · neck³ S)`, with
-`neck = 0.55 · min(r1, r2)` and `S = 120000 · stickiness · min(1, 0.35 + 0.65 · age)`: weight resting on a neck has to
+`neck = 0.6 · min(r1, r2)` and `S = 120000 · stickiness · min(1, 0.35 + 0.65 · age)`: weight resting on a neck has to
 be overcome before bending can pull it open. Compression never breaks it, and it strengthens over one second, as
 freezing does. Above 1 the neck cracks: it goes slack, sheds a few crumbs out of its sides (3 % of the smaller ball's
 snow, taken from both balls; with `spray` 0, none) and parts after 0.06 s more of that load, or at once at 2.5; a crack
@@ -557,8 +557,9 @@ visitor who asks for less motion.
 - **Grains:** on each side, the fastest edge above 60 px/s throws 6 px² of grains every second step (`spray`), at 0.3 of
   the slide's speed so that they hop down the face, and never into the bare track beside a heap.
 - **Ends:** snow standing steeper than the resting angle over an element's end falls off as crumbs, with the speed of
-  the slide behind it, checked on every second step. A rounded corner of up to 24 px radius holds a lip that is thicker
-  by 0.62 of the drop; from 40 px it holds none. An end so close to the side of the page or to another element that a
+  the slide behind it, checked on every second step. Over a rounded corner of up to 24 px radius it stands
+  2.2 times that radius deeper, which gives deep snow its full ends, but no deeper than for a radius of 1/28 of the
+  element's width; from 40 px it does not. An end so close to the side of the page or to another element that a
   crumb would land where it came from is a wall (`walled`), and nothing falls there.
 - **Piling ahead** (`pile()`): no time to watch a slide, so a quarter of the excess over the resting angle moves
   downhill per pass. What would fall off an end is counted as lost: no crumbs are left in the air.
@@ -597,14 +598,14 @@ both times growth · (1 + 2 · storm)
 The ground gives 19, 90, 150 and 190 px at 5, 15, 25 and 35 minutes after it starts, inside the measured ranges.
 
 - The law runs on the depth that would lie in the open, `cap = 85 · surfaceDepth · swell` on elements, with
-  `swell = 1 + 0.14 · size · sin(2π (x / 210 + shift))`, where slow noise moves each crest a little off its even place and
+  `swell = 1 + 0.14 · size · sin(2π (x / 240 + shift))`, where slow noise moves each crest a little off its even place and
   makes some higher than others. What lies in a column follows from it (`lying`), without a corner:
-  - Over the last 40 px snow gathers later: `D² / (D + late)`, with `late` rising to 150 px at the very end, where the
+  - Over the last 40 px snow gathers later: `D³ / (D² + late²)`, with `late` rising to 60 px at the very end, where the
     snow slips off until there is a pile beside it to hang on to.
   - It comes up to `room` softly. From an element's end `room` rises `0.77 · steepness` px per px, or growth would slide
     snow off for ever. Under another element it is the free height, and rises by only 0.2 px per px from there to the
     sides, so that no trench with walls forms under a box.
-- Ground `cap = 190 · groundDepth · (0.6 + 0.6 · d²) · (1 + 0.3 · noise(x / 260))`, at most 35 % of the content height,
+- Ground `cap = 190 · groundDepth · (0.57 + 0.66 · d²) · (1 + 0.3 · noise(x / 260))`, at most 35 % of the content height,
   where `d` is the way from the lowest place to the side of the page. That place lies up to 12 % of the width off the
   middle.
 - `startDepth` is the depth on arrival (never above `cap`, and less towards the ends).
@@ -841,7 +842,8 @@ which keeps the pictures it stamps.
 | File in `render/`                                 | Job                                                             |
 | ------------------------------------------------- | --------------------------------------------------------------- |
 | `snow-layer`                                      | lying snow, and when to repaint its picture (7)                 |
-| `snow-shape`, `snow-paint`, `snow-light`          | its outline, its folds and grain, the light on it               |
+| `snow-shape`, `snow-paint`                        | its outline; its colour and grain                               |
+| `snow-crests`, `snow-light`                       | the crease and shade behind each hill, the light on slopes      |
 | `snow-front`, `out-of-snow`, `footing`            | snow in front of balls, what sticks out of it, snow at the foot |
 | `balls-layer`, `ball-shape`, `ball-sprites`       | balls, their outline and their pictures                         |
 | `ball-contact`                                    | the soft shadow under a ball                                    |
