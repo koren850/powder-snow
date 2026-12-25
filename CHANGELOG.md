@@ -43,7 +43,7 @@ First version.
   and leans away from a pointer that brushes it, however slowly.
 - Balls are never lost when the page or a box gets narrower, and one ball too many never costs a snowman its base.
 - When an element changes width, the balls and the snow close round them stay as they are, and the rest gets deeper or
-  thinner.
+  thinner. Where that leaves too little room, as on a turned phone with many balls, the balls rise with the snow.
 - Snow that gives way (`compaction`): balls leave craters with rims and grooves, and deep powder saves a falling ball.
   Off in `claude-style`.
 - Snow that freezes together (`cling`): cut walls stand crisp, narrow things wear tall loaves, and heavy lips break off

@@ -15,8 +15,8 @@ const ROUND_FROM = 1.6; // px across; a smaller square cannot be told from a dot
 // A flake is a stroke too short to see with caps on its ends, and all of like width are one path: that takes the browser
 // a quarter of the time of filling a circle for each.
 const DOT_LENGTH = 0.01; // px; a stroke of no length at all draws nothing
-// A fast flake is seen as the short way it goes in this time, as the eye and a camera do. Falling through calm air none
-// is as fast as BLURS_FROM, and all stay dots.
+// A fast flake is seen as the short way it goes in this time, as the eye and a camera do. At the default fall
+// speed none is as fast as BLURS_FROM in calm air, and all stay dots.
 const EXPOSURE = 0.01; // s
 const BLURS_FROM = 100; // px/s
 const WIDTH_STEP = 0.1; // px, before the flakeSize setting, between the widths they are drawn in

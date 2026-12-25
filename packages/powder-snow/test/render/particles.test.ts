@@ -37,6 +37,35 @@ describe('particles', () => {
     }
   });
 
+  it('show the grain of the snow on a large lump, and not on a small one', () => {
+    const grain = { setTransform: () => {} } as unknown as CanvasPattern;
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+    vi.stubGlobal('DOMMatrix', class {});
+    const fills: unknown[] = [];
+    let style: unknown;
+    const pen = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (_, name) => {
+        if (name === 'createPattern') return () => grain;
+        if (name === 'fill') return () => void fills.push(style);
+        return () => ({ addColorStop: () => {} });
+      },
+      set: (_, name, value) => {
+        if (name === 'fillStyle') style = value;
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+    const settings = resolveSettings('claude-style');
+    const isGrained = (area: number) => {
+      fills.length = 0;
+      const grains = createGrains(1);
+      emitGrain(grains, 320, 200, 0, 0, area, GRAIN.lump);
+      createParticlePainter().drawLumps(pen, grains, themeFor(settings, true), 1);
+      return fills.includes(grain);
+    };
+    expect(isGrained(300)).toBe(true);
+    expect(isGrained(60)).toBe(false);
+  });
+
   it('are drawn between their last two steps', () => {
     expect(drawnAt(100, 60, 1)).toBe(100);
     expect(drawnAt(100, 60, 0)).toBeCloseTo(100 - 60 * STEP);

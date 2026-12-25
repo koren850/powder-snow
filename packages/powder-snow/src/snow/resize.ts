@@ -5,6 +5,7 @@ import { columnSum, createField, markChanged, remember } from './field';
 
 const LEAST_REST = 8; // columns, 24 px, that must be left beside the balls to take up a change of size
 const EASES_OVER = 8; // columns from a ball over which its snow goes from none of a change in depth to all of it
+const MOST_UNEVEN = 1.5; // times the change that an even one would be, for the snow away from the balls
 
 /** Fits a field to a new size, keeping its total area. Its capacity must then be worked out again. */
 export function layoutField(field: SnowField, width: number, radius: number): void {
@@ -40,21 +41,29 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
 
 /**
  * Makes the snow deeper or thinner until its depths add up to `amount` again, and not to `after`. The balls and the
- * snow close to them stay as they are: raised there, it would count as snow lying on the balls.
+ * snow close to them stay as they are, as far as the rest can take up the change without standing in towers or being
+ * swept bare. What is then left over changes the snow under the balls too, and lifts or lowers them with it.
  */
 function spreadChange(field: SnowField, amount: number, after: number): void {
+  const { columns, depth, firm, packed, bonded, ceiling, roof } = field;
   const share = distanceFromBalls(field).map((distance) => Math.min(1, distance / EASES_OVER));
-  let takesPart = 0;
-  for (let column = 0; column < field.columns; column++) takesPart += field.depth[column]! * share[column]!;
-  // Where the balls leave too little to change, all of it has to.
-  const enough = takesPart > 0 && amount - after > -takesPart;
-  const change = (amount - after) / (enough ? takesPart : after);
-  for (let column = 0; column < field.columns; column++) {
-    const factor = 1 + change * (enough ? share[column]! : 1);
-    field.depth[column]! *= factor;
-    field.firm[column]! *= factor;
-    field.packed[column]! *= factor;
-    field.bonded[column]! *= factor;
+  let free = 0; // depth that takes part in the change, of `after`
+  for (let column = 0; column < columns; column++) free += depth[column]! * share[column]!;
+  const even = amount / after;
+  const wanted = free > 0 ? 1 + (amount - after) / free : Infinity;
+  const away = clamp(wanted, even / MOST_UNEVEN, even * MOST_UNEVEN);
+  const atBalls = away === wanted ? 1 : (amount - away * free) / (after - free);
+  for (let column = 0; column < columns; column++) {
+    const factor = atBalls + (away - atBalls) * share[column]!;
+    depth[column]! *= factor;
+    firm[column]! *= factor;
+    packed[column]! *= factor;
+    bonded[column]! *= factor;
+    // The underside of a ball goes with the snow under it: more snow would otherwise count as lying on the ball.
+    if (ceiling[column] === Infinity) continue;
+    const raised = ceiling[column]! * (factor - 1);
+    ceiling[column]! += raised;
+    roof[column]! += raised;
   }
 }
 

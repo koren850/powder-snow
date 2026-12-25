@@ -39,6 +39,16 @@ describe('a ball fresh from the hand that has stopped on a slope of snow', () =>
     expect(Math.abs(one.x - x)).toBeLessThan(2);
   });
 
+  it('rolls away when another ball nudges it', () => {
+    const { world, one } = onSlope();
+    run(world, 2);
+    expect(one.asleep).toBe(true);
+    const { x } = one;
+    ball(world, x - 23, one.y - 6, 9, 80);
+    run(world, 2);
+    expect(one.x - x).toBeGreaterThan(60);
+  });
+
   it('rolls off where the settings leave nothing to hold it', () => {
     const { world, one } = onSlope({ friction: 0, rollingDrag: 0 });
     run(world, 2);
