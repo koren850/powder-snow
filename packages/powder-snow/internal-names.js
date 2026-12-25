@@ -19,7 +19,12 @@ const PUBLIC = [
 const SHORTEST = 4; // letters; a shorter name gains nothing
 const WORD = /[A-Za-z_]\w*/g;
 
-const read = (file) => readFileSync(new URL(file, SOURCE), 'utf8');
+// A string, or else a comment: matched in one go, so that neither is mistaken for the start of the other.
+const STRING_OR_COMMENT = /('(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/.*$/gm;
+
+/** A source file without its comments, so that a word or an apostrophe in one cannot change what is built. */
+const read = (file) =>
+  readFileSync(new URL(file, SOURCE), 'utf8').replace(STRING_OR_COMMENT, (_, string = ' ') => string);
 
 /** Every word in TypeScript's own descriptions of the language and the browser. */
 function hostNames() {

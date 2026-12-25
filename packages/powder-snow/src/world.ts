@@ -51,7 +51,7 @@ const SLIDE_EVERY = 2; // steps; for drifting, and for checking the ends for sno
 const GROW_EVERY = 30; // steps; growth is far too slow to need more
 const PILE_STEP = 5; // s per step when snow is piled ahead of time
 const CATCH_UP_STEP = 30; // s, for time spent out of sight: a page with many elements must not freeze on return
-const LONGEST_PILE = 120; // minutes
+export const LONGEST_PILE = 120; // minutes that `pile` adds at most
 const FALLING = { piece: 8, most: 6, lift: 20, slowest: 0.5, fastest: 1 }; // snow that slides or blows over an edge
 
 export class World implements HandContext {

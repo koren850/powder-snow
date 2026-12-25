@@ -6,6 +6,7 @@ export const STEP = 1 / 60; // seconds per simulation step, the same on every sc
 export const GRAVITY = 1500; // px/s² at gravity 1; a dropped ball was measured at 1490
 export const SHAKEN = 1e-3; // px/s in `SnowField.flow`: something has just touched this resting edge
 
+/** An axis-aligned box in world px: `x`, `y` is its top left corner, and y points down. */
 export interface Rect {
   x: number;
   y: number;
@@ -13,6 +14,7 @@ export interface Rect {
   height: number;
 }
 
+/** A 'surface' is an element that snow lies on, a 'solid' one that only balls hit, the 'ground' the bottom of the page. */
 export type SurfaceKind = 'surface' | 'solid' | 'ground';
 
 /** An obstacle as measured on the page. */
@@ -24,8 +26,8 @@ export interface SurfaceSpec extends Rect {
 }
 
 export interface Surface extends Rect {
-  id: number;
-  radius: number;
+  id: number; // 0 is the ground
+  radius: number; // corner radius
   kind: SurfaceKind;
   active: boolean;
   field: SnowField | null; // null for a solid
@@ -64,31 +66,33 @@ export interface SnowField {
   versionBefore: number; // and the version that was
 }
 
+/** Everything that stands still: the obstacles, and the size of the content they stand in. */
 export interface Scene {
-  surfaces: Surface[];
-  width: number;
-  height: number;
+  surfaces: Surface[]; // the ground is first, when there is one
+  width: number; // px; its sides are walls
+  height: number; // px
 }
 
+/** A snowball: a round body that holds an amount of snow. */
 export interface Ball {
-  id: number;
-  x: number;
+  id: number; // counts up, so that a smaller one is an older ball
+  x: number; // of the middle, world px
   y: number;
-  angle: number;
-  vx: number;
-  vy: number;
+  angle: number; // rad, clockwise
+  vx: number; // px/s
+  vy: number; // px/s, down
   spin: number; // rad/s
   previousX: number; // position one step ago, for drawing between steps
   previousY: number;
   previousAngle: number;
-  radius: number;
+  radius: number; // px, follows from `area` (geometry.ts)
   area: number; // snow it holds, px²
-  mass: number;
+  mass: number; // radius³
   inertia: number;
   support: number; // surface id it rests on, -1 for none
   level: number; // 1 at the bottom of a stack
-  held: boolean;
-  asleep: boolean;
+  held: boolean; // the hand has it
+  asleep: boolean; // at rest, and not simulated until something disturbs it
   calmFor: number; // seconds it has been still
   seed: number; // outline irregularity, drawing only
   flat: number; // share of the radius flattened off its underside once it has settled
@@ -112,7 +116,7 @@ export interface Bond {
 /** The hand holding a ball. */
 export interface Grip {
   ball: Ball;
-  goalX: number;
+  goalX: number; // where the pointer wants the ball's middle, world px
   goalY: number;
   offsetX: number; // from the ball's centre to where it was taken
   offsetY: number;
@@ -121,19 +125,19 @@ export interface Grip {
 
 /** A moving pointer that shoves balls. */
 export interface Pusher {
-  x: number;
+  x: number; // world px
   y: number;
-  vx: number;
+  vx: number; // px/s
   vy: number;
-  radius: number;
+  radius: number; // px
 }
 
 /** Falling flakes. Only the first `count` entries of each array are alive. */
 export interface Flakes {
   count: number;
-  x: Float32Array;
+  x: Float32Array; // world px
   y: Float32Array;
-  vx: Float32Array;
+  vx: Float32Array; // px/s
   vy: Float32Array;
   size: Float32Array; // diameter in px before the flakeSize setting; one that has just joined is still growing
   fullSize: Float32Array; // what it grows to
@@ -218,6 +222,10 @@ export interface Ledger {
   lost: number;
 }
 
+/**
+ * Why a ball broke: 'impact' is a hard hit, or an element that came down on it; 'size' is one over `maxRadius`;
+ * 'limit' is one more than `maxBalls`.
+ */
 export type BreakReason = 'impact' | 'size' | 'limit';
 
 export type WorldEvent =
@@ -226,6 +234,7 @@ export type WorldEvent =
 
 export type PointerKind = 'mouse' | 'touch' | 'pen';
 
+/** Where the pointer was at one moment, as the hand is told it. */
 export interface PointerSample {
   x: number; // world px
   y: number;
@@ -233,6 +242,7 @@ export interface PointerSample {
   kind: PointerKind;
 }
 
+/** What the cursor should say: there is something to take hold of, or it is being held. */
 export type CursorHint = 'none' | 'grab' | 'grabbing';
 
 export type { Settings };

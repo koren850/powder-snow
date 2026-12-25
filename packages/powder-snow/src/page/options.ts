@@ -1,6 +1,5 @@
 /** Checks what was passed to createSnow, addBall and addSnowman (architecture, section 2.2). */
 import { SnowError, didYouMean } from '../errors';
-import { clamp } from '../math';
 
 export type OptionKind = 'string' | 'number' | 'boolean' | 'element' | 'elements' | 'object' | 'target' | 'vector';
 
@@ -52,12 +51,4 @@ export function checkOptions(label: string, options: unknown, kinds: Record<stri
       throw new SnowError('invalid-value', `"${key}" expects ${EXPECTED[kind]}.`);
     }
   }
-}
-
-/** A number outside its range is brought inside it, with a warning. */
-export function inRange(key: string, value: number, min: number, max: number): number {
-  const clamped = clamp(value, min, max);
-  if (clamped !== value)
-    console.warn(`powder-snow: "${key}" goes from ${min} to ${max}, so ${value} became ${clamped}.`);
-  return clamped;
 }

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SurfaceSpec } from '../../src/model';
 import { isDarkColor } from '../../src/page/background';
 import { createEmitter } from '../../src/page/events';
-import { checkOptions, inRange } from '../../src/page/options';
+import { inRange } from '../../src/errors';
+import { checkOptions } from '../../src/page/options';
 import { cornerRadius, sameSpecs } from '../../src/page/specs';
 import { canvasView } from '../../src/page/view';
 

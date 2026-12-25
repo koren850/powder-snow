@@ -10,7 +10,8 @@ export interface Snowman {
   balls: number;
 }
 
-export function isOver(ball: Ball, under: Ball): boolean {
+/** Whether `ball` is above `under`, near enough to upright to be resting on it and not beside it. */
+export function sitsOn(ball: Ball, under: Ball): boolean {
   const rise = under.y - ball.y;
   return rise > 0 && rise >= UPRIGHT * Math.hypot(ball.x - under.x, rise);
 }
@@ -23,7 +24,7 @@ function restingOn(ball: Ball, balls: readonly Ball[]): Ball | null {
   for (const other of balls) {
     if (other.level !== ball.level - 1 || other.held) continue;
     const gap = Math.hypot(ball.x - other.x, ball.y - other.y) / (ball.radius + other.radius);
-    if (isOver(ball, other) && gap < TOUCHING && gap < bestGap) {
+    if (sitsOn(ball, other) && gap < TOUCHING && gap < bestGap) {
       best = other;
       bestGap = gap;
     }
@@ -35,7 +36,7 @@ function restingOn(ball: Ball, balls: readonly Ball[]): Ball | null {
 function joinedUnder(ball: Ball, bonds: readonly Bond[]): Ball | null {
   for (const { a, b } of bonds) {
     const other = a === ball ? b : b === ball ? a : null;
-    if (other && isOver(ball, other)) return other;
+    if (other && sitsOn(ball, other)) return other;
   }
   return null;
 }
@@ -50,11 +51,11 @@ export function findSnowmen(balls: readonly Ball[], bonds: readonly Bond[] = [])
     if (body) bodies.set(ball, body);
   }
   const carriers = new Set(bodies.values());
-  const heightOf = (ball: Ball): number => {
+  const stackHeight = (ball: Ball): number => {
     const under = bodies.get(ball);
-    return under ? 1 + heightOf(under) : ball.level;
+    return under ? 1 + stackHeight(under) : ball.level;
   };
   return [...bodies]
     .filter(([head]) => !carriers.has(head))
-    .map(([head, body]) => ({ head, body, balls: Math.max(head.level, heightOf(head)) }));
+    .map(([head, body]) => ({ head, body, balls: Math.max(head.level, stackHeight(head)) }));
 }

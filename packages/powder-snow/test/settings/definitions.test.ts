@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { SETTINGS, type SettingSpec } from '../../src/settings/definitions';
 import { PRESET_HELP, SETTING_HELP } from '../../src/settings/help';
@@ -13,6 +14,20 @@ describe('definitions', () => {
     expect(validateChanges(defaults)).toEqual(defaults);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('states the range and the default of every setting in the comment an editor shows', () => {
+    const source = readFileSync(new URL('../../src/settings/definitions.ts', import.meta.url), 'utf8');
+    for (const [key, spec] of specs) {
+      const found = source.match(new RegExp(`/\\*\\*((?:(?!\\*/)[^])*)\\*/\n  ${key}: \\{`));
+      const comment = (found?.[1] ?? '')
+        .replace(/\n\s*\*/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const fallback = typeof spec.default === 'string' && spec.type !== 'choice' ? `'${spec.default}'` : spec.default;
+      expect(comment, key).toContain(spec.type === 'choice' ? `default '${spec.default}'` : `efault ${fallback}.`);
+      if (spec.type === 'number') expect(comment, key).toContain(`${spec.min} to ${spec.max}, default`);
+    }
   });
 
   it('marks the six basic controls', () => {

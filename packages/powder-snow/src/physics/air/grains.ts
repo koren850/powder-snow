@@ -85,8 +85,7 @@ export function stepGrains(
   const full = (surface: Surface, i: number): boolean => {
     const column = columnAt(surface, grains.x[i]!);
     if (!blowing || surface.kind !== 'ground' || column < 0 || driftRoom(surface.field!, column) > 0) return false;
-    ledger.lost += grains.area[i]!;
-    grains.area[i] = 0;
+    leaveWorld(grains, i, ledger);
     return true;
   };
   // Backwards, because removing a crumb moves the last one into its place.
@@ -125,14 +124,12 @@ export function stepGrains(
     const touched = scene.surfaces.find((surface) => touch(grains, i, surface, x, y, lip, settings, full)); // one at most
     // Pushed out of an element with no room under it, a crumb would hop back up into it for ever. It is out of sight.
     if (touched && touched.kind !== 'ground' && grains.y[i]! > scene.height - NO_ROOM && reachesDown(touched, scene)) {
-      ledger.lost += grains.area[i]!;
-      grains.area[i] = 0;
+      leaveWorld(grains, i, ledger);
     }
     // What goes on past the side of the page has no end there to slide off a solid, or to come out from under it: the
     // crumb goes on out of the world.
     if (atSide && touched && (touched.kind === 'solid' || grains.y[i]! >= touched.y + touched.height - 1)) {
-      ledger.lost += grains.area[i]!;
-      grains.area[i] = 0;
+      leaveWorld(grains, i, ledger);
     }
     if (!touched) grains.turn[i] = grains.turn[i]! + spinOf(grains.area[i]!) * time;
     if (grains.area[i]! <= 0) {
@@ -142,6 +139,12 @@ export function stepGrains(
       removeGrain(grains, i);
     }
   }
+}
+
+/** Books the snow of crumb `i` as lost. It is left with area 0, to be removed. */
+function leaveWorld(grains: Grains, i: number, ledger: Ledger): void {
+  ledger.lost += grains.area[i]!;
+  grains.area[i] = 0;
 }
 
 /** Whether the element comes down to the bottom of the page, or nearly. */

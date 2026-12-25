@@ -1,19 +1,20 @@
 /** The snow on a real page: connects the world, the canvas, the pointer and the frame loop. */
-import { SnowError } from '../errors';
+import { inRange, SnowError } from '../errors';
+import { MIN_BALL_RADIUS } from '../geometry';
 import { listen } from '../interaction/listen';
 import type { Rect, Settings } from '../model';
 import { createDriver, type Driver } from '../page/driver';
 import { watchElements, type ElementWatcher } from '../page/elements';
 import { createEmitter } from '../page/events';
 import { createPageFollower } from '../page/follow';
-import { checkOptions, inRange, type OptionKind } from '../page/options';
+import { checkOptions, type OptionKind } from '../page/options';
 import { createStage, type Stage } from '../page/stage';
 import { findTarget } from '../page/target';
 import { createRenderer, type Renderer } from '../render/renderer';
 import { themeFor } from '../render/theme';
 import type { PresetName } from '../settings/presets';
 import { resolveSettings, validateChanges } from '../settings/resolve';
-import { World } from '../world';
+import { LONGEST_PILE, World } from '../world';
 import type { BallOptions, Snow, SnowEvents, SnowmanOptions, SnowOptions } from './types';
 
 const BALL_OPTIONS: Record<keyof BallOptions, OptionKind> = {
@@ -32,6 +33,7 @@ const PAGE_Z_INDEX = 9999; // above a page's own content
 const ELEMENT_Z_INDEX = 1; // above the element's own content, below the page's menus
 const MAX_PIXEL_RATIO = 2; // sharper is not visible in snow and costs four times the pixels
 const DEFAULT_BALL_RADIUS = 14; // px, the size of a ball in the reference behaviour
+const DEEPEST_COVER = 200; // px; `cover` takes no more, far past what any element holds
 
 export function liveSnow(options: SnowOptions, startPreset: PresetName, startSettings: Settings): Snow {
   if (!document.body)
@@ -200,7 +202,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
         const radius = inRange(
           'radius',
           ball.radius ?? Math.min(DEFAULT_BALL_RADIUS, settings.maxRadius),
-          3,
+          MIN_BALL_RADIUS,
           settings.maxRadius,
         );
         const place = placeOf(ball.x, ball.on);
@@ -223,8 +225,8 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
         return place ? world.addSnowman(place.x, place.surfaceId, balls, scale) : false;
       }, false);
     },
-    pile: (minutes) => lay('minutes', minutes, 120, (amount) => world.pile(amount)),
-    cover: (depth) => lay('depth', depth, 200, (amount) => world.cover(amount)),
+    pile: (minutes) => lay('minutes', minutes, LONGEST_PILE, (amount) => world.pile(amount)),
+    cover: (depth) => lay('depth', depth, DEEPEST_COVER, (amount) => world.cover(amount)),
     clear: () => change(() => world.clear(), undefined),
     refresh() {
       if (destroyed) return;
