@@ -29,6 +29,8 @@ export function listenToMouse(session: Session): () => void {
     if (event.pointerType === 'touch') return;
     if (pressed) {
       if (event.pointerId !== pressed.id) return;
+      // While another button is down, a pointermove is all that tells of the release of this one.
+      if (!(event.buttons & 1)) return release(event);
       const travelled = Math.hypot(event.clientX - pressed.start.clientX, event.clientY - pressed.start.clientY);
       pressed.dragged ||= travelled > DRAG_DISTANCE;
       pressed.last = event;
@@ -41,14 +43,15 @@ export function listenToMouse(session: Session): () => void {
     session.wake();
   });
 
-  on<PointerEvent>(view, 'pointerup', (event) => {
+  const release = (event: PointerEvent): void => {
     if (!pressed || event.pointerId !== pressed.id) return;
     if (pressed.dragged) swallowNextClick();
     hand.up(session.sample(event, pressed.kind));
     pressed = null;
     session.showCursor(event);
     session.wake();
-  });
+  };
+  on(view, 'pointerup', release);
 
   on<PointerEvent>(view, 'pointercancel', (event) => {
     if (event.pointerType === 'touch' || (pressed && event.pointerId !== pressed.id)) return;

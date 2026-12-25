@@ -64,7 +64,14 @@ function send(target: EventTarget, type: string, details: object = {}, on: false
   return event;
 }
 
-const mouse = (x: number, y = 0) => ({ pointerType: 'mouse', pointerId: 1, button: 0, clientX: x, clientY: y });
+const mouse = (x: number, y = 0) => ({
+  pointerType: 'mouse',
+  pointerId: 1,
+  button: 0,
+  buttons: 1,
+  clientX: x,
+  clientY: y,
+});
 
 function finger(x: number, y = 0, touches = 1) {
   const touch = { identifier: 7, clientX: x, clientY: y };
@@ -200,6 +207,13 @@ describe('mouse', () => {
     send(page, 'pointerdown', mouse(50));
     send(page, 'scroll');
     expect(calls).toEqual(['down 50', 'move 50']);
+  });
+
+  it('lets go when the left button comes up while the right one is still down', () => {
+    send(page, 'pointerdown', mouse(50));
+    send(page, 'pointermove', { ...mouse(60), buttons: 3 });
+    send(page, 'pointermove', { ...mouse(60), buttons: 2 });
+    expect(calls).toEqual(['down 50', 'move 60', 'up 60']);
   });
 
   it.each([
