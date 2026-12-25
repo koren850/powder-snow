@@ -12,6 +12,7 @@ import type { Theme } from './theme';
 
 const SHARPEN_EVERY = 200; // ms; a new pixel ratio repaints all snow, too slow for every frame of a dialog that grows open
 
+const TALLEST = 600; // px, far above what lies on any element with its balls
 const PAST_THE_SNOW = 20; // px at most that its rounded ends and their shade go on
 
 export interface Renderer {
@@ -25,6 +26,10 @@ export interface Renderer {
 /** Whether any snow of a surface can be in view: a long page has hundreds of elements that are not. */
 export function shows(surface: Surface, view: Rect): boolean {
   if (!surface.active || surface.y + surface.radius + PAST_THE_SNOW < view.y) return false;
+  if (surface.x - PAST_THE_SNOW > view.x + view.width || surface.x + surface.width + PAST_THE_SNOW < view.x)
+    return false;
+  // No snow on an element is that tall, so one further down need not be measured. The ground's can be.
+  if (surface.kind !== 'ground' && surface.y - TALLEST > view.y + view.height) return false;
   return highestOf(surface) - PAST_THE_SNOW < view.y + view.height;
 }
 

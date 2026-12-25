@@ -21,6 +21,21 @@ describe('how deep the snow can get on an element', () => {
     expect(heightAt(surface, 320)).toBeLessThan(8);
   });
 
+  it('is the same after an element above has come and gone as if it had never been there', () => {
+    for (const cling of [0, 1]) {
+      const surface = withCapacity(box(), { cling });
+      const untouched = [...surface.field!.cap];
+      const above = box({ id: 2, x: 500, y: 250, width: 200, height: 100 });
+      withCapacity(surface, { cling }, [above]);
+      expect([...surface.field!.cap]).not.toEqual(untouched);
+      above.y = 270; // closer
+      const closer = [...withCapacity(surface, { cling }, [above]).field!.cap];
+      expect(closer).toEqual([...withCapacity(box(), { cling }, [above]).field!.cap]);
+      above.active = false;
+      expect([...withCapacity(surface, { cling }, [above]).field!.cap]).toEqual(untouched);
+    }
+  });
+
   it('never asks for a step steeper than snow can stand', () => {
     for (const steepness of [0.4, 1, 2.2]) {
       const { cap, base } = withCapacity(box(), { steepness }).field!;

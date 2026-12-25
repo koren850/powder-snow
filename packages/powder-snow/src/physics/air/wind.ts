@@ -46,6 +46,10 @@ export class Wind implements Air, FlakeAir {
     return this.speed;
   }
 
+  get still(): boolean {
+    return this.speed === 0 && !this.puffs.alive;
+  }
+
   get travelled(): number {
     return this.distance;
   }

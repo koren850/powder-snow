@@ -19,7 +19,7 @@ export class Puffs {
   // A fixed ring, so that stirring and stepping allocate nothing.
   private readonly ring: Puff[] = Array.from({ length: MAX_PUFFS }, () => ({ x: 0, y: 0, speed: 0 }));
   private newest = 0;
-  private alive = false;
+  alive = false; // some puff still blows
 
   add(x: number, y: number, pointerSpeed: number, strength: number): void {
     const fastness = smoothstep(SLOW_POINTER, FAST_POINTER, Math.abs(pointerSpeed));

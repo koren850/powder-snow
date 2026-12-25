@@ -2,8 +2,8 @@
 import { heightOf } from '../geometry';
 import { noise, smoothstep } from '../math';
 import { CELL, type Settings, type SnowField, type Surface } from '../model';
-import { columnX, LIP, markChanged } from './field';
-import { FLANK, hangOf } from './repose';
+import { columnX, firstColumn, lastColumn, LIP, markChanged } from './field';
+import { FLANK, hangOf, LIP_SHARE } from './repose';
 
 export const SURFACE_DEPTH = 85; // px; gives the measured 57 to 90 px on the message box
 const SURFACE_SWELL = 0.14; // the two or three low swells seen along the box
@@ -42,8 +42,13 @@ export function setCapacity(
   const field = surface.field;
   if (!field) return;
   field.walled = [isWalled(surface, others, -1), isWalled(surface, others, 1)];
-  measureOpenDistance(surface, others);
-  shelter(surface, others);
+  const above = elementsAbove(surface, others, settings);
+  const inputs = inputsOf(surface, above, contentHeight, seed, settings);
+  if (field.capacityOf === inputs) return;
+  field.capacityOf = inputs;
+  const rooms = roomsAbove(surface, above);
+  measureOpenDistance(surface, rooms);
+  shelter(field, rooms);
   const swellSeed = seed + surface.id;
   const flank = FLANK * settings.steepness + LOAF_FLANK * settings.cling;
 
@@ -61,8 +66,8 @@ export function setCapacity(
       if (settings.cling > 0) open = shoulder(distance, surface.width / 2, open, flank);
     }
     const loaf = settings.cling > 0 && surface.kind !== 'ground';
-    const above = field.room[column]! * (1 - SHELTER_SWELL * (0.5 + 0.5 * noise(swellSeed, x / SHELTER_SWELL_LENGTH)));
-    field.room[column] = loaf ? above : Math.min(above, flank * distance + hangOf(field, column, settings.steepness));
+    const free = field.room[column]! * (1 - SHELTER_SWELL * (0.5 + 0.5 * noise(swellSeed, x / SHELTER_SWELL_LENGTH)));
+    field.room[column] = loaf ? free : Math.min(free, flank * distance + hangOf(field, column, settings.steepness));
     field.late[column] = surface.kind === 'ground' || loaf ? 0 : LATE * (1 - smoothstep(0, END_TAPER, distance));
     field.cap[column] = distance > 0 ? lying(field, column, open) : 0;
   }
@@ -138,12 +143,12 @@ export function applyStartDepth(surface: Surface, settings: Settings): number {
  * Fills `cap` with the distance in px from each column to the nearest place where the pile must reach zero: under
  * another element, too far down a round corner, or past an end of an element (the ground has walls there instead).
  */
-function measureOpenDistance(surface: Surface, others: readonly Surface[]): void {
+function measureOpenDistance(surface: Surface, rooms: Float64Array): void {
   const field = surface.field!;
   const fromEnd = surface.kind === 'ground' ? Infinity : 0;
   // A small corner is no obstacle: snow hangs over it.
   const tooSteep = (column: number) => field.base[column]! > HOLDS_ON && hangOf(field, column, 1) < LEAST_HANG;
-  const closed = (column: number) => tooSteep(column) || roomAbove(surface, others, column) < MIN_ROOM;
+  const closed = (column: number) => tooSteep(column) || rooms[column]! < MIN_ROOM;
 
   let distance = fromEnd;
   for (let column = 0; column < field.columns; column++) {
@@ -158,12 +163,10 @@ function measureOpenDistance(surface: Surface, others: readonly Surface[]): void
 }
 
 /** Fills `room` with the free height under other elements, rising gently away from each so that no edge shows. */
-function shelter(surface: Surface, others: readonly Surface[]): void {
-  const { room, columns } = surface.field!;
+function shelter({ room, columns }: SnowField, rooms: Float64Array): void {
   // Beside an element that stands on this surface the snow leans against it: see `measureOpenDistance`.
   for (let column = 0; column < columns; column++) {
-    const above = roomAbove(surface, others, column);
-    room[column] = above < MIN_ROOM ? Infinity : above;
+    room[column] = rooms[column]! < MIN_ROOM ? Infinity : rooms[column]!;
   }
   for (let column = 1; column < columns; column++) {
     room[column] = Math.min(room[column]!, room[column - 1]! + SHELTER * CELL);
@@ -173,17 +176,56 @@ function shelter(surface: Surface, others: readonly Surface[]): void {
   }
 }
 
-/** Free height over a column before another element is in the way; 0 when the column is covered. */
-function roomAbove(surface: Surface, others: readonly Surface[], column: number): number {
-  const x = columnX(surface, column);
-  const y = surface.y + surface.field!.base[column]!;
-  let room = Infinity;
-  for (const other of others) {
-    if (other.id === surface.id || !other.active) continue;
-    if (x < other.x || x > other.x + other.width || other.y >= y - 0.5) continue;
-    room = Math.min(room, Math.max(0, y - other.y - other.height));
+/** All that the capacity depends on: while an element moves, that of most others stays as it is. */
+function inputsOf(
+  { x, y, width, radius, kind }: Surface,
+  above: readonly Surface[],
+  contentHeight: number,
+  seed: number,
+  { steepness, cling, groundDepth, surfaceDepth }: Settings,
+): string {
+  const own = [x, y, width, radius, kind, contentHeight, seed, steepness, cling, groundDepth, surfaceDepth];
+  return [...own, ...above.flatMap((other) => [other.x, other.y, other.width, other.height])].join('/');
+}
+
+/**
+ * The elements above that can limit the snow of a surface: a page may have hundreds, and few do. Over an element, what
+ * is so far up that the snow meets the slope from its ends first does not count.
+ */
+function elementsAbove(surface: Surface, others: readonly Surface[], { steepness, cling }: Settings): Surface[] {
+  const { base, columns } = surface.field!;
+  const left = columnX(surface, 0);
+  const right = columnX(surface, columns - 1);
+  const corner = Math.max(base[0]!, base[columns - 1]!); // rounded corners are lowest at the ends
+  const peak = FLANK * steepness * columns * CELL + LIP_SHARE * corner;
+  const slopes = surface.kind !== 'ground' && cling === 0;
+  const reach = slopes ? Math.max(MIN_ROOM, peak / (1 - SHELTER_SWELL)) : Infinity;
+  return others.filter(
+    (other) =>
+      other.id !== surface.id &&
+      other.active &&
+      right >= other.x &&
+      left <= other.x + other.width &&
+      other.y < surface.y + corner - 0.5 &&
+      surface.y - other.y - other.height < reach,
+  );
+}
+
+/** Free height over each column before one of the elements `above` is in the way; 0 where it is covered. */
+function roomsAbove(surface: Surface, above: readonly Surface[]): Float64Array {
+  const { base, columns } = surface.field!;
+  const rooms = new Float64Array(columns).fill(Infinity);
+  for (const other of above) {
+    const right = other.x + other.width;
+    const last = lastColumn(surface, right);
+    for (let column = firstColumn(surface, other.x); column <= last; column++) {
+      const x = columnX(surface, column);
+      const y = surface.y + base[column]!;
+      if (x < other.x || x > right || other.y >= y - 0.5) continue;
+      rooms[column] = Math.min(rooms[column]!, Math.max(0, y - other.y - other.height));
+    }
   }
-  return room;
+  return rooms;
 }
 
 /** How deep snow lies in this column when it would be `open` px deep with nothing near and level ground under it. */

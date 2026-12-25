@@ -50,6 +50,7 @@ const HEAD_START = STEP - 1e-6;
 const SLIDE_EVERY = 2; // steps; for drifting, and for checking the ends for snow that falls off
 const GROW_EVERY = 30; // steps; growth is far too slow to need more
 const PILE_STEP = 5; // s per step when snow is piled ahead of time
+const CATCH_UP_STEP = 30; // s, for time spent out of sight: a page with many elements must not freeze on return
 const LONGEST_PILE = 120; // minutes
 const FALLING = { piece: 8, most: 6, lift: 20, slowest: 0.5, fastest: 1 }; // snow that slides or blows over an edge
 
@@ -191,9 +192,17 @@ export class World implements HandContext {
 
   /** Lying snow as if this much time had passed. */
   pile(minutes: number): void {
-    const seconds = clamp(minutes, 0, LONGEST_PILE) * 60;
-    for (let done = 0; done < seconds; done += PILE_STEP) {
-      const dt = Math.min(PILE_STEP, seconds - done);
+    this.letPass(clamp(minutes, 0, LONGEST_PILE) * 60, PILE_STEP);
+  }
+
+  /** The same for time that passed unseen, a little less exact and several times faster. */
+  catchUp(seconds: number): void {
+    this.letPass(clamp(seconds, 0, LONGEST_PILE * 60), CATCH_UP_STEP);
+  }
+
+  private letPass(seconds: number, step: number): void {
+    for (let done = 0; done < seconds; done += step) {
+      const dt = Math.min(step, seconds - done);
       this.age += dt;
       for (const surface of this.scene.surfaces) {
         if (!surface.active) continue;

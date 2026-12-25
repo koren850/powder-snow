@@ -378,6 +378,15 @@ describe('long waits', () => {
     expect(rested.age).toBeCloseTo(stepped.age);
   });
 
+  it('makes up for an hour out of sight much as if it had piled up minute by minute', () => {
+    const [unseen, piled] = [makeWorld(), makeWorld()];
+    unseen.catchUp(3600);
+    piled.pile(60);
+    expect(totalSnow(unseen) / totalSnow(piled)).toBeCloseTo(1, 1);
+    expect(unseen.age).toBeCloseTo(piled.age);
+    expectSane(unseen);
+  });
+
   it('lays the starting snow on an element that was hidden when the snow began', () => {
     const world = makeWorld({ startDepth: 20 });
     const [box] = world.scene.surfaces.slice(1);

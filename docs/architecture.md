@@ -866,6 +866,9 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   with other work. The parts above are what it was planned from.
 - **Condition:** the times above are with a canvas drawn by the graphics chip. Without it a storm costs far more than
   the budget: the worst frames take 12 to 15 ms at 1 device pixel per CSS pixel and 19 to 23 ms at 2 (`npm run bench`).
+- **Many elements:** snow on an element is worked out again only when something close above it moves, and one out of view
+  is not drawn. In a wind every field drifts, so a blizzard over 50 elements takes about 8 ms per frame and over 200
+  about 16 ms. Time spent in a hidden tab is made up in steps of 30 s, so that such a page does not freeze on return.
 - **Cached:** each field is painted to its own offscreen canvas. Painting is the dear part, so while snow slides a
   picture is repainted 15 times a second (10 for calm changes), one sliding field per frame, and only once a column has
   changed by more than 0.25 px: growing snow is repainted every few seconds. Until then every frame draws the field's

@@ -15,7 +15,7 @@ const GROWN = 0.95; // of the slope at which snow comes to rest: as steep as it 
 // Snow grips a small rounded corner and hangs over it as a soft lip, but slips off a large one: px of radius.
 const GRIPS = 24;
 const SLIPS = 40;
-const LIP_SHARE = 0.62; // of the drop of a corner, that the lip is thicker there
+export const LIP_SHARE = 0.62; // of the drop of a corner, that the lip is thicker there
 
 /** Rise per px that loose snow can lie at for good: half way between the angles at which it starts and stops. */
 export const REPOSE = (LOOSE_START + LOOSE_STOP) / 2;

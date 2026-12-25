@@ -58,9 +58,10 @@ export function isBlowing(air: Air, settings: Settings): boolean {
 
 export function drift(surface: Surface, dt: number, air: Air, settings: Settings, spill: Spill, ledger: Ledger): void {
   const field = surface.field;
-  // Bare and with nothing in the air there is nothing to lift or drop, and a page may have hundreds of such fields.
+  // Bare or in still air, and with nothing in the air, there is nothing to lift or drop: a page may have hundreds of
+  // such fields.
   if (!field || dt <= 0) return;
-  if (field.flux === 0 && !field.depth.some((depth) => depth > 0)) {
+  if (field.flux === 0 && (air.still || !field.depth.some((depth) => depth > 0))) {
     field.passing.fill(0); // or spindrift would go on streaming off a surface that has been cleared
     return;
   }

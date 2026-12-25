@@ -113,7 +113,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
       return !destroyed && (!world.resting || renderer.animating);
     },
     idle: (seconds) => world.rest(seconds * settings.timeScale),
-    missed: (seconds) => world.pile((seconds * settings.timeScale) / 60),
+    missed: (seconds) => world.catchUp(seconds * settings.timeScale),
     resized: () => page.recheck(),
     reducedMotion(reduced) {
       reducedByVisitor = reduced;

@@ -312,6 +312,9 @@ It stops drawing when nothing moves, and stops altogether while off screen or in
 canvas drawn by the graphics chip. Without one, or on a much slower processor, a storm can take 12 to 23 ms per frame.
 The `quiet` preset is the lightest.
 
+Many elements cost little in calm snow, but each one in view adds to a storm: 50 cards in a blizzard take about 8 ms per
+frame, and 200 about 16 ms. On a page like that, choose fewer elements or a calmer preset.
+
 ## Playground
 
 A page with every preset and setting, boxes you can drag about, and a "Copy code" button that gives you the call for

@@ -49,6 +49,7 @@ export interface SnowField {
   cap: Float64Array; // natural maximum depth
   room: Float64Array; // the part of `cap` set by what is near: ends and elements above; Infinity when open
   late: Float64Array; // px by which snow gathers later here, on a rounded end, than in the middle
+  capacityOf: string; // what `cap`, `room` and `late` were worked out from; '' when they were not yet
   walled: [boolean, boolean]; // left and right end have no gap beside them for snow to fall through
   // Balls standing in the snow. Snow fills a column up to the underside of the ball; what is more lies on the ball.
   ceiling: Float64Array; // height of that underside; Infinity when free
@@ -195,6 +196,7 @@ export interface Velocity {
 }
 
 export interface Air {
+  readonly still?: boolean; // no wind at all, not even from a passing pointer: `speedAt` is 0 everywhere
   readonly average: number; // px/s sideways, as steady as the weather: no gusts, puffs or shelter
   readonly travelled: number; // px the air has moved so far
   speedAt(x: number, y: number): number; // horizontal, px/s

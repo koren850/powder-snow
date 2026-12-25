@@ -19,4 +19,8 @@ it('draws only the surfaces whose snow can be in view', () => {
   // Its top edge is out of view, but its snow reaches into it.
   expect(shows(box(995, 20), VIEW)).toBe(true);
   expect(shows(box(1500, 150), VIEW)).toBe(true);
+  // Off to the side, and too far down for any snow to reach up into it.
+  expect(shows(box(1200, 20), { ...VIEW, x: 500 })).toBe(false);
+  expect(shows(box(1200, 20), { ...VIEW, x: -700 })).toBe(false);
+  expect(shows(box(2100, 150), VIEW)).toBe(false);
 });

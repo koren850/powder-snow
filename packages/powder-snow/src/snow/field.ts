@@ -33,6 +33,7 @@ export function createField(width: number, radius: number, lip = LIP): SnowField
     cap: new Float64Array(columns).fill(Infinity), // until setCapacity works it out
     room: new Float64Array(columns).fill(Infinity),
     late: new Float64Array(columns),
+    capacityOf: '',
     walled: [false, false],
     ceiling: new Float64Array(columns).fill(Infinity),
     roof: new Float64Array(columns),
