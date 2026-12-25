@@ -1,6 +1,6 @@
 /** Mouse and pen events, passed on to the hand. */
 import type { PointerKind } from '../model';
-import { isCovered, take, type Position, type Session } from './session';
+import { isCovered, isWithin, take, type Position, type Session } from './session';
 
 const DRAG_DISTANCE = 4; // px: a press that moved further is not meant as a click
 
@@ -34,7 +34,7 @@ export function listenToMouse(session: Session): () => void {
       const travelled = Math.hypot(event.clientX - pressed.start.clientX, event.clientY - pressed.start.clientY);
       pressed.dragged ||= travelled > DRAG_DISTANCE;
       pressed.last = event;
-    } else if (isCovered(event, root) || (!('document' in root) && !root.contains(event.target as Node))) {
+    } else if (isCovered(event, root) || !isWithin(event, root)) {
       return leave();
     }
     hovering = true;

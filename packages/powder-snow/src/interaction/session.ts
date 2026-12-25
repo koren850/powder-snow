@@ -48,6 +48,11 @@ export function isOnControl(event: Event): boolean {
   return isInside(event, PAGE_CONTROLS);
 }
 
+/** Whether the event is inside the snow's target. From outside a shadow root, `event.target` would not tell. */
+export function isWithin(event: Event, root: HTMLElement | Window): boolean {
+  return 'document' in root || event.composedPath().includes(root);
+}
+
 /** Whether something between the pointer and the snow covers it: a dialog or popover that is not around the snow. */
 export function isCovered(event: Event, root: HTMLElement | Window): boolean {
   return isInside(event, TOP_LAYER, root);

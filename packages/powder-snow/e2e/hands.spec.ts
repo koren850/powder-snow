@@ -1,6 +1,6 @@
 /** What can come between a hand and the ball it holds. */
 import { expect, type CDPSession, type Page } from '@playwright/test';
-import { above, frames, openFixture, startSnow, test } from './helpers';
+import { above, frames, openFixture, startSnow, STILL, test } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await openFixture(page);
@@ -49,6 +49,30 @@ test('a ball is let go over an iframe', async ({ page }) => {
   await page.mouse.move(600, 140, { steps: 6 });
   await page.mouse.up();
   expect(await cursor(page)).not.toBe('grabbing');
+});
+
+test('moving the mouse through snow in a shadow root ploughs it', async ({ page }) => {
+  await addElement(page, '<div id="host"></div>', 'left:0;top:850px;width:800px;height:300px');
+  await page.evaluate((still) => {
+    const target = document.createElement('div');
+    target.style.cssText = 'height:300px';
+    document.querySelector('#host')!.attachShadow({ mode: 'open' }).append(target);
+    window.createSnow({ ...still, target, ground: true });
+    window.scrollTo(0, 850);
+  }, STILL);
+  await frames(page, 10);
+  const snow = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('#host')!.shadowRoot!.querySelector('canvas')!;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      return data.filter((value, index) => index % 4 === 3 && value > 128).length;
+    });
+  const top = (await page.locator('#host').boundingBox())!.y;
+  const before = await snow();
+  await page.mouse.move(100, top + 292);
+  await page.mouse.move(600, top + 292, { steps: 40 });
+  await frames(page, 30);
+  expect(await snow()).toBeLessThan(before * 0.9);
 });
 
 test.describe('fingers', () => {
