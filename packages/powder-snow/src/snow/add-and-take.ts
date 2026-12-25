@@ -2,7 +2,7 @@
 import { heightOf } from '../geometry';
 import { CELL, type SnowField, type Surface } from '../model';
 import { amountBelow, entryOf, isCovered, roomToEnter } from './around-balls';
-import { columnAt, columnX, firstColumn, lastColumn, markChanged, shake, trim } from './field';
+import { columnAt, columnX, firstColumn, heightPerDepth, lastColumn, markChanged, shake, trim } from './field';
 import { REPOSE } from './repose';
 
 // Read once: the test runner looks an import up again at every call, and these are the hottest loops.
@@ -51,8 +51,8 @@ function slopeTo(field: SnowField, from: number, to: number): number {
 export function addSnow(surface: Surface, x: number, area: number, spread: number, dense = false): number {
   if (area <= 0 || columnAt(surface, x) < 0) return Math.max(0, area);
   const field = surface.field!;
-  const room = dense ? 1 - field.give : 1; // px of height for every px of snow
-  const reach = Math.max(spread, Math.sqrt(SOFT_REACH * area * room)) + CELL;
+  const perDepth = heightPerDepth(field, dense);
+  const reach = Math.max(spread, Math.sqrt(SOFT_REACH * area * perDepth)) + CELL;
   const first = Math.max(0, columnAt(surface, Math.max(x - reach, columnX(surface, 0))));
   const last = lastColumn(surface, x + reach);
 
@@ -70,7 +70,7 @@ export function addSnow(surface: Surface, x: number, area: number, spread: numbe
     for (let column = first; column <= last; column++) {
       const free = roomFor(field, column, crest);
       if (free <= 0) continue;
-      const added = Math.min(free / room, perWeight * roundWeight(columnX(surface, column) - x, reach));
+      const added = Math.min(free / perDepth, perWeight * roundWeight(columnX(surface, column) - x, reach));
       field.depth[column]! += added;
       if (dense) field.packed[column]! += added;
       left -= added * CELL;

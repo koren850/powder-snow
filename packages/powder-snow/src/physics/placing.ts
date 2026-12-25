@@ -1,5 +1,5 @@
 /** Finding room for a new ball or snowman, and putting it there. */
-import { areaForRadius, closestOnRounded, roundedTop } from '../geometry';
+import { areaForRadius, closestOnRounded, MIN_BALL_RADIUS, roundedTop } from '../geometry';
 import { clamp } from '../math';
 import type { Ball, Scene, Settings, Surface } from '../model';
 import { supportAt } from '../snow/around-balls';
@@ -10,7 +10,6 @@ import type { SettledBall } from './ball';
 import { NESTLE, sinkOf } from './shape';
 import { surfaceById } from './under-ball';
 
-const SMALLEST = 3; // px, the smallest ball there is
 const SNOWMAN_BOTTOM = 18; // px radius of the lowest ball at size 1
 const SNOWMAN_TAPER = 0.75; // each ball's radius as a share of the one below
 const SMALLEST_IN_SNOWMAN = 4; // px
@@ -35,7 +34,7 @@ export function placeBall(
   vx: number,
   vy: number,
 ): Ball | null {
-  const size = clamp(radius, SMALLEST, place.settings.maxRadius);
+  const size = clamp(radius, MIN_BALL_RADIUS, place.settings.maxRadius);
   const spot = findSpot(place, x, surfaceId, size, 2 * size);
   if (!spot) return null;
   return place.balls.add(spot.x, spot.floor - size - 1, areaForRadius(size), vx, vy);

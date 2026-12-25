@@ -8,7 +8,7 @@ export const PACKING = 3; // packed ball snow is this much denser than lying sno
 export const HANDLED_GIVE = 0.5;
 const HOLLOW_FROM = 6; // px of air between two balls from which it shows; behind less than that their edges meet
 const DUSTING = 0.2; // px of snow on a ball too thin to count; a ball settling moves the snow under it by less
-const MIN_BALL_RADIUS = 3; // px; anything smaller is a crumb
+export const MIN_BALL_RADIUS = 3; // px; anything smaller is a crumb
 
 export function radiusForArea(area: number): number {
   return Math.max(MIN_BALL_RADIUS, Math.sqrt(Math.max(0, area) / (PACKING * Math.PI)));

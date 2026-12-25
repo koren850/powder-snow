@@ -1,4 +1,5 @@
-/** The one error type the library throws, and the "did you mean" hint used in its messages. */
+/** What the library says about wrong input: its one error type, the "did you mean" hint, and the clamping warning. */
+import { clamp } from './math';
 
 /** What went wrong, for code that handles a {@link SnowError}; the message says the same in words. */
 export type SnowErrorCode =
@@ -40,4 +41,12 @@ export function didYouMean(input: string, names: readonly string[]): string {
   const distanceTo = (name: string) => editDistance(input.toLowerCase(), name.toLowerCase());
   const [closest] = [...names].sort((a, b) => distanceTo(a) - distanceTo(b));
   return closest === undefined ? '' : `Did you mean "${closest}"?`;
+}
+
+/** A number outside its range is brought inside it, with a warning (architecture, section 2.2). */
+export function inRange(key: string, value: number, min: number, max: number): number {
+  const clamped = clamp(value, min, max);
+  if (clamped !== value)
+    console.warn(`powder-snow: "${key}" goes from ${min} to ${max}, so ${value} became ${clamped}.`);
+  return clamped;
 }

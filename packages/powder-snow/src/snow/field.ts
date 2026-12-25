@@ -122,6 +122,11 @@ export function trim(field: SnowField, column: number): void {
   if (field.bonded[column]! > field.depth[column]!) field.bonded[column] = field.depth[column]!;
 }
 
+/** Px of height that every px of snow takes: less once it has been handled and lies dense. */
+export function heightPerDepth(field: SnowField, dense: boolean): number {
+  return dense ? 1 - field.give : 1;
+}
+
 /** How high the pressed snow of a column stands, px. */
 export function firmHeight(field: SnowField, column: number): number {
   const firm = field.firm[column]!;

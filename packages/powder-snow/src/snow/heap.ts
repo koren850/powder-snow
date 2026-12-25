@@ -5,9 +5,9 @@
  */
 import { heightOf } from '../geometry';
 import { clamp } from '../math';
-import { CELL, SHAKEN, type SnowField, type Spill, type Surface } from '../model';
+import { CELL, SHAKEN, type Spill, type Surface } from '../model';
 import { cutAbove } from './add-and-take';
-import { columnAt, columnX, LIP, markChanged } from './field';
+import { columnAt, columnX, heightPerDepth, LIP, markChanged } from './field';
 import { REPOSE } from './repose';
 
 const SEARCH = 14; // attempts at most to find how long the bank must be
@@ -42,7 +42,7 @@ export interface Pour {
 export function pourBank(surface: Surface, pour: Pour): number {
   const field = surface.field!;
   const { direction } = pour;
-  const area = pour.area * roomOf(field, pour);
+  const area = pour.area * heightPerDepth(field, pour.dense); // of the room its snow takes under the bank
   const first = firstColumn(surface, pour);
 
   const end = surface.x + field.start + (direction > 0 ? field.columns * CELL : 0);
@@ -98,13 +98,8 @@ function lengthFor(surface: Surface, pour: Pour, first: number, area: number, lo
 
 /** How much snow, px², a bank `length` px long would still take, counted until there is `enough`. */
 export function roomAhead(surface: Surface, pour: Pour, length: number, enough = Infinity): number {
-  const room = roomOf(surface.field!, pour);
-  return roomUnder(surface, pour, firstColumn(surface, pour), length, enough * room) / room;
-}
-
-/** Px of height that every px of the bank's snow takes. */
-function roomOf(field: SnowField, { dense }: Pour): number {
-  return dense ? 1 - field.give : 1;
+  const perDepth = heightPerDepth(surface.field!, pour.dense);
+  return roomUnder(surface, pour, firstColumn(surface, pour), length, enough * perDepth) / perDepth;
 }
 
 function firstColumn(surface: Surface, { from, direction }: Pour): number {
@@ -124,13 +119,13 @@ function roomUnder(surface: Surface, pour: Pour, first: number, length: number, 
 /** Fills that `share` of the room under the bank, and returns the snow that was laid inside the field. */
 function fill(surface: Surface, pour: Pour, first: number, length: number, share: number): number {
   const { depth, packed, flow, columns } = surface.field!;
-  const room = roomOf(surface.field!, pour);
+  const perDepth = heightPerDepth(surface.field!, pour.dense);
   let laid = 0;
   for (let column = first; covers(surface, pour, column, length); column += pour.direction) {
     const rise = gapUnder(surface, pour, column, length) * share;
     // What would lie past the end of an element is left for the caller to drop.
     if (rise <= 0 || column < 0 || column >= columns) continue;
-    const amount = rise / room;
+    const amount = rise / perDepth;
     depth[column]! += amount;
     if (pour.dense) packed[column]! += amount;
     laid += amount * CELL;

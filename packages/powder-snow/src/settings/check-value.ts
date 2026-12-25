@@ -1,6 +1,5 @@
 /** Checks one value against its setting. Wrong kinds throw; numbers out of range are clamped with a warning. */
-import { SnowError } from '../errors';
-import { clamp } from '../math';
+import { inRange, SnowError } from '../errors';
 import type { SettingSpec } from './definitions';
 
 // The colour notations a canvas understands: #hex, a colour name, or a colour function.
@@ -29,11 +28,7 @@ function invalid(key: string, expected: string, value: unknown): SnowError {
 
 function checkNumber(key: string, spec: SettingSpec & { type: 'number' }, value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw invalid(key, 'a finite number', value);
-  const clamped = clamp(value, spec.min, spec.max);
-  if (clamped !== value) {
-    console.warn(`powder-snow: "${key}" goes from ${spec.min} to ${spec.max}, so ${value} became ${clamped}.`);
-  }
-  return clamped;
+  return inRange(key, value, spec.min, spec.max);
 }
 
 export function checkValue(key: string, spec: SettingSpec, value: unknown): number | boolean | string {
