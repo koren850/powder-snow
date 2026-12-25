@@ -10,7 +10,7 @@ export interface Snowman {
   balls: number;
 }
 
-function isOver(ball: Ball, under: Ball): boolean {
+export function isOver(ball: Ball, under: Ball): boolean {
   const rise = under.y - ball.y;
   return rise > 0 && rise >= UPRIGHT * Math.hypot(ball.x - under.x, rise);
 }

@@ -16,8 +16,8 @@ Anthropic.
 
 ## Install
 
-powder-snow is not on npm yet. Until it is, build the package from this repository, with Node 22.18 or newer (or 24.11
-or newer):
+powder-snow is not on npm yet. Until it is, build the package from this repository, with Node 24.11 or newer (or 22.18
+or newer in the 22 line):
 
 ```sh
 git clone https://github.com/koren850/powder-snow.git
@@ -32,7 +32,8 @@ That builds the library and writes `powder-snow-0.1.0.tgz` in the folder you are
 npm install ../powder-snow/powder-snow-0.1.0.tgz
 ```
 
-Change `../powder-snow` if you cloned it somewhere else. From here on it is a normal package: `import` it as below.
+Change `../powder-snow` if you cloned it somewhere else. From here on it is a normal package: `import` it as below. For a
+page with a plain `<script>` tag, skip this last step and go to [Without a build step](#without-a-build-step).
 
 ## Your first snow
 
@@ -53,6 +54,7 @@ npm install --save-dev vite
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Snowy page</title>
     <style>
       body {
@@ -104,28 +106,34 @@ It adds one canvas that lets clicks through. Leave some room above the boxes for
 
 ## Without a build step
 
-The build also makes one file for a plain `<script>` tag. After the steps under [Install](#install) it is
-`packages/powder-snow/dist/powder-snow.global.js`. Copy it next to your page:
+The build also makes one file for a plain `<script>` tag. You need Node once, to build it: run the first block of commands
+under [Install](#install), and nothing in your own project. Then copy
+`packages/powder-snow/dist/powder-snow.global.js` next to your page:
 
 ```html
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Snowy page</title>
   </head>
   <body style="background: #262624; color: white">
     <div class="card" style="margin: 200px auto; width: 300px; height: 80px; border: 1px solid">Hello</div>
     <script src="./powder-snow.global.js"></script>
     <script>
-      PowderSnow.createSnow({ surfaces: '.card', settings: { startDepth: 20 } });
+      const snow = PowderSnow.createSnow({ surfaces: '.card', settings: { startDepth: 20 } });
     </script>
   </body>
 </html>
 ```
 
 Open the page in a browser; it needs no server. The script sets `window.PowderSnow`, with `createSnow` and
-`PRESET_NAMES`.
+`PRESET_NAMES`. The examples below work here too: in place of the `import` line, write
+`const { createSnow, PRESET_NAMES } = PowderSnow;`.
+
+On your own page, change `.card` to a selector for your own boxes and leave some room above them. If you have a sticky
+header, pass a `zIndex` below the header's, or the snow is drawn over it.
 
 ## Choose what takes part
 
@@ -144,13 +152,17 @@ const snow = createSnow({
 
 - `target` is a selector or an element. It needs a size of its own, and snow never rises above its top edge, so leave
   room over your surfaces.
-- `surfaces` and `solids` take a selector, an element, or a list of both. Selectors are looked up inside the target, and
+- `surfaces` and `solids` take a selector, an element, or a list of either. Selectors are looked up inside the target, and
   do not reach into a shadow root: pass the element itself for that.
-- With the default `zIndex` on a page, snow is drawn over your menus too. Give a number below theirs to keep them clear.
+- With the default `zIndex` on a page, snow is drawn over your sticky headers and menus too. Give a number below theirs
+  to keep them clear.
   A `<dialog>` opened with `showModal()` and a popover always cover the snow; for snow inside one, make it the `target`.
-- Elements that appear, move, resize, fade out or disappear later are followed. If your app replaces the whole `<body>`,
+- Snow at the bottom grows over whatever is there, such as a footer. `ground: false` leaves it out.
+- Elements that appear, move, resize, fade out or disappear later are followed. When one is removed, its snow falls on
+  what is below. In a single-page app, create the snow anew for each view if you do not want that. If your app replaces the whole `<body>`,
   call `destroy` and create the snow again.
-- The canvas is the last child of the target, so a `:last-child` rule there no longer finds your own last element.
+- The canvas is added to the target as its last child, so `:last-child`, `:nth-child` and sibling rules there may count
+  it. A target that is not positioned gets `position: relative` while the snow is there.
 - Corners are taken from the two top `border-radius` values. Rotated elements are not supported: their bounding box is
   used.
 
@@ -200,16 +212,16 @@ you.
 ## Change things while it runs
 
 ```js
-import { createSnow, PRESET_NAMES } from 'powder-snow';
+import { createSnow } from 'powder-snow';
 
-const snow = createSnow();
+const snow = createSnow({ surfaces: '.card' });
 
 snow.set({ wind: -120, gravity: 0.5 }); // keeps the snow and the balls
-snow.usePreset(PRESET_NAMES[1]); // defaults plus the preset; earlier changes are dropped
+snow.usePreset('realistic'); // defaults plus the preset; earlier changes are dropped
 console.log(snow.preset, snow.settings.wind);
 
 snow.addBall({ x: 200, radius: 12, velocity: { x: 150, y: 0 } }); // false when there is no room
-snow.addSnowman({ x: 400, on: '.card', balls: 3, size: 1.2 }); // `on`: one of your surfaces; works for addBall too
+snow.addSnowman({ on: '.card', balls: 3, size: 1.2 }); // `on`: one of your surfaces; works for addBall too
 snow.pile(5); // lying snow as if 5 minutes had passed, up to 120
 snow.cover(30); // or about 30 px deep at once; an element holds some 90 px at most
 snow.pause();
@@ -218,6 +230,9 @@ snow.refresh(); // re-read the page now, if it changed in a way that was not not
 snow.clear(); // remove lying snow and balls
 snow.destroy(); // remove the canvas and every listener
 ```
+
+A selector for `on` means the first element it finds; pass the element itself for another. Both calls return `false`
+when there is no room, or when `on` is none of your surfaces. The presets' names are in `PRESET_NAMES`.
 
 ## Events
 
@@ -237,7 +252,7 @@ snow.addSnowman({ x: 300 });
 // off() stops listening
 ```
 
-`snowman` fires when a stack of three or more balls first forms. `reason` is `'impact'` (a hard hit, or an element that
+`snowman` fires when a stack of three or more balls first forms, so a taller one reports three as well. `reason` is `'impact'` (a hard hit, or an element that
 comes down on it), `'size'` or `'limit'` (too many balls). Positions are CSS pixels inside the target (for a page: document coordinates).
 
 ## React
@@ -277,7 +292,9 @@ Importing the package on a server is safe, and `createSnow` there returns an obj
 | Flakes fall, but nothing lies on my boxes       | The default starts bare and slow. Call `snow.cover(30)`, or check that the `surfaces` selector matches.       |
 | Snow on a box at the top of the page is cut off | It never rises above the top of the target. Leave room over the box.                                          |
 | No flakes at all, though snow lies there        | Your system asks for less motion. That is respected; see [reduced motion](#accessibility-and-reduced-motion). |
-| Snow covers my menu or dialog                   | Pass a `zIndex` lower than theirs.                                                                            |
+| Snow covers my header, menu or dialog           | Pass a `zIndex` lower than theirs.                                                                            |
+| A snowman does not appear                       | `addSnowman` returned `false`: no room, or `on` is none of your `surfaces`.                                   |
+| Text under snow cannot be selected              | A press there takes the snow. Mark the text's element `data-snow-ignore`.                                     |
 | Nothing shows with `target`                     | The target needs a height of its own.                                                                         |
 | `SnowError: the page has no body yet`           | Call `createSnow` later: from a module script, or from a script at the end of the body.                       |
 
@@ -285,13 +302,13 @@ Importing the package on a server is safe, and `createSnow` there returns an obj
 
 Current Chrome, Firefox and Safari. The browser tests run in Chrome and in Playwright's Firefox and WebKit builds; it
 has not been tried on a physical phone. The code is built as ES2022, and older browsers are not tested. TypeScript
-types are included.
+types are included. The package is an ES module only: import it, or use the script tag.
 
 ## Accessibility and reduced motion
 
 - The snow is decoration. The canvas is hidden from screen readers and never takes clicks or focus.
-- A press on a link, button or form field is left to the page, unless it is on a ball. On anything marked
-  `data-snow-ignore` the page gets every press. A finger on snow can still scroll the page by swiping up or down.
+- A press on a link, button or form field is left to the page, unless it is on a ball. Anything marked
+  `data-snow-ignore`, or drawn over the snow, keeps the pointer to itself. A finger on snow can still scroll the page by swiping up or down.
 - For visitors who ask their system for less motion, the default (`reducedMotion: 'respect'`) shows no falling flakes,
   gusts or spray. Lying snow still grows and can still be touched.
 - Playing with the snow needs a mouse, pen or finger. If that matters on your page, offer buttons that call
@@ -305,7 +322,7 @@ Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 | ---------------------- | ------------------------------------- |
 | Calm snow, one surface | about 1.2 ms per frame                |
 | 60 balls in a blizzard | about 3.2 ms per frame (budget: 4 ms) |
-| Download, gzipped      | script tag 58 kB, bundled about 61 kB |
+| Download, gzipped      | script tag 59 kB, bundled about 65 kB |
 | Run-time dependencies  | none                                  |
 
 It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a

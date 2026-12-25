@@ -14,7 +14,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   amount: {
     label: 'Amount',
     short: 'How many flakes are in the air.',
-    more: '1× is a calm, sparse snowfall and 0 is none. Flakes are only for show: the pile grows by itself.',
+    more: '1× is a calm, sparse snowfall. At 0 no new ones come. Flakes are only for show: the pile grows by itself.',
     low: 0.3,
     high: 6,
   },
@@ -64,7 +64,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   growth: {
     label: 'Piling speed',
     short: 'How fast snow piles up.',
-    more: 'At 1× the first snow settles after some 15 seconds and big piles take many minutes. At 0 nothing more is added.',
+    more: 'At 1× the first snow settles after some 17 seconds and big piles take many minutes. At 0 nothing more is added.',
     low: 5,
     high: 100,
   },
@@ -78,7 +78,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   groundDepth: {
     label: 'Depth on the ground',
     short: 'How tall the hills at the bottom can get.',
-    more: 'Hills start after about 7 minutes and never fill more than about a third of the page. At 0 none grow.',
+    more: 'Hills start after about 8 minutes and never fill more than about a third of the page. At 0 none grow.',
     low: 0.5,
     high: 1.7,
   },

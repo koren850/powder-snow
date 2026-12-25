@@ -88,3 +88,26 @@ test('a target that cannot show anything inside it is refused', async ({ page })
   });
   expect(code).toBe('invalid-value');
 });
+
+test('a target that is hidden at first has snow at its bottom once it shows', async ({ page }) => {
+  await openFixture(page);
+  await page.evaluate(() => {
+    const target = document.body.appendChild(document.createElement('div'));
+    target.id = 'late';
+    target.style.cssText = 'display:none;position:absolute;left:0;top:0;width:400px;height:300px';
+  });
+  await startSnow(page, { ...STILL, target: '#late', surfaces: '#late p', ground: true });
+  await page.evaluate(() => (document.querySelector<HTMLElement>('#late')!.style.display = 'block'));
+  const bottom = { x: 0, y: 250, width: 400, height: 50 };
+  await expect.poll(() => snowIn(page, bottom)).toBeGreaterThan(3000);
+});
+
+test('a snowman without an x stands in the middle of the element it is put on', async ({ page }) => {
+  await openFixture(page);
+  await startSnow(page);
+  expect(await page.evaluate(() => window.snow.addSnowman({ on: '#box' }))).toBe(true);
+  await frames(page, 10);
+  const box = (await page.locator('#box').boundingBox())!;
+  const high = { x: box.x + box.width / 2 - 10, y: box.y - 80, width: 20, height: 40 };
+  expect(await snowIn(page, high)).toBeGreaterThan(300);
+});

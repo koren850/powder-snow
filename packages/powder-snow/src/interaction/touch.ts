@@ -41,7 +41,7 @@ export function listenToTouch(session: Session): () => void {
       if (event.touches.length > 1) return cancel();
       const touch = event.changedTouches[0];
       const claim = event as TouchEvent & { snowClaimed?: boolean };
-      if (!touch || event.defaultPrevented || claim.snowClaimed || isOutOfReach(event, root)) return;
+      if (!touch || event.defaultPrevented || claim.snowClaimed || isOutOfReach(event, session)) return;
       const start = { clientX: touch.clientX, clientY: touch.clientY, timeStamp: event.timeStamp };
       const sample = session.sample(start, 'touch');
       const found = hand.hit(sample.x, sample.y);

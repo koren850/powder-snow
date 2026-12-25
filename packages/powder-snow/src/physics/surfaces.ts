@@ -33,6 +33,8 @@ export function fitGround(world: SurfaceWorld, width: number, height: number, gr
   if (!ground) {
     if (old) removeSurface(world, old);
   } else if (!old) {
+    // A target that is hidden for now has no width: the ground, with its starting snow, comes when it shows.
+    if (width <= 0) return;
     const rect = { x: 0, y: height, width, height: GROUND_THICKNESS, radius: 0 };
     const surface: Surface = { ...rect, id: GROUND_ID, kind: 'ground', active: true, field: createField(width, 0, 0) };
     scene.surfaces.unshift(surface);

@@ -8,7 +8,7 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `amount` | 0 to 10 (step 0.1) × | `1` | How many flakes are in the air. 1× is a calm, sparse snowfall and 0 is none. Flakes are only for show: the pile grows by itself. |
+| `amount` | 0 to 10 (step 0.1) × | `1` | How many flakes are in the air. 1× is a calm, sparse snowfall. At 0 no new ones come. Flakes are only for show: the pile grows by itself. |
 | `flakeSize` | 0.5 to 12 (step 0.1) × | `1` | How big each flake is drawn. Changes the look, not how flakes move. Raise it to about 3× or more when you use an emoji. |
 | `fallSpeed` | 0 to 10 (step 0.1) × | `1` | How fast flakes come down. Big flakes always fall faster than small ones, which gives depth. At 0 they hang in the air and only drift. |
 | `flutter` | 0 to 12 (step 0.5) × | `1` | How much flakes sway from side to side. At 0 they fall without swaying. High values look like big, light flakes on a still day. |
@@ -20,9 +20,9 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `growth` | 0 to 100 (step 0.5) × | `1` | How fast snow piles up. At 1× the first snow settles after some 15 seconds and big piles take many minutes. At 0 nothing more is added. |
+| `growth` | 0 to 100 (step 0.5) × | `1` | How fast snow piles up. At 1× the first snow settles after some 17 seconds and big piles take many minutes. At 0 nothing more is added. |
 | `surfaceDepth` | 0 to 3 (step 0.1) × | `1` | How tall the snow on your elements can get. 1× is up to about 85 px, less near the ends. At 0 nothing more gathers. Lowering it removes no snow. |
-| `groundDepth` | 0 to 2.5 (step 0.1) × | `1` | How tall the hills at the bottom can get. Hills start after about 7 minutes and never fill more than about a third of the page. At 0 none grow. |
+| `groundDepth` | 0 to 2.5 (step 0.1) × | `1` | How tall the hills at the bottom can get. Hills start after about 8 minutes and never fill more than about a third of the page. At 0 none grow. |
 | `startDepth` | 0 to 60 (step 1) px | `0` | Snow that is already there at the start. At 0 the page starts bare. Raising it later adds snow, lowering it removes none. Never more than a pile can hold. |
 | `steepness` | 0.2 to 4 (step 0.1) × | `1` | How steep a heap can be before it slides. Low is like dry powder: heaps spread flat and the wind lifts them. High is like wet snow: walls stay standing. |
 | `snowColor` | CSS colour | `""` | Color of lying snow, snowballs and crumbs. Leave empty to follow the theme. Shading is added on top, so light colors look best. |

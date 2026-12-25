@@ -287,3 +287,9 @@ describe('sleeping balls', () => {
     expect(Math.abs(world.balls.list[0]!.x - 640)).toBeLessThan(10);
   });
 });
+
+it('puts up no snowman with more balls than there may be', () => {
+  const world = makeWorld({ ...STILL, maxBalls: 2 });
+  expect(world.addSnowman(640, 0, 3, 1)).toBe(false);
+  expect(world.addSnowman(640, 0, 2, 1)).toBe(true);
+});

@@ -4,12 +4,19 @@ import { listenToMouse } from './mouse';
 import { isOnControl, isOutOfReach, type Session, type ToWorld } from './session';
 import { listenToTouch } from './touch';
 
-/** Returns a function that removes every listener and style change. */
-export function listen(root: HTMLElement | Window, hand: Hand, toWorld: ToWorld, wake: () => void): () => void {
+/** `zIndex` is that of the canvas. Returns a function that removes every listener and style change. */
+export function listen(
+  root: HTMLElement | Window,
+  hand: Hand,
+  toWorld: ToWorld,
+  wake: () => void,
+  zIndex = Infinity,
+): () => void {
   const removers: Array<() => void> = [];
   const cursor = createCursor(root);
   const session: Session = {
     root,
+    zIndex,
     hand,
     wake,
     sample: (position, kind) => ({
@@ -22,7 +29,7 @@ export function listen(root: HTMLElement | Window, hand: Hand, toWorld: ToWorld,
       // Over a link or a field only a ball can be taken, so elsewhere the page's own cursor stays.
       if (hint === 'grab' && event && isOnControl(event)) {
         const { x, y } = session.sample(event, 'mouse');
-        if (isOutOfReach(event, root) || hand.hit(x, y) !== 'ball') hint = 'none';
+        if (isOutOfReach(event, session) || hand.hit(x, y) !== 'ball') hint = 'none';
       }
       cursor.show(hint === 'none' ? '' : hint);
     },

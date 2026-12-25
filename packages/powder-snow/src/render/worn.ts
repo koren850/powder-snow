@@ -3,7 +3,7 @@
  * no longer is a snowman's head or body. Nothing ever jumps from one ball to another.
  */
 import type { Ball, Bond } from '../model';
-import type { Snowman } from './snowman-layout';
+import { isOver, type Snowman } from './snowman-layout';
 
 const APPEAR = 0.15; // s; quick enough to read as at once
 const LINGER = { face: 1.2, arms: 0.3 }; // s; a head keeps its face for a while, sticks drop out at once
@@ -76,16 +76,19 @@ export class Wardrobe {
     return entry;
   }
 
-  /** A stack going over keeps its looks as long as its joint holds, however far it leans. */
+  /**
+   * A stack going over keeps its looks as long as its joint holds, however far it leans. One that has grown does not:
+   * with another ball on top, what was its head is a body now.
+   */
   private stillJoined(entry: Entry, bonds: readonly Bond[]): boolean {
     const { ball, other } = entry;
-    const joined = bonds.some(({ a, b }) => (a === ball && b === other) || (b === ball && a === other));
-    if (joined && !entry.replaced) {
-      const [head, body] = entry.part === 'face' ? [ball, other] : [other, ball];
-      entry.tilt = Math.atan2(head.x - body.x, body.y - head.y);
-      entry.turned = ball.angle;
-    }
-    return joined && !entry.replaced;
+    const [head, body] = entry.part === 'face' ? [ball, other] : [other, ball];
+    const onHead = bonds.map(({ a, b }) => (a === head ? b : b === head ? a : null));
+    const hasGrown = onHead.some((one) => one && one !== body && isOver(one, head));
+    if (!onHead.includes(body) || hasGrown || entry.replaced) return false;
+    entry.tilt = Math.atan2(head.x - body.x, body.y - head.y);
+    entry.turned = ball.angle;
+    return true;
   }
 
   private keep(entry: Entry, passed: number): void {

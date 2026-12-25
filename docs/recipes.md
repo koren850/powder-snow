@@ -52,7 +52,7 @@ when both it and `<html>` have a background: give the colour to one of them.
 import { createSnow } from 'powder-snow';
 
 const snow = createSnow();
-const button = (id) => document.getElementById(id);
+const button = (id) => document.getElementById(id); // in TypeScript: (id: string) => document.getElementById(id)!
 
 button('pause').addEventListener('click', () => {
   if (snow.running) snow.pause();
@@ -66,7 +66,7 @@ button('clear').addEventListener('click', () => snow.clear());
 
 ## Keep a part of the page free of the pointer
 
-Mark it `data-snow-ignore`. A press there is left to the page, on snow and on balls.
+Mark it `data-snow-ignore`. The pointer then neither ploughs the snow there nor takes a ball: the page gets it all.
 
 ```html
 <div class="map" data-snow-ignore>Drag me</div>

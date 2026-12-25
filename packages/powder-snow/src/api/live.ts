@@ -38,7 +38,8 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     throw new SnowError('target-not-found', 'the page has no body yet; call createSnow once it has loaded.');
   const target = findTarget(options.target);
   const ground = options.ground ?? true;
-  const stage: Stage = createStage(target, options.zIndex ?? (target ? ELEMENT_Z_INDEX : PAGE_Z_INDEX));
+  const zIndex = options.zIndex ?? (target ? ELEMENT_Z_INDEX : PAGE_Z_INDEX);
+  const stage: Stage = createStage(target, zIndex);
   const world = new World(startSettings, options.seed ?? Math.floor(Math.random() * 2 ** 31));
   const events = createEmitter<SnowEvents>(['snowman', 'break']);
   let renderer: Renderer;
@@ -97,7 +98,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     world.reducedMotion = reducedByVisitor && settings.reducedMotion === 'respect';
     applyTheme();
     if (settings.interactive && !unlisten)
-      unlisten = listen(stage.root, world.hand, stage.toWorld, () => driver.wake());
+      unlisten = listen(stage.root, world.hand, stage.toWorld, () => driver.wake(), zIndex);
     if (!settings.interactive && unlisten) {
       unlisten();
       unlisten = null;
@@ -147,7 +148,15 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
       surfaceId = watcher.idOf(on);
     }
     if (on !== undefined && surfaceId === null) return null;
-    return { x: x ?? view.x + view.width / 2, surfaceId };
+    return { x: x ?? middleOf(surfaceId), surfaceId };
+  }
+
+  /** The middle of what can be seen of a surface, or of the view when none is given. */
+  function middleOf(surfaceId: number | null): number {
+    const surface = world.scene.surfaces.find(({ id }) => id === surfaceId);
+    const [left, right] = [view.x, view.x + view.width];
+    if (!surface || surface.x >= right || surface.x + surface.width <= left) return (left + right) / 2;
+    return (Math.max(left, surface.x) + Math.min(right, surface.x + surface.width)) / 2;
   }
 
   /** A finite number in range, once the page has been read, so that elements added in this very task get snow too. */

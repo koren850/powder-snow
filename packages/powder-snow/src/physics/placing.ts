@@ -45,6 +45,7 @@ export function placeBall(
 export function placeSnowman(place: Placing, x: number, surfaceId: number | null, count: number, size: number): number {
   if (place.settings.maxStack < 2) return 0;
   const total = clamp(Math.round(count), 2, place.settings.maxStack);
+  if (total > place.settings.maxBalls) return 0; // its own balls would break as too many
   const radii: number[] = [];
   for (let i = 0; i < total; i++) {
     const radius = SNOWMAN_BOTTOM * size * SNOWMAN_TAPER ** i;

@@ -32,10 +32,10 @@ line of [how the snow on claude.ai behaves](docs/claude-style-behaviour.md). A l
 `npm run bench` times the simulation step and the drawing of a frame in Chrome, for 60 balls in a storm and for a hand
 ploughing deep snow, at 1 and 2 device pixels per CSS pixel. It takes about two minutes. To compare before and after,
 give it a second checkout with its packages installed: `npm run bench -- --against ../powder-snow-before`. Chrome
-draws on the processor there, so the times are higher than on a machine with a GPU, and today they are over the 4 ms
-budget.
+draws on the processor there, so the times are higher than on a machine with a GPU. Today some are over the 4 ms
+budget, so it ends with `OVER BUDGET` and exit code 1 without your change too: what counts is the comparison.
 
-`npm run size` compares the script-tag file with a budget of 60 kB gzipped. It is about 57 kB today; do not make it
+`npm run size` compares the script-tag file with a budget of 60 kB gzipped. It is about 59 kB today; do not make it
 larger without a reason. Imported from npm the library is some 3 kB more, as its internal names are not shortened.
 
 Browser tests need Chrome and Playwright's Firefox and WebKit:

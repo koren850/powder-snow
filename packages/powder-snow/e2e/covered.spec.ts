@@ -43,6 +43,56 @@ test('data-snow-ignore keeps a ball from being taken', async ({ page }) => {
   expect(await cursor()).not.toBe('grabbing');
 });
 
+test('a header drawn over the snow keeps the pointer to itself', async ({ page }) => {
+  await openFixture(page);
+  await startSnow(page, { ...STILL, zIndex: 9 });
+  await page.evaluate(() => window.snow.addBall({ on: '#box', radius: 25 }));
+  await frames(page, 60);
+  const box = (await page.locator('#box').boundingBox())!;
+  const ball = { x: box.x + box.width / 2, y: box.y - 25 };
+  const coverWith = (zIndex: number, around = '') =>
+    page.evaluate(
+      ([own, style]) => {
+        document.querySelector('#cover')?.remove();
+        const wrapper = document.body.appendChild(document.createElement('div'));
+        wrapper.id = 'cover';
+        wrapper.style.cssText = String(style);
+        wrapper.innerHTML = `<p style="position:fixed;inset:0;margin:0;z-index:${own}">Text</p>`;
+      },
+      [zIndex, around],
+    );
+  const takesBall = async () => {
+    await page.mouse.move(ball.x, ball.y);
+    await page.mouse.down();
+    const cursor = await page.evaluate(() => document.documentElement.style.cursor);
+    await page.mouse.up();
+    return cursor === 'grabbing';
+  };
+  await coverWith(10);
+  expect(await takesBall()).toBe(false);
+  // Inside a layer that lies under the snow, it lies under it too, whatever number it has.
+  await coverWith(10, 'position:relative;z-index:0');
+  expect(await takesBall()).toBe(true);
+  await coverWith(8);
+  expect(await takesBall()).toBe(true);
+});
+
+test('a pointer that passes over something marked data-snow-ignore leaves the snow there alone', async ({ page }) => {
+  await openFixture(page);
+  await startSnow(page);
+  const snow = await above(page, '#box');
+  const lying = await snowIn(page, snow);
+  const sweep = async () => {
+    const box = (await page.locator('#box').boundingBox())!;
+    await page.mouse.move(box.x + 60, box.y - 5);
+    await page.mouse.move(box.x + box.width - 60, box.y - 5, { steps: 20 });
+    await frames(page, 10);
+  };
+  await page.evaluate(() => document.body.setAttribute('data-snow-ignore', ''));
+  await sweep();
+  expect(await snowIn(page, snow)).toBeCloseTo(lying, -2);
+});
+
 test('below 0 the snow lies over the background of its target, and destroy takes that back', async ({ page }) => {
   await openFixture(page);
   const isolation = () => page.evaluate(() => document.querySelector<HTMLElement>('#panel')!.style.isolation);

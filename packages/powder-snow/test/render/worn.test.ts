@@ -22,6 +22,21 @@ describe('faces and arms', () => {
     expect(faces(wardrobe.dress(findSnowmen(three), three, [], 2)).map((one) => one.ball.id)).toEqual([3]);
   });
 
+  it('move up to a third ball that freezes onto two', () => {
+    const wardrobe = new Wardrobe();
+    const joint = (a: Ball, b: Ball) => ({ a, b }) as Bond;
+    const [two, three] = [
+      [bottom, middle],
+      [bottom, middle, head],
+    ];
+    const bonds = [joint(middle, bottom)];
+    for (const time of [0, 1]) wardrobe.dress(findSnowmen(two, bonds), two, bonds, time);
+    bonds.push(joint(head, middle));
+    let worn: ReturnType<Wardrobe['dress']> = [];
+    for (const time of [1.1, 1.4, 1.7, 2]) worn = wardrobe.dress(findSnowmen(three, bonds), three, bonds, time);
+    expect(worn.map((one) => `${one.part} ${one.ball.id}`).sort()).toEqual(['arms 2', 'face 3']);
+  });
+
   it('stay on a head that has come off, turning with it, until they fade', () => {
     const wardrobe = new Wardrobe();
     const stack = [bottom, middle];

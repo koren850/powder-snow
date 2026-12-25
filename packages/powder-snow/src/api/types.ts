@@ -32,9 +32,9 @@ export interface Snow {
   set(changes: Partial<Settings>): void;
   /** Starts again from the defaults plus this preset; earlier changes are dropped. */
   usePreset(name: PresetName): void;
-  /** Returns false when there is no room for it. */
+  /** Returns false when there is no room for it, or when `on` is none of the surfaces. */
   addBall(options?: BallOptions): boolean;
-  /** Returns false when there is no room for it. */
+  /** Returns false when there is no room for it, or when `on` is none of the surfaces. */
   addSnowman(options?: SnowmanOptions): boolean;
   /** Adds lying snow as if this many minutes had passed, 0 to 120. */
   pile(minutes: number): void;
