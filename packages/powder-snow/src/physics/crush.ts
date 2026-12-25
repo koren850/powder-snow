@@ -77,8 +77,9 @@ function crush(
   for (let column = first; column <= last && !met; column++) met = dropAt(column) > 0;
   if (!met) return;
 
-  // Once, as a fast ball first meets snow that nothing has packed yet.
-  if (aim.sunk === 0) raisePuff(ball, aim.floor, falling, settings.spray, debris, random);
+  // Once, as a fast ball first meets snow that nothing has packed yet. Past the end of an element there is no floor.
+  if (aim.sunk === 0)
+    raisePuff(ball, Math.min(aim.floor, ball.y + ball.radius), falling, settings.spray, debris, random);
   brake(ball, aim, h);
   if (!aim.lying) aim.y = nextY(ball, h);
   const share = THROWN * hardnessOf(falling);
