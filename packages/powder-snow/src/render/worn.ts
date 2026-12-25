@@ -3,7 +3,7 @@
  * no longer is a snowman's head or body. Nothing ever jumps from one ball to another.
  */
 import type { Ball, Bond } from '../model';
-import { isOver, type Snowman } from './snowman-layout';
+import { sitsOn, type Snowman } from './snowman-layout';
 
 const APPEAR = 0.15; // s; quick enough to read as at once
 const LINGER = { face: 1.2, arms: 0.3 }; // s; a head keeps its face for a while, sticks drop out at once
@@ -84,7 +84,7 @@ export class Wardrobe {
     const { ball, other } = entry;
     const [head, body] = entry.part === 'face' ? [ball, other] : [other, ball];
     const onHead = bonds.map(({ a, b }) => (a === head ? b : b === head ? a : null));
-    const hasGrown = onHead.some((one) => one && one !== body && isOver(one, head));
+    const hasGrown = onHead.some((one) => one && one !== body && sitsOn(one, head));
     if (!onHead.includes(body) || hasGrown || entry.replaced) return false;
     entry.tilt = Math.atan2(head.x - body.x, body.y - head.y);
     entry.turned = ball.angle;
