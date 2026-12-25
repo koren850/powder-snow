@@ -12,3 +12,7 @@ updates:
     groups:
       development-tools:
         dependency-type: development
+    ignore:
+      # typescript-eslint does not take 6.1 or later yet, and npm then refuses to install.
+      - dependency-name: typescript
+        versions: ['>=6.1']
