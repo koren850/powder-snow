@@ -39,9 +39,10 @@ export function layoutField(field: SnowField, width: number, radius: number): nu
   const underBalls = after > 0 ? spreadChange(fresh, amount, after) : 1;
   if (after <= 0) fresh.depth.fill(amount / fresh.columns);
 
-  const { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, flow, passing, before } = fresh;
-  Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, flow });
-  Object.assign(field, { passing, before, capacityOf: '' });
+  const { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, gap, flow, passing, before } =
+    fresh;
+  Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, gap });
+  Object.assign(field, { flow, passing, before, capacityOf: '' });
   markChanged(field);
   remember(field); // snow that is fitted to a new size has not moved
   return underBalls;
