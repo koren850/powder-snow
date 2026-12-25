@@ -196,6 +196,16 @@ describe('mouse', () => {
     expect(send(page, 'click').defaultPrevented).toBe(false);
   });
 
+  it('swallows the click that ends a drag given up with Escape', () => {
+    send(page, 'pointerdown', mouse(50));
+    send(page, 'pointermove', mouse(70));
+    send(page, 'keydown', { key: 'Escape' });
+    expect(calls).toEqual(['down 50', 'move 70', 'cancel']);
+    send(page, 'pointerup', mouse(70));
+    expect(send(page, 'click').defaultPrevented).toBe(true);
+    expect(send(page, 'click').defaultPrevented).toBe(false);
+  });
+
   it('lets a click through when the pointer barely moved', () => {
     send(page, 'pointerdown', mouse(50));
     send(page, 'pointermove', mouse(53));

@@ -39,16 +39,20 @@ export function listen(root: HTMLElement | Window, hand: Hand, toWorld: ToWorld,
   const stopMouse = listenToMouse(session);
   const stopTouch = listenToTouch(session);
   const view = 'document' in root ? root : root.ownerDocument.defaultView!;
-  const interrupt = (): void => {
-    stopMouse();
+  const putDown = (): void => {
     stopTouch();
     hand.cancel();
     session.showCursor();
     wake();
   };
+  const interrupt = (): void => {
+    stopMouse();
+    putDown();
+  };
   session.on<Event>(view, 'blur', interrupt);
   session.on<KeyboardEvent>(view, 'keydown', (event) => {
-    if (event.key === 'Escape') interrupt();
+    // The mouse button is still down, and its release must not click what is there.
+    if (event.key === 'Escape') putDown();
   });
 
   return () => {
