@@ -246,6 +246,18 @@ describe('the world', () => {
   });
 });
 
+describe('a ball thrown at any speed', () => {
+  it('and its pieces stay near the page', () => {
+    for (const speed of [1e5, 1e308]) {
+      const world = makeWorld({ airDrag: 0 });
+      world.addBall(100, 0, 14, speed, speed);
+      run(world, 0.1);
+      expectSane(world);
+      expect(Math.min(0, ...world.grains.y.subarray(0, world.grains.count))).toBeGreaterThan(-500);
+    }
+  });
+});
+
 describe('a target out of sight, which has no size', () => {
   it('keeps its snow and balls until it returns', () => {
     const world = makeWorld({ startDepth: 20, growth: 0 });
