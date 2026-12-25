@@ -4,6 +4,9 @@ import { listenToMouse } from './mouse';
 import { isOnControl, isOutOfReach, type Session, type ToWorld } from './session';
 import { listenToTouch } from './touch';
 
+// Heard before the page hears them: it may stop such an event half-way, and a held ball would never be let go.
+const ENDS = /(move|up|end|cancel)$/;
+
 /** Returns a function that removes every listener and style change. */
 export function listen(root: HTMLElement | Window, hand: Hand, toWorld: ToWorld, wake: () => void): () => void {
   const removers: Array<() => void> = [];
@@ -27,8 +30,9 @@ export function listen(root: HTMLElement | Window, hand: Hand, toWorld: ToWorld,
       cursor.show(hint === 'none' ? '' : hint);
     },
     on(target, type, handler, options) {
-      target.addEventListener(type, handler as EventListener, options);
-      removers.push(() => target.removeEventListener(type, handler as EventListener, options));
+      const how = { ...options, ...(ENDS.test(type) && { capture: true }) };
+      target.addEventListener(type, handler as EventListener, how);
+      removers.push(() => target.removeEventListener(type, handler as EventListener, how));
     },
   };
 
