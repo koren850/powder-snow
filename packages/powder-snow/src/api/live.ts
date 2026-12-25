@@ -8,6 +8,7 @@ import { createEmitter } from '../page/events';
 import { createPageFollower } from '../page/follow';
 import { checkOptions, inRange, type OptionKind } from '../page/options';
 import { createStage, type Stage } from '../page/stage';
+import { findTarget } from '../page/target';
 import { createRenderer, type Renderer } from '../render/renderer';
 import { themeFor } from '../render/theme';
 import type { PresetName } from '../settings/presets';
@@ -31,39 +32,6 @@ const PAGE_Z_INDEX = 9999; // above a page's own content
 const ELEMENT_Z_INDEX = 1; // above the element's own content, below the page's menus
 const MAX_PIXEL_RATIO = 2; // sharper is not visible in snow and costs four times the pixels
 const DEFAULT_BALL_RADIUS = 14; // px, the size of a ball in the reference behaviour
-
-// Elements that never show a child, so a canvas inside one would stay unseen.
-const CHILDLESS = 'audio, br, canvas, embed, hr, iframe, img, input, object, select, svg, textarea, video';
-
-/** A canvas can only be seen inside an element that shows its children, on the page. */
-function checkTarget(target: HTMLElement): HTMLElement {
-  if (target.matches(CHILDLESS)) {
-    const name = target.tagName.toLowerCase();
-    throw new SnowError('invalid-value', `the target <${name}> cannot show snow; wrap it and use the wrapper instead.`);
-  }
-  if (!target.isConnected) console.warn('powder-snow: the target is not on the page; add it before createSnow.');
-  return target;
-}
-
-function findTarget(target: SnowOptions['target']): HTMLElement | null {
-  if (typeof target !== 'string') {
-    if (!target || target === document.body || target === document.documentElement) return null;
-    return checkTarget(target);
-  }
-  let found: Element | null;
-  try {
-    found = document.querySelector(target);
-  } catch {
-    throw new SnowError('invalid-selector', `"${target}" is not a CSS selector; pass one such as ".card".`);
-  }
-  if (!found)
-    throw new SnowError(
-      'target-not-found',
-      `nothing matches the target "${target}"; create the snow once that element exists.`,
-    );
-  if (found === document.body || found === document.documentElement) return null;
-  return checkTarget(found as HTMLElement);
-}
 
 export function liveSnow(options: SnowOptions, startPreset: PresetName, startSettings: Settings): Snow {
   if (!document.body)

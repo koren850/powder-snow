@@ -811,19 +811,21 @@ to another.
 `render/renderer.ts` draws one frame of a world and never changes it. Each layer is a painter made once per renderer,
 which keeps the pictures it stamps.
 
-| File in `render/`                                | Job                                                             |
-| ------------------------------------------------ | --------------------------------------------------------------- |
-| `snow-layer`                                     | lying snow, and when to repaint its picture (7)                 |
-| `snow-shape`, `snow-paint`, `snow-light`         | its outline, its folds and grain, the light on it               |
-| `snow-front`, `out-of-snow`, `footing`           | snow in front of balls, what sticks out of it, snow at the foot |
-| `balls-layer`, `ball-shape`, `ball-sprites`      | balls, their outline and their pictures                         |
-| `ball-contact`                                   | the soft shadow under a ball                                    |
-| `snowman-layout`, `worn`, `snowman-features`     | who is a snowman, who wears a face, and how it is drawn         |
-| `particles-layer`, `streaks-layer`, `dust-layer` | flakes and crumbs, blowing snow, powder                         |
-| `theme`, `textures`                              | colours; small pictures stamped many times                      |
+| File in `render/`                                 | Job                                                             |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| `snow-layer`                                      | lying snow, and when to repaint its picture (7)                 |
+| `snow-shape`, `snow-paint`, `snow-light`          | its outline, its folds and grain, the light on it               |
+| `snow-front`, `out-of-snow`, `footing`            | snow in front of balls, what sticks out of it, snow at the foot |
+| `balls-layer`, `ball-shape`, `ball-sprites`       | balls, their outline and their pictures                         |
+| `ball-contact`                                    | the soft shadow under a ball                                    |
+| `snowman-layout`, `worn`, `snowman-features`      | who is a snowman, who wears a face, and how it is drawn         |
+| `particles-layer`: `flakes-layer`, `grains-layer` | falling flakes; crumbs, lumps and patches                       |
+| `streaks-layer`, `dust-layer`                     | blowing snow, powder                                            |
+| `theme`, `textures`                               | colours; small pictures stamped many times                      |
 
 | File in `page/`                         | Job                                                           |
 | --------------------------------------- | ------------------------------------------------------------- |
+| `target`                                | the element the snow lives in, checked                        |
 | `stage`, `view`, `background`           | the canvas, where it goes, and whether the page is dark (3.2) |
 | `elements`, `find`, `specs`, `clipping` | which elements take part and where they are (2.4, 3.4)        |
 | `follow`                                | keeps up with a page that changes                             |

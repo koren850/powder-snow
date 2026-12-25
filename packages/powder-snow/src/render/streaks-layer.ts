@@ -1,6 +1,6 @@
 /** Draws blowing snow: each grain as the short line it travels while the eye holds it. */
 import type { Streaks } from '../model';
-import { drawnAt } from './particles-layer';
+import { drawnAt } from './flakes-layer';
 import type { Theme } from './theme';
 
 const EXPOSURE = 0.01; // s of travel a line shows: 2 or 3 px in a storm, so that it reads as a grain and not as a dash

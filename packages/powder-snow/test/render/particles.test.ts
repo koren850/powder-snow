@@ -3,7 +3,9 @@ import { GRAIN, STEP, type Grains } from '../../src/model';
 import { emitGrain } from '../../src/physics/air/grain-store';
 import { createFlakes } from '../../src/physics/air/flakes';
 import { createGrains } from '../../src/physics/air/grains';
-import { createParticlePainter, crumbSize, drawnAt, traceCrumb } from '../../src/render/particles-layer';
+import { drawnAt } from '../../src/render/flakes-layer';
+import { crumbSize, traceCrumb } from '../../src/render/grains-layer';
+import { createParticlePainter } from '../../src/render/particles-layer';
 import { themeFor } from '../../src/render/theme';
 import { resolveSettings } from '../../src/settings/resolve';
 
