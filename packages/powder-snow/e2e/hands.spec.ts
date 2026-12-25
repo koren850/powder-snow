@@ -79,4 +79,13 @@ test.describe('fingers', () => {
     await touch('touchEnd');
     expect(await isHolding(page)).toBe(false);
   });
+
+  test('a ball is put down when what the finger landed on has left the page', async ({ page }) => {
+    const from = await holdBall(page);
+    await page.evaluate(() => document.querySelector('#note')!.remove());
+    await touch('touchEnd');
+    expect(await isHolding(page)).toBe(false);
+    await touch('touchStart', from.x + 100, from.y);
+    await expect.poll(() => isHolding(page)).toBe(true);
+  });
 });

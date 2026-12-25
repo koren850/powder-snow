@@ -13,16 +13,23 @@ export function listenToTouch(session: Session): () => void {
   let finger: { id: number; start: Position; doing: 'waiting' | 'holding' | 'ploughing' } | null = null;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let penIsDown = false;
+  let touched: EventTarget | null = null; // what the finger landed on
 
   const forget = (): void => {
     clearTimeout(holdTimer);
     finger = null;
+    touched?.removeEventListener('touchend', lost);
+    touched?.removeEventListener('touchcancel', lost);
   };
   const cancel = (): void => {
     if (!finger) return;
     forget();
     hand.cancel();
     session.wake();
+  };
+  // All of a finger's events go to what it landed on. If the page has taken that away, they come no further.
+  const lost = (event: Event): void => {
+    if (!(event.target as Node).isConnected) cancel();
   };
   const tracked = (event: TouchEvent): Touch | undefined =>
     Array.from(event.changedTouches).find((touch) => touch.identifier === finger?.id);
@@ -59,7 +66,10 @@ export function listenToTouch(session: Session): () => void {
           if (finger && take(session, event, later, 'touch')) finger.doing = 'holding';
           else forget();
         }, TOUCH_HOLD_MS);
-      }
+      } else return;
+      touched = event.target;
+      touched?.addEventListener('touchend', lost);
+      touched?.addEventListener('touchcancel', lost);
     },
     { passive: false },
   );
