@@ -43,6 +43,14 @@ test('a ball is let go over a part of the page that keeps its pointer events to 
   expect(await cursor(page)).not.toBe('grabbing');
 });
 
+test('a ball is let go over an iframe', async ({ page }) => {
+  await addElement(page, '<iframe srcdoc="A video"></iframe>', 'left:500px;top:80px;width:200px;height:120px');
+  await takeBall(page);
+  await page.mouse.move(600, 140, { steps: 6 });
+  await page.mouse.up();
+  expect(await cursor(page)).not.toBe('grabbing');
+});
+
 test.describe('fingers', () => {
   test.use({ hasTouch: true });
   test.skip(({ browserName }) => browserName !== 'chromium', 'real fingers need the Chrome protocol');

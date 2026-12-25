@@ -18,6 +18,8 @@ export function listenToMouse(session: Session): () => void {
     const kind = event.pointerType as PointerKind;
     if (!take(session, event, event, kind)) return;
     event.preventDefault();
+    // Or a release over an iframe would never be heard. An event made by a script has no pointer to capture.
+    if (event.isTrusted) (event.target as Element).setPointerCapture(event.pointerId);
     hovering = true;
     pressed = { id: event.pointerId, kind, start: event, last: event, dragged: false };
     session.showCursor();
