@@ -177,8 +177,12 @@ button.primary {
   margin-bottom: 4px;
   border-radius: 8px;
   background: var(--sky);
-  stroke: var(--preview-snow);
+  stroke: var(--preview-flake, var(--preview-snow));
   stroke-linecap: round;
+}
+.preview text {
+  fill: var(--preview-flake, var(--preview-snow));
+  stroke: none;
 }
 .preview-text {
   fill: var(--ink-soft);
