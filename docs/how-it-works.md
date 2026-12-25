@@ -49,8 +49,8 @@ checks it.
              ____/   \______/   \___       pushes the rest ahead
 ```
 
-Balls are solved as round bodies with contacts and friction. A ball resting near the top of another for a quarter of a
-second gets a joint, which can break if it is pulled or bent too hard. Two or more joined balls get a face.
+Balls are solved as round bodies with contacts and friction. A ball that comes to rest near the top of another gets a
+joint at once, which can break if it is pulled or bent too hard. Two or more joined balls get a face.
 
 ## Each frame
 

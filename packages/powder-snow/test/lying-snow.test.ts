@@ -10,7 +10,7 @@ import { SETTINGS } from '../src/settings/definitions';
 import { takeNear } from '../src/snow/add-and-take';
 import { markChanged } from '../src/snow/field';
 import { World } from '../src/world';
-import { makeWorld, run, totalSnow } from './helpers';
+import { LONG, makeWorld, run, totalSnow } from './helpers';
 
 const PAGE = { width: 1092, height: 622 };
 const CARD = { id: 1, x: 107, y: 398, width: 300, height: 110, radius: 24 };
@@ -205,7 +205,7 @@ describe('snow with nowhere to fall', () => {
 
 describe('numbers', () => {
   // A test for each preset: all in one took longer than a busy machine allows.
-  it.each(PRESET_NAMES)('stay finite with every setting at either end, in %s', { timeout: 60_000 }, (preset) => {
+  it.each(PRESET_NAMES)('stay finite with every setting at either end, in %s', LONG, (preset) => {
     for (const [key, spec] of Object.entries(SETTINGS)) {
       if (spec.type !== 'number') continue;
       for (const value of [spec.min, spec.max]) {

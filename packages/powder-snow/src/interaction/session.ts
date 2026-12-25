@@ -11,6 +11,11 @@ const PAGE_CONTROLS = [
   ...ROLES.split(' ').map((role) => `[role=${role}]`),
 ].join(', ');
 
+// A dialog or popover in the browser's top layer covers the snow, whatever `zIndex` that has. `:is` skips a name that
+// an older browser does not know.
+const TOP_LAYER = ':is(:modal, :popover-open)';
+const LEFT_ALONE = '[data-snow-ignore]';
+
 export type ToWorld = (clientX: number, clientY: number) => { x: number; y: number };
 
 export interface Position {
@@ -33,14 +38,30 @@ export interface Session {
 export function take(session: Session, event: Event, position: Position, kind: PointerKind): boolean {
   const sample = session.sample(position, kind);
   const found = session.hand.hit(sample.x, sample.y);
-  if (!found || (found === 'snow' && isOnControl(event))) return false;
+  if (!found || isOutOfReach(event, session.root) || (found === 'snow' && isOnControl(event))) return false;
   if (!session.hand.down(sample)) return false;
   session.wake();
   return true;
 }
 
 export function isOnControl(event: Event): boolean {
+  return isInside(event, PAGE_CONTROLS);
+}
+
+/** Whether something between the pointer and the snow covers it: a dialog or popover that is not around the snow. */
+export function isCovered(event: Event, root: HTMLElement | Window): boolean {
+  return isInside(event, TOP_LAYER, root);
+}
+
+/** Whether not even a ball can be taken here. */
+export function isOutOfReach(event: Event, root: HTMLElement | Window): boolean {
+  return isCovered(event, root) || isInside(event, LEFT_ALONE, root);
+}
+
+/** Whether the event is on something that matches, looking up from its target as far as `end`. */
+function isInside(event: Event, selector: string, end?: EventTarget): boolean {
   // Every node on the way up, because `closest` stops at the edge of a shadow root.
   const path = event.composedPath?.() ?? [];
-  return path.some((node) => (node as Partial<Element>).matches?.(PAGE_CONTROLS));
+  const last = end ? path.indexOf(end) : -1;
+  return path.slice(0, last < 0 ? undefined : last).some((node) => (node as Partial<Element>).matches?.(selector));
 }

@@ -33,7 +33,8 @@ import { createSnow } from 'powder-snow';
 const snow = createSnow({ preset: 'quiet', zIndex: -1 });
 ```
 
-`zIndex: -1` puts the snow behind your text. Elements with a background of their own cover it.
+`zIndex: -1` puts the snow behind your text. Elements with a background of their own cover it, and so does the `<body>`
+when both it and `<html>` have a background: give the colour to one of them.
 
 `quiet` adds no pointer listeners and has no ground hills. To keep another preset but make it untouchable, use
 `settings: { interactive: false }`.
@@ -65,7 +66,7 @@ button('clear').addEventListener('click', () => snow.clear());
 
 ## Keep a part of the page free of the pointer
 
-Mark it `data-snow-ignore`. A press on snow there is left to the page.
+Mark it `data-snow-ignore`. A press there is left to the page, on snow and on balls.
 
 ```html
 <div class="map" data-snow-ignore>Drag me</div>

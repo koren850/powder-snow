@@ -1,4 +1,5 @@
 /** What cuts an element off when it scrolls away (architecture, section 2.4). */
+import { parentOf } from './ancestors';
 
 const SLACK = 8; // px a top edge may stick out of a clipping box, as a card that lifts on hover does
 
@@ -34,7 +35,7 @@ function holds(style: CSSStyleDeclaration, position: string): boolean {
 export function clippersOf(element: Element, target: Element): Element[] {
   const clippers: Element[] = [];
   let { position } = getComputedStyle(element);
-  for (let node = element.parentElement; node && node !== target; node = node.parentElement) {
+  for (let node = parentOf(element); node && node !== target; node = parentOf(node)) {
     const style = getComputedStyle(node);
     if (!holds(style, position)) continue;
     if (style.display !== 'inline' && (style.overflowX !== 'visible' || style.overflowY !== 'visible'))

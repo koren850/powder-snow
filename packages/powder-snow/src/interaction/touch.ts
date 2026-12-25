@@ -1,5 +1,5 @@
 /** Touch events, told apart from scrolling and passed on to the hand. */
-import { isOnControl, take, type Position, type Session } from './session';
+import { isOnControl, isOutOfReach, take, type Position, type Session } from './session';
 
 const TOUCH_SLOP = 8; // px: a finger that has moved less than this is still
 const TOUCH_HOLD_MS = 200; // ms a finger rests on snow before it gathers, so that scrolling stays easy
@@ -41,7 +41,7 @@ export function listenToTouch(session: Session): () => void {
       if (event.touches.length > 1) return cancel();
       const touch = event.changedTouches[0];
       const claim = event as TouchEvent & { snowClaimed?: boolean };
-      if (!touch || event.defaultPrevented || claim.snowClaimed) return;
+      if (!touch || event.defaultPrevented || claim.snowClaimed || isOutOfReach(event, root)) return;
       const start = { clientX: touch.clientX, clientY: touch.clientY, timeStamp: event.timeStamp };
       const sample = session.sample(start, 'touch');
       const found = hand.hit(sample.x, sample.y);

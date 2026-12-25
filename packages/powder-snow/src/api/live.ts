@@ -188,7 +188,12 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     addBall(ball = {}) {
       return change(() => {
         checkOptions('addBall', ball, BALL_OPTIONS);
-        const radius = inRange('radius', ball.radius ?? DEFAULT_BALL_RADIUS, 3, settings.maxRadius);
+        const radius = inRange(
+          'radius',
+          ball.radius ?? Math.min(DEFAULT_BALL_RADIUS, settings.maxRadius),
+          3,
+          settings.maxRadius,
+        );
         const place = placeOf(ball.x, ball.on);
         if (!place) return false;
         return world.addBall(place.x, place.surfaceId, radius, ball.velocity?.x ?? 0, ball.velocity?.y ?? 0);

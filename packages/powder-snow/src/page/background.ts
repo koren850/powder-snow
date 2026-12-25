@@ -1,4 +1,5 @@
 /** Tells whether the page behind the snow is dark. */
+import { parentOf } from './ancestors';
 
 const SEE_THROUGH = 0.5; // a background more transparent than this does not decide the colour
 
@@ -25,7 +26,7 @@ function createColorReader(): (color: string) => Uint8ClampedArray {
 export function createBackgroundProbe(): (element: Element) => boolean {
   const read = createColorReader();
   return (element) => {
-    for (let node: Element | null = element; node; node = node.parentElement) {
+    for (let node: Element | null = element; node; node = parentOf(node)) {
       const [red = 0, green = 0, blue = 0, alpha = 0] = read(getComputedStyle(node).backgroundColor);
       if (alpha >= 255 * SEE_THROUGH) return isDarkColor(red, green, blue);
     }

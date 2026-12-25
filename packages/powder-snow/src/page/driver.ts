@@ -38,11 +38,12 @@ export function createDriver(element: HTMLElement, driven: Driven): Driver {
     return moving;
   });
 
-  /** When the loop may not run, a change is still shown: one frame in which no time passes. */
+  /** While paused a change is still shown: one frame in which no time passes. Out of sight it waits for the return. */
   function wake(): void {
     if (destroyed) return;
     sleeping = false;
-    if (paused || !visible) driven.frame(0);
+    if (!visible) return;
+    if (paused) driven.frame(0);
     else loop.wake();
   }
 
@@ -53,7 +54,7 @@ export function createDriver(element: HTMLElement, driven: Driven): Driver {
       loop.pause();
       return;
     }
-    if (paused) return;
+    if (paused) return wake();
     if (hiddenSince !== null) driven.missed(Math.min(MAX_MISSED, (performance.now() - hiddenSince) / 1000));
     hiddenSince = null;
     loop.resume();

@@ -7,7 +7,7 @@ import { PRESET_NAMES } from '../src/settings/presets';
 import { resolveSettings } from '../src/settings/resolve';
 import { totalArea } from '../src/snow/field';
 import type { World } from '../src/world';
-import { hand, makeWorld, run, totalSnow } from './helpers';
+import { hand, LONG, makeWorld, run, totalSnow } from './helpers';
 
 const BOX: SurfaceSpec = { id: 1, x: 320, y: 400, width: 656, height: 100, radius: 20, kind: 'surface', active: true };
 
@@ -354,13 +354,13 @@ describe('long waits', () => {
     expectSane(world);
   });
 
-  it('does not build a tower in the lee of a box, however long the storm lasts', () => {
+  it('does not build a tower in the lee of a box, however long the storm lasts', LONG, () => {
     const world = makeWorld({ storm: 1, wind: 100 });
     world.pile(30);
     run(world, 180);
     const ground = world.scene.surfaces[0]!.field!;
     expect(Math.max(...ground.depth)).toBeLessThan(1.5 * Math.max(...ground.cap));
-  }, 30_000);
+  });
 
   it('grows while resting as it would step by step, without waking a ball', () => {
     const stepped = makeWorld({ growth: 4 });

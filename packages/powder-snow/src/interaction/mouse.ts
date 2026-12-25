@@ -1,6 +1,6 @@
 /** Mouse and pen events, passed on to the hand. */
 import type { PointerKind } from '../model';
-import { take, type Position, type Session } from './session';
+import { isCovered, take, type Position, type Session } from './session';
 
 const DRAG_DISTANCE = 4; // px: a press that moved further is not meant as a click
 
@@ -10,7 +10,7 @@ export function listenToMouse(session: Session): () => void {
   const view = 'document' in root ? root : root.ownerDocument.defaultView!;
   let pressed: { id: number; kind: PointerKind; start: Position; last: Position; dragged: boolean } | null = null;
   let hovering = false;
-  let swallowTimer: ReturnType<typeof setTimeout> | undefined;
+  let stopSwallowing = (): void => {};
 
   on<PointerEvent>(root, 'pointerdown', (event) => {
     const isPlainPress = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
@@ -30,7 +30,7 @@ export function listenToMouse(session: Session): () => void {
       const travelled = Math.hypot(event.clientX - pressed.start.clientX, event.clientY - pressed.start.clientY);
       pressed.dragged ||= travelled > DRAG_DISTANCE;
       pressed.last = event;
-    } else if (!('document' in root) && !root.contains(event.target as Node)) {
+    } else if (isCovered(event, root) || (!('document' in root) && !root.contains(event.target as Node))) {
       return leave();
     }
     hovering = true;
@@ -83,8 +83,9 @@ export function listenToMouse(session: Session): () => void {
       event.stopPropagation();
     };
     view.addEventListener('click', swallow, { capture: true, once: true });
+    stopSwallowing = () => view.removeEventListener('click', swallow, { capture: true });
     // The click, if there is one, comes before any timer; a later one is meant.
-    swallowTimer = setTimeout(() => view.removeEventListener('click', swallow, { capture: true }));
+    setTimeout(stopSwallowing);
   }
 
   /** The pointer is gone. A held ball stays held while the button is down. */
@@ -97,7 +98,7 @@ export function listenToMouse(session: Session): () => void {
   }
 
   return () => {
-    clearTimeout(swallowTimer);
+    stopSwallowing();
     pressed = null;
     hovering = false;
   };

@@ -7,7 +7,7 @@ import { CELL, type SnowField, type Spill, type Surface } from '../model';
 import { faceHeight, holdOf } from './cohesion';
 import { columnTop, columnX, markChanged, trim } from './field';
 
-const LARGEST_LUMP = 260; // px²: about 11 px across, the size of the largest lumps of a broken ball
+const LARGEST_LUMP = 260; // px²: about 13 px across, the size of the largest lumps of a broken ball
 const SHOULDER_ROUNDING = 12; // px of height over which the break runs into the snow that stays
 const SMALLEST_BLOCK = 80; // px²; less than this is not seen as a lump and leaves as crumbs
 const LIP_LEFT = 0.3; // of the holding height that stays at the very end when a lip breaks off

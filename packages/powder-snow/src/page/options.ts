@@ -22,12 +22,15 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isElement = (value: unknown) => typeof Element !== 'undefined' && value instanceof Element;
 const isSelectorOrElement = (value: unknown) => typeof value === 'string' || isElement(value);
 
+const isList = (value: unknown): value is Iterable<unknown> =>
+  typeof value === 'object' && value !== null && Symbol.iterator in value;
+
 const CHECKS: Record<OptionKind, (value: unknown) => boolean> = {
   string: (value) => typeof value === 'string',
   number: (value) => Number.isFinite(value),
   boolean: (value) => typeof value === 'boolean',
   element: isSelectorOrElement,
-  elements: (value) => isSelectorOrElement(value) || (Array.isArray(value) && value.every(isSelectorOrElement)),
+  elements: (value) => isSelectorOrElement(value) || (isList(value) && [...value].every(isSelectorOrElement)),
   object: isObject,
   target: isSelectorOrElement,
   vector: (value) => isObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y),

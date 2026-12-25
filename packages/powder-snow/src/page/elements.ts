@@ -1,5 +1,6 @@
 /** Finds the elements that take part and keeps their positions up to date (architecture, sections 2.4 and 3.4). */
 import type { SurfaceSpec } from '../model';
+import { parentOf } from './ancestors';
 import { clippersOf, topShows } from './clipping';
 import { asList, checkSelector, findElements, type ElementKind, type ElementList } from './find';
 import { cornerRadius, sameSpecs } from './specs';
@@ -29,11 +30,16 @@ interface Watched {
 
 /** Whether the element or one of its ancestors stays put while the page scrolls. */
 function isPinned(element: Element): boolean {
-  for (let node: Element | null = element; node; node = node.parentElement) {
+  for (let node: Element | null = element; node; node = parentOf(node)) {
     const { position } = getComputedStyle(node);
     if (position === 'fixed' || position === 'sticky') return true;
   }
   return false;
+}
+
+/** False while it is hidden or faded out entirely, by itself or with what it is in. */
+function isSeen(element: Element, style: CSSStyleDeclaration): boolean {
+  return style.visibility !== 'hidden' && (element.checkVisibility?.({ opacityProperty: true }) ?? true);
 }
 
 export function watchElements(
@@ -73,7 +79,7 @@ export function watchElements(
     const height = box.height / stage.scale();
     const radius = cornerRadius([style.borderTopLeftRadius, style.borderTopRightRadius], width, height);
     const shown = entry.clippers.every((clipper) => topShows(box, clipper));
-    const active = width > 0 && height > 0 && style.visibility !== 'hidden' && shown;
+    const active = width > 0 && height > 0 && isSeen(entry.element, style) && shown;
     const old = entry.spec;
     if (old.width > 0 && (old.x !== x || old.y !== y || old.width !== width)) entry.movedAt = now;
     entry.spec = { id: old.id, kind: old.kind, x, y, width, height, radius, active };

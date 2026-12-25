@@ -105,6 +105,18 @@ describe('when frames happen', () => {
     expect(driven.frame).toHaveBeenCalledWith(0);
   });
 
+  it('draws nothing out of sight, and what changed there on return, paused or not', () => {
+    const { driven, driver } = setup({ value: true });
+    driver.pause();
+    setHidden(true);
+    driven.frame.mockClear();
+    driver.wake();
+    nextFrame();
+    expect(driven.frame).not.toHaveBeenCalled();
+    setHidden(false);
+    expect(driven.frame).toHaveBeenCalledWith(0);
+  });
+
   it('does nothing after destroy', () => {
     const { driven, driver } = setup({ value: true });
     driver.destroy();

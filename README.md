@@ -144,10 +144,13 @@ const snow = createSnow({
 
 - `target` is a selector or an element. It needs a size of its own, and snow never rises above its top edge, so leave
   room over your surfaces.
-- `surfaces` and `solids` take a selector, an element, or a list of both. Selectors are looked up inside the target.
-- With the default `zIndex` on a page, snow is drawn over your menus and dialogs too. Give a number below theirs to keep
-  them clear.
-- Elements that appear, move, resize or disappear later are followed.
+- `surfaces` and `solids` take a selector, an element, or a list of both. Selectors are looked up inside the target, and
+  do not reach into a shadow root: pass the element itself for that.
+- With the default `zIndex` on a page, snow is drawn over your menus too. Give a number below theirs to keep them clear.
+  A `<dialog>` opened with `showModal()` and a popover always cover the snow; for snow inside one, make it the `target`.
+- Elements that appear, move, resize, fade out or disappear later are followed. If your app replaces the whole `<body>`,
+  call `destroy` and create the snow again.
+- The canvas is the last child of the target, so a `:last-child` rule there no longer finds your own last element.
 - Corners are taken from the two top `border-radius` values. Rotated elements are not supported: their bounding box is
   used.
 
@@ -206,9 +209,9 @@ snow.usePreset(PRESET_NAMES[1]); // defaults plus the preset; earlier changes ar
 console.log(snow.preset, snow.settings.wind);
 
 snow.addBall({ x: 200, radius: 12, velocity: { x: 150, y: 0 } }); // false when there is no room
-snow.addSnowman({ x: 400, on: '.card', balls: 3, size: 1.2 }); // `on` works for addBall too: the element to put it on
+snow.addSnowman({ x: 400, on: '.card', balls: 3, size: 1.2 }); // `on`: one of your surfaces; works for addBall too
 snow.pile(5); // lying snow as if 5 minutes had passed, up to 120
-snow.cover(30); // or about 30 px deep at once, up to 200
+snow.cover(30); // or about 30 px deep at once; an element holds some 90 px at most
 snow.pause();
 snow.resume();
 snow.refresh(); // re-read the page now, if it changed in a way that was not noticed
@@ -287,8 +290,8 @@ types are included.
 ## Accessibility and reduced motion
 
 - The snow is decoration. The canvas is hidden from screen readers and never takes clicks or focus.
-- A press on a link, button, form field or anything marked `data-snow-ignore` is left to the page, unless it is on a
-  ball. A finger on snow can still scroll the page by swiping up or down.
+- A press on a link, button or form field is left to the page, unless it is on a ball. On anything marked
+  `data-snow-ignore` the page gets every press. A finger on snow can still scroll the page by swiping up or down.
 - For visitors who ask their system for less motion, the default (`reducedMotion: 'respect'`) shows no falling flakes,
   gusts or spray. Lying snow still grows and can still be touched.
 - Playing with the snow needs a mouse, pen or finger. If that matters on your page, offer buttons that call

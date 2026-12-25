@@ -629,8 +629,10 @@ The canvas receives no events. We listen on the target (the window for a page) a
 snow or a ball.
 
 A **page control** is a link, button, form field, `label`, `summary`, or audio or video with controls; anything inside
-`[contenteditable]`, `[draggable=true]` or `[data-snow-ignore]`; or an element with the role of a control (button, link, checkbox, switch, tab, menu item, option, slider, text box and
-the like), also inside a shadow root.
+`[contenteditable]`, `[draggable=true]` or `[data-snow-ignore]`; or an element with the role of a control (button, link,
+checkbox, switch, tab, menu item, option, slider, text box and the like), also inside a shadow root. On something marked
+`[data-snow-ignore]`, and on a modal dialog or popover that is not around the snow itself, not even a ball is taken; and a
+pointer over such a dialog does not plough what lies under it.
 
 | Gesture                                             | Result                                                                       |
 | --------------------------------------------------- | ---------------------------------------------------------------------------- |

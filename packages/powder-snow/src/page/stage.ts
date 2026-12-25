@@ -41,7 +41,7 @@ function createOverlay(zIndex: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.setAttribute('data-powder-snow', '');
-  canvas.style.cssText = `${OVERLAY_STYLE};z-index:${zIndex}!important`;
+  canvas.style.cssText = `${OVERLAY_STYLE};z-index:${Math.round(zIndex)}!important`; // CSS takes whole numbers only
   placeAt(canvas, { x: 0, y: 0, width: 0, height: 0 });
   return canvas;
 }
@@ -74,9 +74,19 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   // The canvas is positioned against its target, so the target must be a positioned element.
   const madeRelative = target !== null && getComputedStyle(target).position === 'static';
   const previousPosition = target?.style.position ?? '';
+  // Below 0 the canvas would go behind the target's own background too, unless the target is a layer of its own.
+  const madeLayer = target !== null && zIndex < 0 && getComputedStyle(target).isolation === 'auto';
+  const previousIsolation = target?.style.isolation ?? '';
   const hadStyle = target?.hasAttribute('style') ?? false;
   if (madeRelative) target.style.position = 'relative';
+  if (madeLayer) target.style.isolation = 'isolate';
   host.appendChild(canvas);
+
+  // On paper, the snow of the part on screen would lie across the text of a page.
+  const hide = () => canvas.style.setProperty('display', 'none', 'important');
+  const show = () => canvas.style.removeProperty('display');
+  window.addEventListener('beforeprint', hide);
+  window.addEventListener('afterprint', show);
 
   let content = { width: 0, height: 0 };
   let origin = { x: 0, y: 0 }; // what left and top must be to put the canvas on the content's corner
@@ -136,8 +146,11 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
     measureScale: () => void measureScale(),
     destroy() {
       canvas.remove();
+      window.removeEventListener('beforeprint', hide);
+      window.removeEventListener('afterprint', show);
       if (madeRelative) target.style.position = previousPosition;
-      if (madeRelative && !hadStyle && !target.getAttribute('style')) target.removeAttribute('style');
+      if (madeLayer) target.style.isolation = previousIsolation;
+      if ((madeRelative || madeLayer) && !hadStyle && !target.getAttribute('style')) target.removeAttribute('style');
     },
   };
 }

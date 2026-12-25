@@ -45,10 +45,18 @@ function fakeWindow() {
   return Object.assign(new EventTarget(), { document: { documentElement: { style } } });
 }
 
+type Part = 'control' | 'dialog' | 'ignored'; // what the event is on, if it is on anything of the page
+
 /** Sends an event and returns it, so that a test can see whether it was cancelled. */
-function send(target: EventTarget, type: string, details: object = {}, onControl = false): Event {
+function send(target: EventTarget, type: string, details: object = {}, on: false | true | Part = false): Event {
   const event = new Event(type, { cancelable: true });
-  const element = { matches: () => onControl };
+  const marks: Record<Part, string> = { control: 'a[href]', dialog: ':modal', ignored: '[data-snow-ignore]' };
+  const part = on === true ? 'control' : on;
+  // By the start of the selector, as the list of controls has the mark in it too.
+  const element = {
+    matches: (selector: string) =>
+      part && (selector.startsWith(marks[part]) || (part === 'dialog' && selector.includes(marks.dialog))),
+  };
   for (const [name, value] of Object.entries({ composedPath: () => [element], ...details })) {
     Object.defineProperty(event, name, { value });
   }
@@ -83,6 +91,27 @@ afterEach(() => {
 });
 
 describe('mouse', () => {
+  it.each(['dialog', 'ignored'] as const)('leaves even a ball alone under a press on a part that is %s', (part) => {
+    expect(send(page, 'pointerdown', mouse(50), part).defaultPrevented).toBe(false);
+    expect(send(page, 'touchstart', finger(50), part).defaultPrevented).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('ploughs nothing under a dialog', () => {
+    send(page, 'pointermove', mouse(150));
+    send(page, 'pointermove', mouse(160), 'dialog');
+    send(page, 'pointermove', mouse(170), 'dialog');
+    expect(calls).toEqual(['move 150', 'cancel']);
+  });
+
+  it('lets a click through that comes after everything was removed', () => {
+    send(page, 'pointerdown', mouse(150));
+    send(page, 'pointermove', mouse(190));
+    send(page, 'pointerup', mouse(190));
+    remove();
+    expect(send(page, 'click').defaultPrevented).toBe(false);
+  });
+
   it('takes a press on snow', () => {
     expect(send(page, 'pointerdown', mouse(150)).defaultPrevented).toBe(true);
     expect(calls).toEqual(['down 150']);

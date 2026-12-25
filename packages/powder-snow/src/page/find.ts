@@ -1,13 +1,14 @@
 /** Looks up the elements that take part (architecture, section 2.4). */
 import { SnowError } from '../errors';
 
-/** A CSS selector, an element, or a list of both. */
-export type ElementList = string | Element | ReadonlyArray<string | Element>;
+/** A CSS selector, an element, or a list of both, such as what `querySelectorAll` returns. */
+export type ElementList = string | Element | Iterable<string | Element>;
 
 export type ElementKind = 'surface' | 'solid';
 
 export function asList(list: ElementList): ReadonlyArray<string | Element> {
-  return Array.isArray(list) ? (list as ReadonlyArray<string | Element>) : [list as string | Element];
+  // A form is an element that can be looped over: its fields.
+  return typeof list === 'string' || list instanceof Element ? [list] : [...list];
 }
 
 /** Throws for a selector the browser cannot read, even when nothing on the page would match it anyway. */

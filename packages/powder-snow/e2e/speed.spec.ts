@@ -7,6 +7,8 @@ const FRAMES = 180;
 
 test('a full storm with 60 balls stays within the frame budget', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'processor time is only reported by the Chrome protocol');
+  // Hosted runners have no graphics chip, and the budget is for a canvas drawn by one (architecture, section 7).
+  test.skip(Boolean(process.env.CI), 'needs a graphics chip');
   await page.setViewportSize({ width: 1440, height: 900 });
   await openFixture(page);
   await startSnow(page, {

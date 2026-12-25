@@ -1,7 +1,7 @@
 /** Browser pointer, touch and key events, passed on to the hand. */
 import type { Hand } from './hand';
 import { listenToMouse } from './mouse';
-import { isOnControl, type Session, type ToWorld } from './session';
+import { isOnControl, isOutOfReach, type Session, type ToWorld } from './session';
 import { listenToTouch } from './touch';
 
 /** Returns a function that removes every listener and style change. */
@@ -22,7 +22,7 @@ export function listen(root: HTMLElement | Window, hand: Hand, toWorld: ToWorld,
       // Over a link or a field only a ball can be taken, so elsewhere the page's own cursor stays.
       if (hint === 'grab' && event && isOnControl(event)) {
         const { x, y } = session.sample(event, 'mouse');
-        if (hand.hit(x, y) !== 'ball') hint = 'none';
+        if (isOutOfReach(event, root) || hand.hit(x, y) !== 'ball') hint = 'none';
       }
       cursor.show(hint === 'none' ? '' : hint);
     },
