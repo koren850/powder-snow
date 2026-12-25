@@ -136,7 +136,8 @@ and moving elements are read every frame. All reads happen before any write.
   everywhere but in the columns with a ball, and by less over the 24 px beside those. Between many balls that would make
   towers. So the snow away from them gets no higher than 1.5 times the average depth, and on average no shallower than
   that depth divided by 1.5, unless an even change would do so. What is then left over goes under the balls, and each
-  stack is moved up or down with its snow. A window dragged narrower with many balls in the snow can still leave a higher
+  stack is moved up or down with its snow. Only what the hand carries is not: the hand lifts it out of deeper snow, in
+  about a quarter of a second. A window dragged narrower with many balls in the snow can still leave a higher
   bank at its new side. The last column of the new width is always stretched.
 - **A narrower page** pushes the balls past its new side back in, each stack in one piece, and what is in their way
   along with them (`physics/keep-inside.ts`). That happens in the next step, once elements that moved with the page have

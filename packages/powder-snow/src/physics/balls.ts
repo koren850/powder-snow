@@ -166,10 +166,13 @@ export class BallSet {
     }
   }
 
-  /** Moves what stands on a surface, each stack in one piece, when the snow under it is `times` as deep at once. */
+  /**
+   * Moves what stands on a surface, each stack in one piece, when the snow under it is `times` as deep at once. What the
+   * hand carries is not moved: the hand lifts it out of snow that has got deeper, at its own pace.
+   */
   riseWith(surface: Surface, times: number): void {
     const field = surface.field!;
-    const done = new Set<Ball>();
+    const done = this.inHand();
     for (const ball of [...this.list].sort(byHeight)) {
       const column = columnAt(surface, ball.x);
       // At the new end the snow was stretched instead, and a ball past it falls.
@@ -185,6 +188,11 @@ export class BallSet {
     }
   }
 
+  /** The held ball and all that is frozen to it. */
+  private inHand(): Set<Ball> {
+    return joinedWith(this.grip ? [this.grip.ball] : [], this.bonds);
+  }
+
   /** Everything resting on a surface, and all that is frozen to it. */
   private restingOn(surfaceId: number): Set<Ball> {
     return joinedWith(
@@ -196,7 +204,7 @@ export class BallSet {
   /** Takes what rests on a surface out of the world, just as it is, until `show`. A stack in the hand stays there. */
   hide(surfaceId: number): void {
     const resting = this.restingOn(surfaceId);
-    if (this.grip) for (const ball of joinedWith([this.grip.ball], this.bonds)) resting.delete(ball);
+    for (const ball of this.inHand()) resting.delete(ball);
     if (resting.size === 0) return;
     takeOut(this.lowestFirst, (ball) => resting.has(ball));
     this.waiting.set(surfaceId, {

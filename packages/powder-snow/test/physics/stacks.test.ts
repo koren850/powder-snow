@@ -296,6 +296,33 @@ describe('a page or box that gets narrower', () => {
     expect(held.y).toBe(y);
   });
 
+  it.each([
+    ['head', 2],
+    ['middle', 1],
+  ])('lets the hand lift a snowman held by its %s out of snow that got deeper', (_part, above) => {
+    const { world, fit, bases } = row('claude-style', 0);
+    const base = world.balls.list.indexOf(bases[2]! as (typeof world.balls.list)[number]);
+    const held = world.balls.list[base + above]!;
+    const mouse = hand(world);
+    mouse.move(held.x, held.y, 0);
+    expect(mouse.press()).toBe(true);
+    run(world, 0.5);
+    const start = held.y;
+    fit(390);
+    expect(held.y).toBe(start);
+    let last = start;
+    let furthest = 0;
+    for (let i = 0; i < 60; i++) {
+      world.step();
+      furthest = Math.max(furthest, Math.abs(held.y - last));
+      last = held.y;
+    }
+    // Up by as much as the snow has risen, but nowhere in one go.
+    expect(start - held.y).toBeGreaterThan(10);
+    expect(furthest).toBeLessThan(3);
+    expect(world.balls.bonds).toHaveLength(3);
+  });
+
   it('puts no snow on the head of a snowman', () => {
     const { world, fit } = open('claude-style');
     world.cover(30);
