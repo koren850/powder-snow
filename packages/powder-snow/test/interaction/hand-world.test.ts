@@ -107,4 +107,19 @@ describe('a pointer that jumps across the page, as on a remote screen', () => {
     expect(highest).toBeLessThan(890);
     expect(highest).toBeGreaterThan(600);
   });
+
+  it('does not smash the snowman it carries', () => {
+    const world = makeWorld({ growth: 0 });
+    world.resize(1300, 3000, true);
+    world.addSnowman(100, 0, 3, 1);
+    run(world, 1);
+    const [base] = world.balls.list;
+    const mouse = hand(world);
+    mouse.move(base!.x, base!.y, 0);
+    mouse.press();
+    run(world, 0.1);
+    mouse.move(1250, 100, 0);
+    run(world, 1);
+    expect(world.events.filter((event) => event.type === 'break')).toHaveLength(0);
+  });
 });

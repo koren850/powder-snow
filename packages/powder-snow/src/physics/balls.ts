@@ -310,6 +310,8 @@ export class BallSet {
     }
     if (this.grip && this.load) carryStack(this.grip, this.load, scene, settings, h);
     else if (this.grip) applyGrip(this.grip, scene, settings, h);
+    // The hand can be a page away at once. What it carries comes no faster than any ball, and must not hit as if it did.
+    this.list.forEach(limitSpeed);
     if (this.steady) this.stopSwaying(h);
     if (!this.pusher) return;
     const onStack = (ball: Ball, into: number) =>
