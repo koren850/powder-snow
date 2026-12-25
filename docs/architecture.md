@@ -57,6 +57,7 @@ where they are declared, in `api/types.ts`; error codes in `errors.ts`.
 | `target` element that is not on the page                         | one `console.warn`                                                      |
 | number outside its range                                         | clamped, with one `console.warn` per key                                |
 | `surfaces` or `solids` selector matches nothing                  | fine; it may appear later                                               |
+| `surfaces` or `solids` that can be read once (`map.values()`)    | throws `invalid-value`                                                  |
 | any call after `destroy()`                                       | does nothing (`destroy()` twice is fine)                                |
 | an event handler that throws                                     | reported with `queueMicrotask`; the snow keeps running                  |
 
@@ -696,6 +697,9 @@ pointer over such a dialog does not plough what lies under it.
   s strikes that ball with a tenth of its speed. So a hand can come near a snowman and pick it up.
 - While holding, cancel `selectstart`, `dragstart` and `contextmenu`. After a drag over 4 px, swallow the next `click`,
   so a throw across a link does not follow it.
+- A press captures the pointer, and the moves and ends of a press are heard before the page can stop them, so a ball is
+  also let go over an iframe or a map. A finger's events are lost when the page removes what it landed on; the ball is
+  then put down as the finger lifts.
 - The cursor is `grab` over snow or a ball and `grabbing` while holding, set on the target and restored.
 - `interactive: false` adds no listeners.
 - The snow is decoration for screen readers. The playground offers buttons for "Add ball", "Add snowman" and "Clear".
