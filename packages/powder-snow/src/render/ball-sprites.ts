@@ -14,9 +14,9 @@ const LUMPS = [
   [2.9, 0.35, 0.7],
   [4.4, 0.6, 0.6],
 ] as const;
-const LUMP_OPACITY = 0.16;
-const SHADE_OPACITY = 0.4; // more and a ball looks grey beside the snow it came from
-const LIGHT_OPACITY = 0.5;
+const LUMP_OPACITY = 0.08;
+const SHADE_OPACITY = 0.12; // more and a ball looks grey beside the snow it came from
+const LIGHT_OPACITY = 0.2;
 
 export interface Sprite {
   canvas: HTMLCanvasElement;

@@ -13,7 +13,7 @@ export interface Theme {
 }
 
 // The off-white measured in the reference, and a neutral grey for its soft shadows.
-const ON_DARK = { snow: '#e8e8e6', shade: '#84878f', flake: '#e8e8e6', flakeEdge: '', rim: 0 };
+const ON_DARK = { snow: '#e8e8e6', shade: '#848484', flake: '#e8e8e6', flakeEdge: '', rim: 0 };
 // White snow vanishes on a white page, so shadows turn blue-grey and flakes get a blue-grey ring: the pale middle
 // shows on a mid-tone sky and the ring on white.
 const ON_LIGHT = { snow: '#f3f6fa', shade: '#7f96b8', flake: '#dbe6f6', flakeEdge: '#637da9', rim: 0.3 };

@@ -21,7 +21,7 @@ describe('flakes in a storm', () => {
 });
 
 describe('snowmen', () => {
-  it('sink each ball a little into the one below', () => {
+  it('sink each ball well into the one below, as in the reference', () => {
     const world = makeWorld();
     world.addSnowman(640, 1, 3, 1);
     run(world, 5);
@@ -31,8 +31,8 @@ describe('snowmen', () => {
       [head!, middle!],
     ]) {
       const apart = lower!.y - upper!.y;
-      expect(apart).toBeLessThan(lower!.radius + upper!.radius * 0.9);
-      expect(apart).toBeGreaterThan(lower!.radius + upper!.radius * 0.7);
+      expect(apart).toBeLessThan(lower!.radius + upper!.radius * 0.65);
+      expect(apart).toBeGreaterThan(lower!.radius + upper!.radius * 0.45);
     }
     expect(world.balls.bonds).toHaveLength(2);
   });

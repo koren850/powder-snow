@@ -1,5 +1,4 @@
-/** Paints one stretch of lying snow: the fill, broad slanting folds of shade and fine grain. No outlines. */
-import { noise } from '../math';
+/** Paints one stretch of lying snow: the fill, its shade and fine grain. No outlines. */
 import type { SnowPoint } from './snow-shape';
 import { GRAIN_TILE } from './textures';
 import type { Theme } from './theme';
@@ -10,19 +9,9 @@ const UNDER_NOSE = 0.2; // of its thickness that it goes on along the lower edge
 const NOSE_SPAN = 3; // columns over which the direction of those lines is taken
 // The faint shadow along the lower edge: a few wide strokes add up to a soft gradient.
 const SHADOW_WIDTHS = [26, 20, 15, 11, 7, 4]; // px; many close widths leave no visible bands
-const SHADOW_OPACITY = 0.018; // of each stroke
-// Broad folds of shade lie slantwise across the snow, each with a lighter ridge beside it.
-const FOLD_SPACING = 76; // px between them
-const FOLD_LENGTH = 130; // px
-const FOLD_BREADTH = 46; // px
-const FOLD_SLANT = 0.5; // rad from level, falling to the right
-const FOLD_OPACITY = 0.15;
-const RIDGE_OPACITY = 0.2;
-const FOLD_FULL_DEPTH = 18; // px of depth from which folds show fully
-const FOLD_ON_SLOPE = 0.7; // share of a fold that goes where the snow is steep and its own shape shades it
-const FOLD_SLOPE_SPAN = 5; // columns to each side over which that steepness is taken
+const SHADOW_OPACITY = 0.006; // of each stroke
 const RIM_WIDTH = 3; // px; half of it falls inside the snow
-const FACE_BULGE = 1.5; // px that a broken face of frozen snow stands out: nearly flat, or a cut would look like dough
+const FACE_BULGE = 1.5; // px that a blunt end stands out: nearly flat, or a cut in frozen snow would look like dough
 // Pressed snow is smoother and denser than what fell, and lies in a hollow: a shade along its surface.
 const DENT_WIDTHS = [9, 6, 3]; // px; added up, a soft edge inside the snow
 const DENT_OPACITY = 0.07; // of each stroke, on snow packed DENT_FULL deep
@@ -57,7 +46,7 @@ function noseOf(run: readonly SnowPoint[], end: number, inwards: -1 | 1): { top:
   const thickness = point.bottom - point.top;
   const [topX, topY] = heading(run, end, inwards, 'top');
   const [bottomX, bottomY] = heading(run, end, inwards, 'bottom');
-  const along = Math.min(point.crisp ? FACE_BULGE : LONGEST_NOSE, NOSE * thickness);
+  const along = Math.min(LONGEST_NOSE + (FACE_BULGE - LONGEST_NOSE) * (point.blunt ?? 0), NOSE * thickness);
   const under = Math.min(along, UNDER_NOSE * thickness);
   return {
     // A top line that rises to the end, as at the wall of a furrow, is not followed up into the air.
@@ -87,39 +76,8 @@ function outline(run: readonly SnowPoint[]): Path2D {
   return path;
 }
 
-/** Folds sit at fixed places along the surface, so they do not swim while the snow grows. */
-function drawFolds(context: CanvasRenderingContext2D, run: readonly SnowPoint[], brush: SnowBrush, seed: number): void {
-  const first = run[0]!;
-  const last = run[run.length - 1]!;
-  let index = 0;
-  for (let slot = Math.floor(first.x / FOLD_SPACING) - 1; (slot - 1) * FOLD_SPACING <= last.x; slot++) {
-    const x = (slot + 0.8 * noise(seed + 1, slot)) * FOLD_SPACING;
-    while (index < run.length - 1 && run[index]!.x < x) index++;
-    const point = run[index]!;
-    const depth = point.bottom - point.top;
-    const size = 1 + 0.35 * noise(seed + 2, slot);
-    const length = FOLD_LENGTH * size;
-    const breadth = Math.min(FOLD_BREADTH * size, depth);
-    const y = point.top + depth * (0.65 + 0.2 * noise(seed + 3, slot));
-    const before = run[Math.max(0, index - FOLD_SLOPE_SPAN)]!;
-    const after = run[Math.min(run.length - 1, index + FOLD_SLOPE_SPAN)]!;
-    const steepness = Math.min(1, Math.abs(after.top - before.top) / Math.max(1, after.x - before.x));
-    const strength = brush.shading * Math.min(1, depth / FOLD_FULL_DEPTH) * (1 - FOLD_ON_SLOPE * steepness);
-    context.save();
-    context.translate(x, y);
-    context.rotate(FOLD_SLANT * (1 + 0.4 * noise(seed + 4, slot)) * Math.min(1, depth / FOLD_BREADTH + 0.3));
-    context.globalAlpha = Math.min(1, strength * FOLD_OPACITY);
-    context.drawImage(brush.dot, -length / 2, -breadth / 2, length, breadth);
-    context.globalAlpha = Math.min(1, strength * RIDGE_OPACITY);
-    context.drawImage(brush.white, -length / 2, -breadth * 1.2, length, breadth);
-    context.restore();
-  }
-}
-
 export interface SnowBrush {
   theme: Theme;
-  dot: CanvasImageSource; // a soft spot of the shade colour
-  white: CanvasImageSource; // and a white one
   grain: HTMLCanvasElement; // a tile of it
   shading: number; // the setting
   light: (context: CanvasRenderingContext2D, runs: readonly SnowPoint[][]) => void; // what the shape itself shades
@@ -245,7 +203,6 @@ export function paintSnow(
   context: CanvasRenderingContext2D,
   { runs, outlines }: SnowShape,
   brush: SnowBrush,
-  seed: number,
   unlit: boolean,
 ): void {
   const { theme, shading } = brush;
@@ -269,7 +226,6 @@ export function paintSnow(
     }
   }
   for (const run of runs) drawDents(context, run, shading);
-  for (const run of runs) drawFolds(context, run, brush, seed);
   if (!unlit) brush.light(context, runs);
   context.globalAlpha = Math.min(1, shading);
   stampGrain(context, runs, brush.grain);

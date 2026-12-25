@@ -2,7 +2,7 @@
 import type { Ball } from '../model';
 
 export const SUPPORTING_NORMAL = -0.5; // a contact normal pointing at least this far up carries weight
-export const NESTLE = 0.18; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
+export const NESTLE = 0.45; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
 export const TOUCHING = 0.6; // px of gap still counted as touching: the 0.25 px allowed overlap and some slack
 
 export const LANDING_SPEED = 100; // px/s down above which a ball knocks a hollow into loose snow

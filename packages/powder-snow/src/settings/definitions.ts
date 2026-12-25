@@ -44,8 +44,8 @@ export const SETTINGS = {
   stickiness: { group: 'Snowmen', basic: true, type: 'number', min: 0, max: 6, step: 0.1, default: 1, unit: '×' },
   maxStack: { group: 'Snowmen', type: 'number', min: 1, max: 12, step: 1, default: 3 },
   snowmanFace: { group: 'Snowmen', type: 'boolean', default: true },
-  scarfColor: { group: 'Snowmen', type: 'color', default: '#c8493b' },
-  noseColor: { group: 'Snowmen', type: 'color', default: '#dd7a50' },
+  scarfColor: { group: 'Snowmen', type: 'color', default: '#d9775a' },
+  noseColor: { group: 'Snowmen', type: 'color', default: '#d9775a' },
 
   interactive: { group: 'Pointer', type: 'boolean', default: true },
   ploughSize: { group: 'Pointer', type: 'number', min: 0, max: 4, step: 0.1, default: 1, unit: '×' },

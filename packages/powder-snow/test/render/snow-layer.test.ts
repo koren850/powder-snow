@@ -15,6 +15,7 @@ function fakeContext(calls: string[]): CanvasRenderingContext2D {
     getTransform: () => ({ a: 1 }),
     createPattern: () => ({ setTransform: () => {} }),
     createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
     getImageData: () => ({ data: new Uint8ClampedArray(4) }),
     createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(4 * width * height) }),
   };

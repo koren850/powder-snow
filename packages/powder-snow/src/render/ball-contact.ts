@@ -7,7 +7,7 @@ import { CELL, type Ball, type Surface } from '../model';
 import { createSoftDot } from './textures';
 import type { Theme } from './theme';
 
-const OPACITY = 0.4; // at the middle of the shadow, most of which the ball itself covers
+const OPACITY = 0.16; // at the middle of the shadow, most of which the ball itself covers
 const WIDTH = 2.7; // of the shadow, in radii
 const HEIGHT = 1.2;
 const AWAY_FROM_LIGHT = 0.16; // radii to the right of the ball's middle, as the light is on the upper left

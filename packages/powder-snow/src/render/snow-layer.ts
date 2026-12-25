@@ -5,11 +5,12 @@
  */
 import { columnHeights, heightOf, isHollow, ownHeight } from '../geometry';
 import type { Settings, SnowField, Surface } from '../model';
+import { drawCrests } from './snow-crests';
 import { createSnowLight } from './snow-light';
 import { paintMovedSnow, paintSnow, shapeOf, strokeRim, type SnowBrush, type SnowShape } from './snow-paint';
 import { frontsOf, type Fronts } from './snow-front';
 import { boundsOf, snowRuns } from './snow-shape';
-import { createCanvas, createGrain, createSoftDot } from './textures';
+import { createCanvas, createGrain } from './textures';
 import type { Theme } from './theme';
 
 // ms between repaints while snow slides: 15 a second is enough for folds and grain, as the shape is drawn live.
@@ -24,6 +25,8 @@ const PADDING = 8; // px around the snow, for the rounded ends and the rim
 // px a column may change between two repaints with the light in the picture still looking right: the light is broad and
 // faint. Snow that drifts or grows stays far under it; a plough or a hit passes it many times over.
 const LIGHT_HOLDS = 3;
+// The reference shades its slopes little: most of the shape shows in the creases. This much is left of the slopes' own.
+const SLOPE_LIGHT = 0.35;
 
 interface Picture {
   canvas: HTMLCanvasElement;
@@ -128,13 +131,15 @@ export function createSnowPainter(): {
   function brushFor(theme: Theme, shading: number): SnowBrush {
     if (brush && brush.theme === theme && brush.shading === shading) return brush;
     pictures.clear();
+    const lightSlopes = createSnowLight(theme, SLOPE_LIGHT * shading);
     brush = {
       theme,
       shading,
-      dot: createSoftDot(theme.shade),
-      white: createSoftDot('#ffffff'),
       grain: createGrain(theme.shade),
-      light: createSnowLight(theme, shading),
+      light(context, runs) {
+        lightSlopes(context, runs);
+        drawCrests(context, runs, theme, shading);
+      },
     };
     return brush;
   }
@@ -153,7 +158,7 @@ export function createSnowPainter(): {
     context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
     const shape = shapeOf(runs);
     const unlit = field.awake && using.shading > 0 && moved > LIGHT_HOLDS;
-    paintSnow(context, shape, using, surface.id, unlit);
+    paintSnow(context, shape, using, unlit);
     return {
       canvas,
       x,

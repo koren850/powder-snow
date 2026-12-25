@@ -10,7 +10,7 @@ import type { Ball, Bond } from '../model';
 import type { SettledBall } from './ball';
 import { NESTLE } from './shape';
 
-const NECK = 0.55; // width of the frozen neck as a share of the smaller radius
+const NECK = 0.6; // width of the frozen neck as a share of the smaller radius
 const STRENGTH = 120000; // force per px² of neck; a hanging 9 px ball uses 40 % of its joint
 const FRESH_STRENGTH = 0.35; // share of the full strength when new
 const NESTLE_TIME = 0.4; // s for the upper ball to sink in, gently enough not to strain the fresh joint
