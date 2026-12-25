@@ -58,6 +58,9 @@ describe('wrong input', () => {
   it('names the key and what was expected', () => {
     expect(() => checkOptions('addBall', { x: NaN }, { x: 'number' })).toThrowError(/"x" expects a finite number/);
     expect(() => checkOptions('addBall', { velocity: { x: 1 } }, { velocity: 'vector' })).toThrowError(/x and y/);
+    expect(() => checkOptions('createSnow', { surfaces: ['.a'].values() }, { surfaces: 'elements' })).toThrowError(
+      /a list of them/,
+    );
     expect(() => checkOptions('createSnow', 5, {})).toThrowError(/expects an object/);
     expect(() => checkOptions('addBall', { x: undefined }, { x: 'number' })).not.toThrow();
   });
