@@ -29,6 +29,7 @@ const STILL_TIME = 0.1; // s without moving before the hand counts as still
 const PUSH_LINGER = 0.05; // s a push outlasts the last movement: a slow screen sends one sample for several steps
 const PAUSE = 0.25; // s, and
 const JUMP = 40; // px: a pointer that reappears this far away after a pause did not sweep the way there
+const FASTEST_HAND = 5000; // px/s; a pointer that jumps, as on a remote screen, must not shoot snow through the page
 const SHORTEST_SAMPLE_TIME = 1 / 240; // s: keeps the speed finite when two samples share a time
 // What the pointer throws up in a step is fine, and flies some of it far.
 const POWDER = { piece: 3, slowest: 0.25, fastest: 1 };
@@ -246,7 +247,7 @@ export class Hand {
     if (!upright) this.heading = toX > fromX ? 1 : -1;
     const { spray, steepness } = this.context.settings;
     // Only sideways movement casts snow: a stab downwards only parts it.
-    const motion = { speed: Math.abs(this.velocityX), steepness };
+    const motion = { speed: Math.min(Math.abs(this.velocityX), FASTEST_HAND), steepness };
     // One disc per snow column leaves no ridges behind.
     const discs = Math.ceil(Math.hypot(toX - fromX, toY - fromY) / CELL);
     for (let disc = 1; disc <= discs; disc++) {
