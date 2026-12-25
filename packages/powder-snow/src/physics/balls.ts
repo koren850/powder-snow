@@ -31,6 +31,7 @@ import { keepInside } from './keep-inside';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
 import { byHeight } from './shape';
+import { findSqueezed } from './squeezed';
 import { joinedWith } from './stack';
 import { Touching } from './touching';
 import { rollUp } from './track';
@@ -253,6 +254,7 @@ export class BallSet {
     this.rememberPusher();
     rollUp(this.list, scene, settings);
     this.removeFallen();
+    for (const ball of findSqueezed(this.list, scene, dt)) this.breakApart(ball, 'impact', events);
 
     const links = this.rest(dt);
     this.changeJoints(dt);

@@ -411,6 +411,10 @@ weight is not calm. Distance, not speed: a ball leaning on another on soft snow 
 without going anywhere. It wakes on a moving ball or the pointer touching it, its surface moving or going, the snow
 under it dropping by 0.5 px, wind above its resting resistance, or a settings change.
 
+A ball that stays deep inside an element for 0.25 s, because a dialog or a card came down on it, or pressed below the
+bottom of the page, is crushed. Its crumbs come out at the nearer end of that element. Where the element stands on the
+bottom of the page there is no room for them, and they are gone: nobody could see them there.
+
 ### 4.8 Wind, one field
 
 ```
@@ -776,6 +780,7 @@ middle of a pass.
 | `foot`, `carry`                | what a stack stands on, and a stack in the hand (4.6, 4.5)                            |
 | `rest`, `limits`               | support, flattening and sleep (4.7); how big and how many                             |
 | `surfaces`, `keep-inside`      | elements that move, resize or go, and a page that gets narrower (3.4)                 |
+| `squeezed`                     | balls that an element comes down on (4.7)                                             |
 | `placing`, `under-ball`        | room for a new ball; the surface and columns under one                                |
 
 | File in `air/`               | Job                                                                             |
@@ -843,7 +848,10 @@ unless the snow falls away beside it.
 The simulation is a slice, and says nothing of the snow in front of a ball. `snow-front.ts` makes that up: snow beside a
 ball stands as high in front of it, less a hollow a little deeper than the ball, which fills as snow comes to lie on the
 ball. Balls, faces, scarves and arms are drawn above that line only, and the snow is drawn up to it. So a snowman sinks
-into deep snow from below, and is gone once snow lies over it.
+into deep snow from below, and is gone once snow lies over it. The line is worked out for all balls side by side at once,
+so `out-of-snow.ts` raises it again before a single one that lies buried among them. And as a column knows only one
+underside and one top for all balls above one another, snow on the topmost would be drawn as a pillar through the air
+between them: where that air (`gap`) is more than 6 px high, only the snow under the lowest ball is drawn.
 
 Light from the upper left, the side the balls are lit from, lightens the flanks of heaps and furrows that face it and
 shades the others, and a ball shades the snow or the ball it is close above. None of this changes the physics.

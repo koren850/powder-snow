@@ -41,6 +41,15 @@ describe('snow in front of a ball', () => {
     expect(snowRound(60, 20, 20)[MIDDLE]!).toBeGreaterThan(TOP);
   });
 
+  it('does not hang down from a ball high above another, with open air between them', () => {
+    const field = createField(600, 0, 0);
+    field.ceiling.fill(4, FIRST, LAST + 1);
+    field.roof.fill(200, FIRST, LAST + 1);
+    field.gap.fill(80, FIRST, LAST + 1);
+    field.depth.fill(20, FIRST, LAST + 1);
+    expect(snowInFront(field, 'ground')![MIDDLE]).toBe(0);
+  });
+
   it('has no steps that would cut the ball along a vertical line', () => {
     const front = snowRound(50, 6);
     for (let column = FIRST; column < LAST; column++) {

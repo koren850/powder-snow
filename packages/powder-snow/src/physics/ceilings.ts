@@ -20,7 +20,7 @@ let lastCeiling = new Float64Array(0);
  */
 export function fitCeiling(surface: Surface, balls: readonly Ball[]): void {
   const field = surface.field!;
-  const { ceiling, roof } = field;
+  const { ceiling, roof, gap } = field;
   const inIt = surface.active ? balls.filter((ball) => limits(ball, surface)) : [];
   if (inIt.length === 0) {
     ceiling.fill(Infinity);
@@ -30,6 +30,7 @@ export function fitCeiling(surface: Surface, balls: readonly Ball[]): void {
   lastCeiling.set(ceiling);
   ceiling.fill(Infinity);
   roof.fill(0);
+  gap.fill(0);
   // The lowest first, so that a stack counts as one thing up to its top.
   for (const ball of inIt.sort(byHeight)) limitDepth(ball, surface);
 }
@@ -43,7 +44,7 @@ function limits(ball: Ball, surface: Surface): boolean {
 
 function limitDepth(ball: Ball, surface: Surface): void {
   const field = surface.field!;
-  const { ceiling, roof } = field;
+  const { ceiling, roof, gap } = field;
   const sole = soleOf(ball);
   const covers = !isDragged(ball);
   const [first, last] = columnsUnder(ball, surface);
@@ -54,7 +55,9 @@ function limitDepth(ball: Ball, surface: Surface): void {
     const half = Math.sqrt(ball.radius ** 2 - across ** 2);
     const top = bare - ball.y + half;
     const other = ceiling[column]! < Infinity;
-    if (!other) {
+    if (other) {
+      gap[column] = Math.max(gap[column]!, top - 2 * half - roof[column]!);
+    } else {
       const under = heightUnder(field, column) - lyingOn(field, column, lastCeiling[column]);
       ceiling[column] = Math.max(0, under, bare - (ball.y + Math.min(half, sole)));
     }

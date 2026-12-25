@@ -54,6 +54,7 @@ export interface SnowField {
   // Balls standing in the snow. Snow fills a column up to the underside of the ball; what is more lies on the ball.
   ceiling: Float64Array; // height of that underside; Infinity when free
   roof: Float64Array; // height of the ball's top there; no higher than `ceiling` if nothing can pass over
+  gap: Float64Array; // px of open air between balls one above another, all below `roof`
   flow: Float64Array; // px/s of a slide across the edge after each column, positive to the right; 0 at rest
   flux: number; // snow lifted by the wind and not yet put down, px²
   passing: Float32Array; // px²/s the wind last carried over each column, for drawing it

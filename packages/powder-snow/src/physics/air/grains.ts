@@ -21,6 +21,7 @@ const INTO_A_FACE = 6; // px below the top of the snow it meets: it came from th
 const WALL_SCATTER = 0.2; // of its speed into a side of the page that a crumb leaves with along it, at most
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
 const STILL_AT_A_FACE = 24; // px in front of a side that the wind blows against, where the air is held up
+const NO_ROOM = 4; // px between an element and the bottom of the page in which no crumb can lie
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
 const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on striking it: snow on snow grips
@@ -122,8 +123,14 @@ export function stepGrains(
     const atSide = grains.x[i]! <= 0 || grains.x[i]! >= scene.width;
     const lip = atSide ? 0 : LIP;
     const touched = scene.surfaces.find((surface) => touch(grains, i, surface, x, y, lip, settings, full)); // one at most
-    // A solid that goes on past the side of the page has no end there to slide off: the crumb goes on out of the world.
-    if (atSide && touched?.kind === 'solid') {
+    // Pushed out of an element with no room under it, a crumb would hop back up into it for ever. It is out of sight.
+    if (touched && touched.kind !== 'ground' && grains.y[i]! > scene.height - NO_ROOM && reachesDown(touched, scene)) {
+      ledger.lost += grains.area[i]!;
+      grains.area[i] = 0;
+    }
+    // What goes on past the side of the page has no end there to slide off a solid, or to come out from under it: the
+    // crumb goes on out of the world.
+    if (atSide && touched && (touched.kind === 'solid' || grains.y[i]! >= touched.y + touched.height - 1)) {
       ledger.lost += grains.area[i]!;
       grains.area[i] = 0;
     }
@@ -135,6 +142,11 @@ export function stepGrains(
       removeGrain(grains, i);
     }
   }
+}
+
+/** Whether the element comes down to the bottom of the page, or nearly. */
+function reachesDown(surface: Surface, scene: Scene): boolean {
+  return surface.y + surface.height > scene.height - NO_ROOM;
 }
 
 /**
@@ -207,15 +219,18 @@ function touch(
     const out = outsideOne(surface, x, y);
     grains.x[i] = out.x;
     grains.y[i] = out.y;
-    grains.vx[i] = 0;
+    // Under a low element there may be no room for it either: it is squeezed out at the nearer end.
+    const outwards = x < surface.x + surface.width / 2 ? -HOP_SPEED : HOP_SPEED;
+    grains.vx[i] = out.below ? outwards : 0;
     grains.vy[i] = 0;
   }
   return true;
 }
 
-function outsideOne(surface: Surface, x: number, y: number): { x: number; y: number } {
+function outsideOne(surface: Surface, x: number, y: number): { x: number; y: number; below: boolean } {
   const { normalX, normalY, distance } = closestOnRounded(surface, surface.radius, x, y);
-  return distance < 0 ? { x: x - normalX * distance, y: y - normalY * distance } : { x, y };
+  const out = Math.max(0, -distance);
+  return { x: x + normalX * out, y: y + normalY * out, below: normalY > 0 };
 }
 
 /**

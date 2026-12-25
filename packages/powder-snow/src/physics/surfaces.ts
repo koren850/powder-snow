@@ -69,6 +69,7 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
       const fresh: Surface = { ...spec, field };
       scene.surfaces.push(fresh);
       opening.push(fresh);
+      if (fresh.active) world.balls.wakeAll(); // it may have appeared over some
     }
   }
   refreshCapacity(world);

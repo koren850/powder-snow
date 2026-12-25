@@ -3,11 +3,11 @@
  * ball, under it and on it. Seen from the front, snow that is piled up to both sides of a ball also closes round it, and
  * the deeper it is, the more of the ball it hides.
  */
-import { columnHeights, lyingOn } from '../geometry';
+import { columnHeights, isHollow, lyingOn } from '../geometry';
 import { CELL, type SnowField, type Surface, type SurfaceKind } from '../model';
 
 const HOLLOW = 2.2; // half widths deep that snow lies open in front of a ball which nothing lies on: just past it
-const CLOSES = 0.2; // half widths of snow lying on the balls, on average, that fill this hollow up
+export const CLOSES = 0.2; // half widths of snow lying on the balls, on average, that fill this hollow up
 const ROUNDED = 0.3; // half widths to each side over which the edge of snow that hangs over a ball is rounded
 
 /** The snow in front of balls, by the surface it lies on; surfaces with no ball in their snow are left out. */
@@ -57,7 +57,8 @@ function closeRound(field: SnowField, kind: SurfaceKind, front: Float64Array, fi
     const across = (column - (first + last) / 2) / half;
     const hollow = HOLLOW * half * CELL * Math.sqrt(1 - across * across) * (1 - covered);
     const beside = Math.max(0, level - hollow + field.base[column]!);
-    if (lyingOn(field, column) > 0) over[column - first] = Math.max(0, front[column]! - beside);
+    if (lyingOn(field, column) > 0 && !isHollow(field, column))
+      over[column - first] = Math.max(0, front[column]! - beside);
     front[column] = beside;
   }
   if (covered === 0) return;

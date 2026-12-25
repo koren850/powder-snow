@@ -25,6 +25,7 @@ export interface SettledBall extends Ball {
   foot: Foot | null; // the two points it stands on, while it carries others
   sheltered: boolean; // held by a foot, directly or through others, so the wind has less hold on it
   balanced: boolean; // the weight frozen on it lies over its flat, so it can stand
+  squeezedFor: number; // s that it has been deep inside an element (squeezed.ts)
   swings: boolean; // in the hand, with what is frozen to it hanging below: it turns in the grip
 }
 
@@ -77,6 +78,7 @@ export function createBall(
     sheltered: false,
     balanced: true,
     fresh: false,
+    squeezedFor: 0,
     swings: false,
   };
   setBallArea(ball, area);

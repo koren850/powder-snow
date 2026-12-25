@@ -1,0 +1,64 @@
+/** What the snow hides where balls lie side by side (architecture, section 6.2). */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CELL, type Surface } from '../../src/model';
+import { createBall } from '../../src/physics/ball';
+import { areaForRadius } from '../../src/geometry';
+import { outOfSnow } from '../../src/render/out-of-snow';
+import { frontsOf } from '../../src/render/snow-front';
+import { createField } from '../../src/snow/field';
+
+let outline: [number, number][] = [];
+
+beforeEach(() => {
+  outline = [];
+  vi.stubGlobal(
+    'Path2D',
+    class {
+      moveTo = (x: number, y: number) => outline.push([x, y]);
+      lineTo = this.moveTo;
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+const GROUND = 900;
+const [BIG, SMALL] = [ballAt(250, 40), ballAt(304, 12)];
+
+/** A ball that stands on 2 px of snow. */
+function ballAt(x: number, radius: number) {
+  return createBall(1, x, GROUND - 2 - radius, areaForRadius(radius), 0, 0, 0.5);
+}
+
+/** Thin snow to the left, and a bank from the big ball on that buries the small one beside it, 50 px deep. */
+function bankOverSmall(): Surface {
+  const field = createField(600, 0, 0);
+  for (let column = 0; column < field.columns; column++) {
+    const x = (column + 0.5) * CELL;
+    const isBank = x > BIG.x + BIG.radius;
+    field.depth[column] = isBank ? 50 : 2;
+    for (const { x: middle, y, radius } of [BIG, SMALL]) {
+      if (Math.abs(x - middle) >= radius) continue;
+      const half = Math.sqrt(radius ** 2 - (x - middle) ** 2);
+      field.ceiling[column] = GROUND - y - half;
+      field.roof[column] = GROUND - y + half;
+      if (isBank) field.depth[column] = 50 - 2 * half;
+    }
+  }
+  return { id: 0, x: 0, y: GROUND, width: 600, height: 1000, radius: 0, kind: 'ground', active: true, field };
+}
+
+/** World y down to which a ball is drawn in its middle; Infinity if snow hides nothing of it. */
+function drawnTo(ball: typeof BIG): number {
+  if (!outOfSnow(ball, frontsOf([bankOverSmall()]))) return Infinity;
+  const inTheMiddle = outline.filter(([x]) => Math.abs(x - ball.x) <= CELL / 2);
+  return Math.min(...inTheMiddle.map(([, y]) => y));
+}
+
+it('hides a small ball that lies buried beside a big one', () => {
+  expect(drawnTo(SMALL)).toBeLessThan(SMALL.y - SMALL.radius);
+});
+
+it('leaves the big one beside it in view', () => {
+  expect(drawnTo(BIG)).toBeGreaterThan(BIG.y);
+});

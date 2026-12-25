@@ -25,6 +25,7 @@ export function layoutField(field: SnowField, width: number, radius: number): nu
     if (column < kept) {
       fresh.ceiling[column] = field.ceiling[column]!;
       fresh.roof[column] = field.roof[column]!;
+      fresh.gap[column] = field.gap[column]!;
     }
     const source = column < kept ? column : kept + (column - kept + 0.5) * stretch - 0.5;
     fresh.depth[column] = valueBetween(field.depth, source);

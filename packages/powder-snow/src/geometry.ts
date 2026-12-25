@@ -6,6 +6,7 @@ export const PACKING = 3; // packed ball snow is this much denser than lying sno
 // Share of its height that snow loses by being handled. Ploughed and shovelled fresh snow is 2 to 4 times as dense as
 // it lay: its crystals break and pack closer. At twice, a broken ball leaves 1.5 times what was seen of it.
 export const HANDLED_GIVE = 0.5;
+const HOLLOW_FROM = 6; // px of air between two balls from which it shows; behind less than that their edges meet
 const DUSTING = 0.2; // px of snow on a ball too thin to count; a ball settling moves the snow under it by less
 const MIN_BALL_RADIUS = 3; // px; anything smaller is a crumb
 
@@ -83,6 +84,14 @@ export function heightOf(field: SnowField, column: number): number {
   const height = ownHeight(field, column);
   const ceiling = field.ceiling[column]!; // Infinity where no ball is, which is nearly everywhere
   return height - ceiling > DUSTING ? height + Math.max(0, field.roof[column]! - ceiling) : height;
+}
+
+/**
+ * Whether open air shows between balls one above another in this column. The model lays the snow on the topmost of them
+ * straight on top of the rest: drawn like that, a few crumbs up there would stand on a pillar of snow.
+ */
+export function isHollow(field: SnowField, column: number): boolean {
+  return field.ceiling[column]! < Infinity && field.gap[column]! > HOLLOW_FROM;
 }
 
 /** `heightOf` every column. */

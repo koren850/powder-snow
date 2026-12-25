@@ -3,7 +3,7 @@
  * changed, and not at once: painting costs too much to do in every frame. Until then the current shape is drawn over
  * the old picture, so the snow moves at the display rate.
  */
-import { columnHeights, heightOf } from '../geometry';
+import { columnHeights, heightOf, isHollow, ownHeight } from '../geometry';
 import type { Settings, SnowField, Surface } from '../model';
 import { createSnowLight } from './snow-light';
 import { paintMovedSnow, paintSnow, shapeOf, strokeRim, type SnowBrush, type SnowShape } from './snow-paint';
@@ -60,15 +60,16 @@ export function between(field: SnowField, alpha: number): SnowField {
 }
 
 /** The snow as seen from the front: filled up where it closes round balls and hides them. */
-function closed(shown: SnowField, front: Float64Array): SnowField {
+function closed(shown: SnowField, front: Float64Array, now: SnowField): SnowField {
   const depth = new Float64Array(shown.columns);
-  let hides = false;
+  let differs = false;
   for (let column = 0; column < shown.columns; column++) {
-    const height = heightOf(shown, column);
-    hides ||= front[column]! > height + UNSEEN;
+    const whole = heightOf(shown, column);
+    const height = isHollow(now, column) ? Math.min(whole, ownHeight(now, column), now.ceiling[column]!) : whole;
+    differs ||= height < whole || front[column]! > height + UNSEEN;
     depth[column] = Math.max(front[column]!, height) + shown.packed[column]! * shown.give;
   }
-  return hides ? { ...shown, depth, roof: shown.ceiling } : shown;
+  return differs ? { ...shown, depth, roof: shown.ceiling } : shown;
 }
 
 function greatestMove(field: SnowField, heights: Float64Array): number {
@@ -169,7 +170,7 @@ export function createSnowPainter(): {
 
   function look(surface: Surface, front: Float64Array | undefined, alpha: number, ratio: number): Shown {
     const now = between(surface.field!, alpha);
-    const field = front ? closed(now, front) : now;
+    const field = front ? closed(now, front, surface.field!) : now;
     const last = pictures.get(surface.id);
     const picture = last?.key === keyOf(surface, ratio) ? last : undefined;
     return {

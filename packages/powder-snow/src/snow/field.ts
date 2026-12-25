@@ -37,6 +37,7 @@ export function createField(width: number, radius: number, lip = LIP): SnowField
     walled: [false, false],
     ceiling: new Float64Array(columns).fill(Infinity),
     roof: new Float64Array(columns),
+    gap: new Float64Array(columns),
     flow: new Float64Array(columns),
     flux: 0,
     passing: new Float32Array(columns),

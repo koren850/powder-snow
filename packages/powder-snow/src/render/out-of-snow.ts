@@ -1,11 +1,13 @@
 /** The part of a ball that can be seen above the snow in front of it (snow-front.ts). */
+import { heightOf, lyingOn } from '../geometry';
 import { clamp } from '../math';
 import { CELL, type Ball, type SnowField, type Surface } from '../model';
-import type { Fronts } from './snow-front';
+import { CLOSES, type Fronts } from './snow-front';
 
 /** Of a ball's radius, to each side: with all that is drawn round it, its arms reach furthest. */
 export const ROOM_FOR_ARMS = 2.5;
 const HIDDEN = 2; // px of a ball behind the snow that are not worth cutting off
+const SLACK = 1; // px by which the snow's columns may differ from the ball's own outline
 const OVERLAP = 1; // px that a ball goes on behind the edge of the snow, as that is drawn smoothed
 
 /**
@@ -14,10 +16,40 @@ const OVERLAP = 1; // px that a ball goes on behind the edge of the snow, as tha
  */
 export function outOfSnow(ball: Ball, fronts: Fronts): Path2D | null {
   if (ball.held) return null;
-  for (const [surface, heights] of fronts) {
+  for (const [surface, front] of fronts) {
+    const heights = closedOver(ball, surface, front);
     if (isHiding(ball, surface, heights)) return openAbove(ball, surface, heights);
   }
   return null;
+}
+
+/**
+ * The snow in front of balls side by side is worked out for all of them together. One that lies buried among them would
+ * show as a slice, so before it the snow stands as high as it lies there, the more so the thicker it lies on that ball.
+ */
+function closedOver(ball: Ball, surface: Surface, front: Float64Array): Float64Array {
+  const field = surface.field!;
+  const [first, last] = columnsWithin(ball.x - ball.radius, ball.x + ball.radius, surface, field);
+  const middle = Math.floor((first + last) / 2);
+  // On balls one above another the snow is not where the columns say it is.
+  const isStacked = field.roof[middle]! - field.ceiling[middle]! > 2 * ball.radius + SLACK;
+  if (isStacked || !hasNeighbour(field, first, last)) return front;
+  const onIt = Array.from({ length: last - first + 1 }, (_, index) => first + index).filter((column) => {
+    const across = surface.x + field.start + (column + 0.5) * CELL - ball.x;
+    const top = surface.y + field.base[column]! - ball.y + Math.sqrt(Math.max(0, ball.radius ** 2 - across ** 2));
+    return field.roof[column]! <= top + SLACK;
+  });
+  const lying = onIt.reduce((sum, column) => sum + lyingOn(field, column), 0) / (last - first + 1);
+  const covered = Math.min(1, lying / (CLOSES * ball.radius)) ** 2;
+  if (covered === 0) return front;
+  const closed = front.slice();
+  for (const column of onIt) closed[column]! += covered * Math.max(0, heightOf(field, column) - front[column]!);
+  return closed;
+}
+
+/** Whether another ball stands in the snow right beside these columns. */
+function hasNeighbour(field: SnowField, first: number, last: number): boolean {
+  return field.ceiling[first - 1]! < Infinity || field.ceiling[last + 1]! < Infinity;
 }
 
 /** All that is above the snow in front, round the ball. */
