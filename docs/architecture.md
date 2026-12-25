@@ -810,7 +810,7 @@ up into a ball. `listen`, `mouse`, `touch` and `session` turn browser events int
 
 Created only by growth, `startDepth`, `pile`, `cover`, `addBall`, `addSnowman` and what a steady wind brings from upwind
 (4.9). Lost only by leaving the world, `clear`, falling off an end while `pile` runs, removing an element that is out of
-sight, crumbs shut in between walls on a bare element, dropping a field that cannot be turned into crumbs, being carried on past the downwind end by a steady wind
+sight, crumbs shut in between walls on a bare element or by balls that fill the page, dropping a field that cannot be turned into crumbs, being carried on past the downwind end by a steady wind
 (4.9), or blowing onto a ground drift that is full (4.9). Every other change takes from one place exactly what it gives
 to another.
 

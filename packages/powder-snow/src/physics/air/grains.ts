@@ -23,6 +23,7 @@ const WALL_SCATTER = 0.2; // of its speed into a side of the page that a crumb l
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
 const STILL_AT_A_FACE = 24; // px in front of a side that the wind blows against, where the air is held up
 const NO_ROOM = 4; // px between an element and the bottom of the page in which no crumb can lie
+const HOP_COUNTS = 0.2; // of a turn: so many hops that a crumb which finds no room among balls has long left a normal heap
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
 const MOST_TURNS = 5; // times that what stands beside a bare element may turn a crumb back on it, before it is given up
@@ -139,7 +140,7 @@ export function stepGrains(
     // What goes on past the side of the page has no end there to slide off a solid, or to come out from under it: the
     // crumb goes on out of the world.
     const past = atSide && touched && (touched.kind === 'solid' || grains.y[i]! >= touched.y + touched.height - 1);
-    // Nor is there one between two walls on a bare element.
+    // Nor is there one between two walls on a bare element, or room where balls fill a narrow page.
     if (past || (touched && grains.age[i]! > MOST_TURNS)) {
       ledger.lost += grains.area[i]!;
       grains.area[i] = 0;
@@ -326,6 +327,7 @@ function land(grains: Grains, i: number, surface: Surface, top: number, steepnes
   grains.area[i] = left < ROUNDING_REST ? 0 : left;
   if (left < ROUNDING_REST) return;
   // Something is in the way of the rest: hop aside and try again elsewhere.
+  grains.age[i] = grains.age[i]! + HOP_COUNTS;
   grains.y[i] = top - 1;
   grains.vy[i] = -HOP_SPEED;
   grains.vx[i] = i % 2 === 0 ? HOP_SPEED : -HOP_SPEED;

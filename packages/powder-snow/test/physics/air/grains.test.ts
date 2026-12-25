@@ -214,6 +214,15 @@ describe('a crumb never hangs in the air', () => {
     expect(stepsToFall(grains, [solid(732, 324, 227, 460)], {}, 948.62477)).toBeLessThan(100);
   });
 
+  it('over a page that balls have filled from side to side', () => {
+    const floor = ground();
+    floor.field!.depth.fill(10);
+    floor.field!.ceiling.fill(10);
+    const grains = crumbs(5, 600, 800);
+    expect(fall(grains, 10, [floor]).lost).toBeCloseTo(20, 6);
+    expect(grains.count).toBe(0);
+  });
+
   it('at the side of the page that a gale holds it against', () => {
     const shelf: Surface = { ...solid(-15, 500, 100, 20), kind: 'surface', field: createField(100, 0) };
     for (let area = 1; area < 20; area++) {
