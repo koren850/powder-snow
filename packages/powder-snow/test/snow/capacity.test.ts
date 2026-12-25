@@ -21,6 +21,12 @@ describe('how deep the snow can get on an element', () => {
     expect(heightAt(surface, 320)).toBeLessThan(8);
   });
 
+  it('is nothing on an element that is hidden and has no width', () => {
+    const surface = withCapacity(box({ width: 0, height: 0, radius: 0, active: false }), { cling: 1 });
+    expect(surface.field!.cap.every((cap) => cap === 0)).toBe(true);
+    expect(applyStartDepth(surface, settings({ startDepth: 10 }))).toBe(0);
+  });
+
   it('is the same after an element above has come and gone as if it had never been there', () => {
     for (const cling of [0, 1]) {
       const surface = withCapacity(box(), { cling });

@@ -114,7 +114,7 @@ function isWalled(surface: Surface, others: readonly Surface[], side: -1 | 1): b
  * where the loaf is full. On a thing too narrow for that it is level over the middle, which makes a dome, not a point.
  */
 function shoulder(distance: number, half: number, full: number, flank: number): number {
-  if (full <= 0) return 0;
+  if (full <= 0 || half <= 0) return 0; // a hidden element has no width
   const reach = Math.min(half, (2 * full) / flank);
   const along = Math.min(distance, reach);
   return flank * along * (1 - along / (2 * reach));
