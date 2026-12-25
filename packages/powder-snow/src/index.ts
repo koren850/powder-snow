@@ -23,6 +23,21 @@ const OPTIONS: Record<keyof SnowOptions, OptionKind> = {
   zIndex: 'number',
   seed: 'number',
 };
+/**
+ * Adds snow to the page, or to one element of it, and starts it. Call it once the page has a `<body>`.
+ *
+ * ```ts
+ * const snow = createSnow({ surfaces: '.card' });
+ * snow.destroy(); // removes it again
+ * ```
+ *
+ * A number outside its range is clamped with a warning. On a server, where there is no `document`, the options are
+ * checked and the returned object does nothing.
+ *
+ * @returns The handle to change, pause or remove the snow.
+ * @throws {@link SnowError} for an unknown name, a value of the wrong kind, a bad selector, a `target` that nothing
+ * matches or that cannot show snow, a page with no body yet, or a browser that cannot draw on a canvas.
+ */
 export function createSnow(options: SnowOptions = {}): Snow {
   checkOptions('createSnow', options, OPTIONS);
   const preset = options.preset ?? 'claude-style';

@@ -1,14 +1,16 @@
 /** The one error type the library throws, and the "did you mean" hint used in its messages. */
 
+/** What went wrong, for code that handles a {@link SnowError}; the message says the same in words. */
 export type SnowErrorCode =
-  | 'target-not-found'
-  | 'invalid-selector'
+  | 'target-not-found' // nothing matches `target`, or the page has no body yet
+  | 'invalid-selector' // a `target`, `surfaces`, `solids` or `on` that is no CSS selector
   | 'unknown-option'
   | 'unknown-setting'
   | 'unknown-preset'
-  | 'invalid-value'
-  | 'no-canvas';
+  | 'invalid-value' // a value of the wrong kind, an unknown event, or a `target` that cannot show children
+  | 'no-canvas'; // the browser gives no 2d canvas
 
+/** Everything the library throws. Its message starts with "powder-snow:" and names what was wrong. */
 export class SnowError extends Error {
   readonly code: SnowErrorCode;
 

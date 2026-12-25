@@ -2,6 +2,7 @@
 import type { Settings } from './definitions';
 import type { PresetName } from './presets';
 
+/** The words for one setting, and two values that show what it does. */
 export interface SettingHelp {
   label: string; // the control's name, shown under its group heading
   short: string; // one line
@@ -10,6 +11,7 @@ export interface SettingHelp {
   high?: unknown;
 }
 
+/** By setting name, in the order of `SETTINGS`. */
 export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   amount: {
     label: 'Amount',
@@ -308,6 +310,7 @@ export const SETTING_HELP: Record<keyof Settings, SettingHelp> = {
   },
 };
 
+/** The name of each preset as a picker shows it, and one line about it. */
 export const PRESET_HELP: Record<PresetName, { label: string; short: string }> = {
   'claude-style': { label: 'Claude-style', short: 'Calm snow, after the holiday snow on claude.ai.' },
   realistic: { label: 'Realistic', short: 'A breeze, big flakes and brittle snowballs.' },

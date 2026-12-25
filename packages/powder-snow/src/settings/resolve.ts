@@ -17,7 +17,10 @@ function checkPreset(preset: unknown): PresetName {
 }
 
 /**
- * Checks a user's changes and returns a clean copy. A key set to `undefined` is left out, as if it were not there.
+ * Checks a user's changes and returns a clean copy. A key set to `undefined` is left out, as if it were not there. A
+ * number outside its range is clamped with a warning.
+ *
+ * @throws SnowError with code 'unknown-setting' or 'invalid-value'.
  */
 export function validateChanges(changes: unknown): Partial<Settings> {
   if (changes === undefined) return {};
@@ -36,7 +39,11 @@ export function validateChanges(changes: unknown): Partial<Settings> {
   return Object.fromEntries(checked) as Partial<Settings>;
 }
 
-/** The defaults, then the preset, then the user's changes. */
+/**
+ * The complete settings of a preset with `changes` on top: the defaults, then the preset, then the changes.
+ *
+ * @throws SnowError with code 'unknown-preset', 'unknown-setting' or 'invalid-value'.
+ */
 export function resolveSettings(preset: PresetName, changes?: unknown): Settings {
   const name = checkPreset(preset);
   return { ...defaults(), ...PRESETS[name], ...validateChanges(changes) };

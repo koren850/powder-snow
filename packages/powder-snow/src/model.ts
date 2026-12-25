@@ -218,6 +218,10 @@ export interface Ledger {
   lost: number;
 }
 
+/**
+ * Why a ball broke: 'impact' is a hard hit, or an element that came down on it; 'size' is one over `maxRadius`;
+ * 'limit' is one more than `maxBalls`.
+ */
 export type BreakReason = 'impact' | 'size' | 'limit';
 
 export type WorldEvent =

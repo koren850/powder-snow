@@ -1,7 +1,10 @@
 /** Looks up the elements that take part (architecture, section 2.4). */
 import { SnowError } from '../errors';
 
-/** A CSS selector, an element, or a list of both, such as what `querySelectorAll` returns. */
+/**
+ * A CSS selector, an element, or a list of both, such as what `querySelectorAll` returns. A selector takes every element
+ * it matches, now or later; an element is used as given.
+ */
 export type ElementList = string | Element | Iterable<string | Element>;
 
 export type ElementKind = 'surface' | 'solid';
