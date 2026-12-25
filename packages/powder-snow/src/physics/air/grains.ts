@@ -28,7 +28,10 @@ const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
 const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on striking it: snow on snow grips
 const BALL_REBOUND = 0.3; // of the speed into it: a small splash back, far from a bounce
 const STRUCK = 300; // px/s into a ball from which each crumb comes off in its own way, up to twice as fast
-const SLIP_SPEED = 45; // px/s against a ball under which a crumb no longer glances off it
+const SLIP_SPEED = 45; // px/s against a ball under which a crumb no longer glances off it,
+// or this many times the speed that weight and wind give it in a step: pressed against a ball, a crumb is never slower
+// than 1.5 times that, and under a heavy gravity or in a gale it would hang there for ever.
+const SLIP_PUSH = 1.8;
 const SLIP_IN = 1.5; // px inside the outline, past the half px of slack that still counts as outside
 
 /** How snow that leaves the ground breaks up: into crumbs of about `piece` px², at most `most` of them. */
@@ -112,12 +115,14 @@ export function stepGrains(
     const own = kind === GRAIN.spray ? blend : blend * clamp(Math.sqrt(FINE_AREA / grains.area[i]!), 0.25, 2);
     const wind = air.speedAt(x, y);
     const held = scene.surfaces.some((surface) => isHeldUp(surface, x, y, wind));
-    grains.vx[i] = grains.vx[i]! + ((held ? 0 : wind) - grains.vx[i]!) * own;
-    grains.vy[i] = grains.vy[i]! * (1 - own) + fall;
+    const pushX = ((held ? 0 : wind) - grains.vx[i]!) * own;
+    const pushY = fall - grains.vy[i]! * own;
+    grains.vx[i] = grains.vx[i]! + pushX;
+    grains.vy[i] = grains.vy[i]! + pushY;
     grains.x[i] = x + grains.vx[i]! * time;
     grains.y[i] = y + grains.vy[i]! * time;
     keepBetweenWalls(grains, i, scene.width);
-    meetBalls(grains, i, balls, x, y);
+    meetBalls(grains, i, balls, x, y, Math.max(SLIP_SPEED, SLIP_PUSH * Math.hypot(pushX, pushY)));
 
     // One at the side of the page is in the gap beside an element that ends there, and falls through it. Caught by the
     // snow that hangs past that end, it would slide off again for ever.
@@ -239,7 +244,14 @@ function outsideOne(surface: Surface, x: number, y: number): { x: number; y: num
  * Stops crumb `i`, which has just flown from (fromX, fromY), at the outline of a ball it flew into from outside, so
  * that it glances off and slides round. One that started inside, as snow a rolling ball throws up can, flies out.
  */
-function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: number, fromY: number): void {
+function meetBalls(
+  grains: Grains,
+  i: number,
+  balls: readonly Ball[],
+  fromX: number,
+  fromY: number,
+  slipSpeed: number,
+): void {
   for (const ball of balls) {
     // Seen from the ball: one that sways or falls into a crumb meets it as surely as the other way round.
     const startX = fromX - ball.previousX;
@@ -279,7 +291,7 @@ function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: num
     grains.vy[i] = ball.vy + speedY * BALL_DRAG - off * normalY;
     // A crumb this slow would hang balanced on a crown, or in the neck between two balls. It slips past in front
     // instead: put just inside the outline, it is no longer flying in from outside, so this ball lets it fall.
-    if (Math.hypot(grains.vx[i]! - ball.vx, grains.vy[i]! - ball.vy) < SLIP_SPEED) {
+    if (Math.hypot(grains.vx[i]! - ball.vx, grains.vy[i]! - ball.vy) < slipSpeed) {
       grains.x[i] = ball.x + normalX * (radius - SLIP_IN);
       grains.y[i] = ball.y + normalY * (radius - SLIP_IN);
     }
@@ -307,7 +319,8 @@ function keepBetweenWalls(grains: Grains, i: number, width: number): void {
   if (x >= 0 && x <= width) return;
   grains.x[i] = x < 0 ? 0 : width;
   // Thrown back, it would circle between the wall and an element beside it. Stopped dead, all that hit the wall would
-  // come down it in step, as one straight line.
-  grains.vy[i] = grains.vy[i]! + WALL_SCATTER * Math.abs(grains.vx[i]!) * (2 * chanceOf(grains.area[i]!) - 1);
+  // come down it in step, as one straight line. Only as it arrives: a gale that holds it there would hold it up too.
+  if (grains.x[i] !== grains.previousX[i])
+    grains.vy[i] = grains.vy[i]! + WALL_SCATTER * Math.abs(grains.vx[i]!) * (2 * chanceOf(grains.area[i]!) - 1);
   grains.vx[i] = 0;
 }

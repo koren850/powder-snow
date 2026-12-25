@@ -3,7 +3,7 @@ import type { Grains, Ledger, Scene, Settings, Surface } from '../../../src/mode
 import { createRandom } from '../../../src/math';
 import { GRAIN } from '../../../src/model';
 import { createGrains, emitGrain, sprayGrains, stepGrains } from '../../../src/physics/air/grains';
-import { topAt, totalArea } from '../../../src/snow/field';
+import { createField, topAt, totalArea } from '../../../src/snow/field';
 import { ball, box, ground, settings, solid, VIEW, windWith } from './scene';
 
 const STEP = 1 / 60;
@@ -162,6 +162,23 @@ describe('crumbs', () => {
 });
 
 describe('a crumb never hangs in the air', () => {
+  it.each([{ gravity: 3 }, { wind: 300, storm: 1, airDrag: 20, gustiness: 0 }])(
+    'against a ball, with %o',
+    (changes) => {
+      const snowball = ball(400, 300, 14);
+      const wind = windWith(changes);
+      const scene: Scene = { surfaces: [], width: VIEW.width, height: VIEW.height };
+      const grains = createGrains(30);
+      for (let turn = -1.4; turn < 1.4; turn += 0.1) {
+        emitGrain(grains, 400 + 15 * Math.sin(turn), 300 - 15 * Math.cos(turn), 0, 0, 5);
+      }
+      for (let step = 0; step < 15 / STEP; step++) {
+        stepGrains(grains, STEP, wind, scene, settings(changes), { created: 0, lost: 0 }, [snowball]);
+      }
+      expect(grains.count).toBe(0);
+    },
+  );
+
   it('beside an element whose right side lies between two pixels', () => {
     for (const width of [200, 200.2, 206.479]) {
       const grains = createGrains(1);
@@ -174,6 +191,16 @@ describe('a crumb never hangs in the air', () => {
     const grains = createGrains(1);
     emitGrain(grains, 940, 300, 60, 0, 5);
     expect(stepsToFall(grains, [solid(732, 324, 227, 460)], {}, 948.62477)).toBeLessThan(100);
+  });
+
+  it('at the side of the page that a gale holds it against', () => {
+    const shelf: Surface = { ...solid(-15, 500, 100, 20), kind: 'surface', field: createField(100, 0) };
+    for (let area = 1; area < 20; area++) {
+      const grains = createGrains(1);
+      emitGrain(grains, 2, 400, 0, 0, area, GRAIN.fine);
+      const gale = { wind: -300, storm: 1, airDrag: 20, gustiness: 0 };
+      expect(stepsToFall(grains, [shelf], gale)).toBeLessThan(600);
+    }
   });
 });
 
