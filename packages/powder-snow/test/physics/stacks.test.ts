@@ -284,7 +284,7 @@ describe('a page or box that gets narrower', () => {
     expect(Math.abs(low.y - loose.y - apart)).toBeLessThan(3);
   });
 
-  it('leaves a snowman in the hand where the hand holds it', () => {
+  it('does not move a snowman that is held by its base', () => {
     const { world, fit, bases } = row('claude-style', 0);
     const held = bases[2]!;
     const mouse = hand(world);

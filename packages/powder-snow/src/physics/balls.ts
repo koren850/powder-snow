@@ -180,7 +180,6 @@ export class BallSet {
         done.add(one);
         one.y -= rise;
         one.previousY -= rise;
-        one.restLine -= rise;
         for (const point of one.foot?.points ?? []) point.level -= rise;
       }
     }
