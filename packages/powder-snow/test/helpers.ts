@@ -13,8 +13,8 @@ const BOX: SurfaceSpec = { id: 1, x: 320, y: 400, width: 656, height: 100, radiu
 const SEED = 1;
 
 /** A page with one box and the ground, with no falling flakes unless `changes` asks for them. */
-export function makeWorld(changes?: Partial<Settings>): World {
-  const world = new World(resolveSettings('claude-style', { amount: 0, ...changes }), SEED);
+export function makeWorld(changes?: Partial<Settings>, seed = SEED): World {
+  const world = new World(resolveSettings('claude-style', { amount: 0, ...changes }), seed);
   world.view = { x: 0, y: 0, ...PAGE };
   world.resize(PAGE.width, PAGE.height, true);
   world.setSurfaces([{ ...BOX }]);

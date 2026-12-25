@@ -6,8 +6,10 @@ import { columnX, LIP, markChanged } from './field';
 import { FLANK, hangOf } from './repose';
 
 export const SURFACE_DEPTH = 85; // px; gives the measured 57 to 90 px on the message box
-const SURFACE_SWELL = 0.18; // the two or three low swells seen along the box
-const SURFACE_SWELL_LENGTH = 170; // px between those swells
+const SURFACE_SWELL = 0.14; // the two or three low swells seen along the box
+const SURFACE_SWELL_LENGTH = 210; // px from one of those swells to the next
+const SWELL_WANDERS = 0.2; // of that length, by which a crest lies off its even place
+const LOWEST_SWELL = 0.6; // of the height of the highest swells, so that no two are alike
 const END_TAPER = 40; // px from each end over which snow gathers later than in the middle
 // px; how much later: snow D px deep in the open is D² / (D + LATE) deep at the very end, where it slips off for as long
 // as there is no pile beside it to hang on to. Gives the measured bare ends of the first minute and full ends later.
@@ -23,6 +25,7 @@ const MIN_ROOM = 4; // px under another element that snow needs before it gather
 // that limit, 11 degrees, so that the edge of the element never shows as a step in the snow below.
 const SHELTER = 0.2;
 const SHELTER_SWELL = 0.2; // of the free height that the wind leaves open here and there, so that hills go on under it
+const SHELTER_SWELL_LENGTH = 170; // px between those places
 const MIDDLE_WANDERS = 0.12; // of the page's width, by which the lowest part of the ground can lie off the middle
 // Frozen snow builds a loaf with a full shoulder. Measured board caps are 43 to 96 % as deep as the snow on flat
 // ground for boards 1 to 16 cm wide (FFPRI), so a cap is about as deep as a narrow thing is wide.
@@ -53,16 +56,26 @@ export function setCapacity(
       const hill = GROUND_DEPTH * settings.groundDepth * valley(x / surface.width, swellSeed) * swell;
       open = Math.min(hill, GROUND_SHARE * contentHeight);
     } else {
-      const swell = 1 + SURFACE_SWELL * noise(swellSeed, x / SURFACE_SWELL_LENGTH);
+      const swell = 1 + SURFACE_SWELL * swellAt(swellSeed, x / SURFACE_SWELL_LENGTH);
       open = SURFACE_DEPTH * settings.surfaceDepth * swell;
       if (settings.cling > 0) open = shoulder(distance, surface.width / 2, open, flank);
     }
     const loaf = settings.cling > 0 && surface.kind !== 'ground';
-    const above = field.room[column]! * (1 - SHELTER_SWELL * (0.5 + 0.5 * noise(swellSeed, x / SURFACE_SWELL_LENGTH)));
+    const above = field.room[column]! * (1 - SHELTER_SWELL * (0.5 + 0.5 * noise(swellSeed, x / SHELTER_SWELL_LENGTH)));
     field.room[column] = loaf ? above : Math.min(above, flank * distance + hangOf(field, column, settings.steepness));
     field.late[column] = surface.kind === 'ground' || loaf ? 0 : LATE * (1 - smoothstep(0, END_TAPER, distance));
     field.cap[column] = distance > 0 ? lying(field, column, open) : 0;
   }
+}
+
+/**
+ * Low swells, -1..1, with one crest for about every 1 of `along`. Waves and not plain noise, which often runs level or
+ * one way for the whole length of a box.
+ */
+function swellAt(seed: number, along: number): number {
+  const shift = 0.5 * noise(seed, 0.5) + SWELL_WANDERS * noise(seed + 1, along);
+  const size = LOWEST_SWELL + (1 - LOWEST_SWELL) * (0.5 + 0.5 * noise(seed + 2, along));
+  return size * Math.sin(2 * Math.PI * (along + shift));
 }
 
 /** How deep the ground's snow is across the page, from 0.6 in the low part to about 1.2 at the sides. */

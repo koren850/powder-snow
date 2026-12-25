@@ -574,7 +574,8 @@ both times growth · (1 + 2 · storm)
 The ground gives 19, 90, 150 and 190 px at 5, 15, 25 and 35 minutes after it starts, inside the measured ranges.
 
 - The law runs on the depth that would lie in the open, `cap = 85 · surfaceDepth · swell` on elements, with
-  `swell = 1 + 0.18 · noise(x / 170)`, and what lies in a column follows from it (`lying`), without a corner:
+  `swell = 1 + 0.14 · size · sin(2π (x / 210 + shift))`, where slow noise moves each crest a little off its even place and
+  makes some higher than others. What lies in a column follows from it (`lying`), without a corner:
   - Over the last 40 px snow gathers later: `D² / (D + late)`, with `late` rising to 150 px at the very end, where the
     snow slips off until there is a pile beside it to hang on to.
   - It comes up to `room` softly. From an element's end `room` rises `0.77 · steepness` px per px, or growth would slide

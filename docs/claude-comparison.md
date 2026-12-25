@@ -17,6 +17,7 @@ numbers for powder-snow below come from running its simulation with a box of the
 | after 91 s                                                                | 18 to 26 px              | 22 to 26 px                    |
 | after about 6.5 minutes                                                   | 37 to 57 px              | 41 to 57 px                    |
 | after about 21 minutes                                                    | 54 to 87 px              | 47 to 76 px                    |
+| Swells along the top of the box                                           | two or three             | two or three                   |
 | Ground starts to gather                                                   | between 5 and 10 minutes | first pixel at about 8 minutes |
 | Ball of 28 px after the pointer jumps: way left after 42, 75, 108, 176 ms | 59, 30, 13, 1 %          | 63, 33, 16, 3 %                |
 | The same, ball of 40 px                                                   | 71, 46, 26, 6 %          | 74, 48, 28, 9 %                |
@@ -30,8 +31,6 @@ numbers for powder-snow below come from running its simulation with a box of the
   claude.ai); a 280 px pass builds one about 54 px high. Beyond that the pointer can carry no more, and some of the snow
   stays behind it in the track. How claude.ai's snow behaves on so long a push was not measured.
 - **The ends of a pile** hang over the corners as a soft lip that ends in a small rounded point.
-- **Swells.** The top of a pile on the box is one broad mound with faint swells in it; claude.ai shows two or three low
-  ones.
 - **Buried balls.** Snow that rises above a ball runs over it and buries it. On claude.ai this was not measured.
 - **A broken ball** comes apart into lumps up to 10 px across and crumbs, with a faint puff of powder. On claude.ai it
   breaks into crumbs; whether it also leaves lumps or a puff was not measured. Nor was the heap: ours is about

@@ -61,7 +61,11 @@ describe('snow against the side of the page', () => {
   });
 
   it.each([0, 4, 14, 24, 40])('is not thrown back onto a box %i px from it, to stand there as a needle', (x) => {
-    const world = makeWorld();
+    for (const seed of [1, 2, 3, 4]) expectNoNeedle(x, seed);
+  });
+
+  function expectNoNeedle(x: number, seed: number): void {
+    const world = makeWorld({}, seed);
     world.setSurfaces([{ id: 1, x, y: 400, width: 300, height: 110, radius: 20, kind: 'surface', active: true }]);
     world.pile(13);
     world.setSettings({ ...world.settings, growth: 0 });
@@ -75,15 +79,21 @@ describe('snow against the side of the page', () => {
       pointer.move(x + 280 - (270 * step) / 36, 392, STEP);
       tallest = Math.max(tallest, ...ownHeights(field!));
     }
-    for (let step = 0; step < 180; step++) {
-      world.step();
-      tallest = Math.max(tallest, ...ownHeights(field!));
-    }
+    const settle = (steps: number) => {
+      for (let step = 0; step < steps; step++) {
+        world.step();
+        tallest = Math.max(tallest, ...ownHeights(field!));
+      }
+    };
+    const inTheAir = () => world.grains.y.subarray(0, world.grains.count).filter((height) => height < 510).length;
+    settle(180);
+    // A late slide sheds up to 9 crumbs. Going round, there were 78 and more.
+    expect(inTheAir()).toBeLessThan(20);
+    settle(420);
+    expect(inTheAir()).toBe(0);
     // Up to 949 px: crumbs went round between the wall and the end of the box, up on the heap each time.
     expect(tallest).toBeLessThan(120);
-    const { count, y } = world.grains;
-    expect(y.subarray(0, count).filter((height) => height < 510)).toHaveLength(0);
-  });
+  }
 
   it('never shoots up as a needle when balls burst there', () => {
     const world = makeWorld({ startDepth: 60, growth: 0 });

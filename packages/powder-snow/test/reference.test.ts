@@ -234,13 +234,9 @@ describe('snow on the message box, as the page stays open', () => {
   }
   const crests = [1, 2, 3, 4, 5, 6, 7, 8].map(swells);
 
-  it.fails('MISS, now one dome on 6 of 8 seeds: has two or three broad swells along the top', () => {
-    within(median(crests), 2, 3);
-  });
-
-  it('has at least one broad swell and never more than three', () => {
-    within(Math.min(...crests), 1, 3);
-    within(Math.max(...crests), 1, 3);
+  it('has two or three broad swells along the top', () => {
+    within(Math.min(...crests), 2, 3);
+    within(Math.max(...crests), 2, 3);
   });
 });
 
