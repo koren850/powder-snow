@@ -109,6 +109,7 @@ export class BallSet {
     this.updateLoad();
     this.snowmen.forget(ball);
     this.joints.forgive(ball);
+    this.touching.forget(ball);
     this.list.splice(index, 1);
     this.lowestFirst.splice(this.lowestFirst.indexOf(ball as SettledBall), 1);
   }
@@ -427,8 +428,7 @@ export class BallSet {
   private rest(dt: number): Link[] {
     const { list, count } = this.touching;
     this.sortLowestFirst();
-    // Contacts may still name a ball that broke in the last substep.
-    const links = findLinks(list, count, this.bonds).filter(({ upper, lower }) => this.has(upper) && this.has(lower));
+    const links = findLinks(list, count, this.bonds);
     findSupport(this.lowestFirst, list, count, links);
     settle(this.list, links, dt);
     return links;

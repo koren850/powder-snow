@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createBond } from '../../src/physics/bonds';
 import { Joints } from '../../src/physics/joints';
 import { fallAsleep, findSupport } from '../../src/physics/rest';
+import { STEP } from '../../src/model';
 import type { SettledBall } from '../../src/physics/ball';
 import type { Contact } from '../../src/physics/solver';
 import { makeWorld, run } from '../helpers';
@@ -34,6 +35,24 @@ describe('a bouncy ball under heavy gravity', () => {
       expect(one.asleep).toBe(true);
     });
   }
+});
+
+describe('two balls crushed at once', () => {
+  it('are not frozen together as they go', () => {
+    for (let wait = 5; wait < 16; wait++) {
+      const world = makeWorld({ growth: 0, stickiness: 0 });
+      ball(world, 200, 885, 14);
+      ball(world, 200, 885 - 24, 10);
+      // A card comes down over both, and they begin to stick just before they give way.
+      const card = { id: 1, x: 0, y: 600, width: 400, height: 300, radius: 0, active: true };
+      world.setSurfaces([{ ...card, kind: 'solid' }]);
+      run(world, wait * STEP);
+      world.setSettings({ ...world.settings, stickiness: 1 });
+      run(world, 1);
+      expect(world.balls.list).toHaveLength(0);
+      expect(world.balls.bonds).toHaveLength(0);
+    }
+  });
 });
 
 describe('a still ball that only leans on another', () => {

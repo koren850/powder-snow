@@ -92,10 +92,19 @@ export class Touching {
   /** Two joined balls are held by their joint alone; friction between them would fight it. */
   private dropJoined(bonds: readonly Bond[]): void {
     const joined = new Set(bonds.map((bond) => pairKey(bond.a, bond.b)));
+    this.drop(({ a, b }) => b !== null && joined.has(pairKey(a, b)));
+  }
+
+  /** Leaves out a ball that is gone, or it could still freeze to another. */
+  forget(ball: Ball): void {
+    this.drop(({ a, b }) => a === ball || b === ball);
+  }
+
+  private drop(matches: (contact: Contact) => boolean): void {
     let kept = 0;
     for (let i = 0; i < this.count; i++) {
       const contact = this.list[i]!;
-      if (contact.b && joined.has(pairKey(contact.a, contact.b))) continue;
+      if (matches(contact)) continue;
       this.list[i] = this.list[kept]!;
       this.list[kept++] = contact;
     }
