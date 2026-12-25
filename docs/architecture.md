@@ -239,7 +239,8 @@ A lump at rest never rises: snow that lands on it buries it, and it is drawn beh
 goes away, it falls on. After 2 to 4.5 s, each in its own time, it slumps: its radius falls to a third in 1.5 s, and its
 snow goes about its own width to each side. Pieces turn at 1 to 3 rad/s in the air, a rolling lump at up to 6.
 
-A crumb slides off a solid at the nearer end. Where the solid goes on past the side of the page there is none, and the
+A crumb slides off a solid at the nearer end, over the next ones of a row and back from a taller one beside it; between
+two taller ones it is given up. Where the solid goes on past the side of the page there is none, and the
 crumb leaves the world.
 
 At a side of the page a crumb loses its sideways speed. One that comes down there beside an element ending at that side
@@ -809,7 +810,7 @@ up into a ball. `listen`, `mouse`, `touch` and `session` turn browser events int
 
 Created only by growth, `startDepth`, `pile`, `cover`, `addBall`, `addSnowman` and what a steady wind brings from upwind
 (4.9). Lost only by leaving the world, `clear`, falling off an end while `pile` runs, removing an element that is out of
-sight, dropping a field that cannot be turned into crumbs, being carried on past the downwind end by a steady wind
+sight, crumbs shut in between walls on a bare element, dropping a field that cannot be turned into crumbs, being carried on past the downwind end by a steady wind
 (4.9), or blowing onto a ground drift that is full (4.9). Every other change takes from one place exactly what it gives
 to another.
 

@@ -25,6 +25,7 @@ const STILL_AT_A_FACE = 24; // px in front of a side that the wind blows against
 const NO_ROOM = 4; // px between an element and the bottom of the page in which no crumb can lie
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
+const MOST_TURNS = 5; // times that what stands beside a bare element may turn a crumb back on it, before it is given up
 const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on striking it: snow on snow grips
 const BALL_REBOUND = 0.3; // of the speed into it: a small splash back, far from a bounce
 const STRUCK = 300; // px/s into a ball from which each crumb comes off in its own way, up to twice as fast
@@ -137,7 +138,9 @@ export function stepGrains(
     }
     // What goes on past the side of the page has no end there to slide off a solid, or to come out from under it: the
     // crumb goes on out of the world.
-    if (atSide && touched && (touched.kind === 'solid' || grains.y[i]! >= touched.y + touched.height - 1)) {
+    const past = atSide && touched && (touched.kind === 'solid' || grains.y[i]! >= touched.y + touched.height - 1);
+    // Nor is there one between two walls on a bare element.
+    if (past || (touched && grains.age[i]! > MOST_TURNS)) {
       ledger.lost += grains.area[i]!;
       grains.area[i] = 0;
     }
@@ -211,13 +214,13 @@ function touch(
   const within = x > surface.x && x < surface.x + surface.width;
   if (surface.kind === 'ground' || !within || y <= face || y >= surface.y + surface.height) return false;
 
-  if (fromX <= surface.x || fromX >= surface.x + surface.width) {
+  // Of this one, or of the one before it in a row: it has fallen for two steps at most, the second where it was stopped.
+  const wasOnTop = fromAbove && fromY > face - 1 && grains.vy[i]! < 2.5 * GRAVITY * settings.gravity * STEP;
+  if (!wasOnTop && (fromX <= surface.x || fromX >= surface.x + surface.width)) {
     grains.x[i] = fromX <= surface.x ? surface.x - CLEAR : surface.x + surface.width + CLEAR; // it flew into a side
     grains.vx[i] = 0;
   } else if (fromAbove) {
-    grains.y[i] = face; // only a solid gets here: it came down where no snow can lie
-    grains.vy[i] = 0;
-    grains.vx[i] = x < surface.x + surface.width / 2 ? -SLIDE_SPEED : SLIDE_SPEED;
+    slideOff(grains, i, surface, face, wasOnTop);
   } else if (fromY >= surface.y + surface.height) {
     grains.y[i] = fromY; // it rose into the underside
     grains.vy[i] = 0;
@@ -232,6 +235,20 @@ function touch(
     grains.vy[i] = 0;
   }
   return true;
+}
+
+/** Only a solid needs it: crumb `i` is on it, where no snow can lie, and goes to the nearer end. */
+function slideOff(grains: Grains, i: number, surface: Surface, face: number, wasOnTop: boolean): void {
+  const nearer = grains.x[i]! < surface.x + surface.width / 2 ? -1 : 1;
+  const speed = grains.vx[i]!;
+  // Once under way it keeps going: in a row, the nearer end of the next element is the one it has just come over. What a
+  // taller one beside this has stopped turns round.
+  const stopped = wasOnTop && Math.abs(speed) < SLIDE_SPEED / 2;
+  if (stopped) grains.age[i] = grains.age[i]! + 1;
+  const way = stopped ? -nearer : wasOnTop ? Math.sign(speed) : nearer;
+  grains.y[i] = face;
+  grains.vy[i] = 0;
+  grains.vx[i] = way * SLIDE_SPEED;
 }
 
 function outsideOne(surface: Surface, x: number, y: number): { x: number; y: number; below: boolean } {

@@ -187,6 +187,27 @@ describe('a crumb never hangs in the air', () => {
     }
   });
 
+  it('on a row of bare elements, but slides over all of them to the ground', () => {
+    const floor = ground();
+    const row = [400, 500, 600].map((x) => solid(x, 500, 100, 20));
+    const grains = crumbs(200, 450, 450);
+    fall(grains, 8, [floor, ...row]);
+    expect(grains.count).toBe(0);
+    expect(totalArea(floor.field!)).toBeCloseTo(800, 6);
+  });
+
+  it('on a bare element beside a taller one, but turns round; and between two of them it is lost', () => {
+    const [low, right, left] = [solid(400, 500, 100, 20), solid(500, 300, 100, 220), solid(300, 300, 100, 220)];
+    const floor = ground();
+    const grains = crumbs(20, 470, 450);
+    fall(grains, 8, [floor, low, right]);
+    expect(grains.count).toBe(0);
+    expect(totalArea(floor.field!)).toBeCloseTo(80, 6);
+
+    const shut = crumbs(20, 470, 450);
+    expect(fall(shut, 20, [floor, low, right, left]).lost).toBeCloseTo(80, 6);
+  });
+
   it('at the right side of a page of a fractional width', () => {
     const grains = createGrains(1);
     emitGrain(grains, 940, 300, 60, 0, 5);
