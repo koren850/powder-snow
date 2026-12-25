@@ -61,7 +61,7 @@ describe('copied code, on an empty page', () => {
     writeCode({ preset, settings: {}, hasSurfaces: true, hasSolids: false });
 
   it('says how to install and starts as the playground does', () => {
-    expect(code('claude-style')).toContain('npm install powder-snow');
+    expect(code('claude-style')).toContain('https://github.com/koren850/powder-snow#install');
     expect(code('claude-style')).toContain(`snow.cover(${ARRIVAL_DEPTH});`);
     expect(code('claude-style')).toContain('snow.addSnowman(');
   });

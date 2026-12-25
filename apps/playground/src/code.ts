@@ -28,7 +28,7 @@ function arrival(settings: Settings): string[] {
 }
 
 export function writeCode({ preset, settings, hasSurfaces, hasSolids }: CodeState): string {
-  const lines = ['// Install first: npm install powder-snow', "import { createSnow } from 'powder-snow';", ''];
+  const lines = ['// Install first: https://github.com/koren850/powder-snow#install', "import { createSnow } from 'powder-snow';", ''];
   lines.push('const snow = createSnow({');
   if (hasSurfaces) lines.push('  // Snow lands on these, and balls hit them.', `  surfaces: '.${SURFACE_CLASS}',`);
   if (hasSolids) lines.push('  // Balls hit these, but no snow gathers.', `  solids: '.${SOLID_CLASS}',`);

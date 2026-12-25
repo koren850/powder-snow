@@ -8,24 +8,124 @@ snowmen.
 Recreates the holiday snow on claude.ai, designed by Anthropic. Unofficial, not affiliated with or endorsed by
 Anthropic.
 
+**Contents:** [Install](#install) · [Your first snow](#your-first-snow) · [Without a build step](#without-a-build-step) ·
+[What takes part](#choose-what-takes-part) · [Presets](#presets) · [Settings](#settings) ·
+[Change things while it runs](#change-things-while-it-runs) · [Events](#events) · [React](#react) ·
+[Accessibility](#accessibility-and-reduced-motion) · [Problems](#when-something-does-not-work) ·
+[Playground](#playground)
+
 ## Install
 
+powder-snow is not on npm yet. Until it is, build the package from this repository, with Node 22.18 or newer (or 24.11
+or newer):
+
 ```sh
-npm install powder-snow
+git clone https://github.com/koren850/powder-snow.git
+cd powder-snow
+npm install
+npm pack --workspace powder-snow
 ```
+
+That builds the library and writes `powder-snow-0.1.0.tgz` in the folder you are in. Then, in your own project:
+
+```sh
+npm install ../powder-snow/powder-snow-0.1.0.tgz
+```
+
+Change `../powder-snow` if you cloned it somewhere else. From here on it is a normal package: `import` it as below.
+
+## Your first snow
+
+A whole page from nothing, with [Vite](https://vite.dev). Next to the `powder-snow` folder:
+
+```sh
+mkdir snowy-page
+cd snowy-page
+npm init -y
+npm install ../powder-snow/powder-snow-0.1.0.tgz
+npm install --save-dev vite
+```
+
+`index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Snowy page</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #262624;
+        color: white;
+        font-family: system-ui, sans-serif;
+      }
+      .card {
+        width: 320px;
+        margin: 0 auto;
+        padding: 32px;
+        border-radius: 16px;
+        background: #3a3a37;
+        position: relative;
+        top: 240px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">Snow piles up on me</div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
+```
+
+`main.js`:
 
 ```js
 import { createSnow } from 'powder-snow';
 
-const snow = createSnow({ surfaces: '.card' }); // snow piles up on these
+const snow = createSnow({ surfaces: '.card' }); // snow piles up on every .card
+snow.cover(30); // start with about 30 px of snow instead of none
+snow.addSnowman({ on: '.card' });
 ```
 
-Change `.card` to a selector for boxes on your own page. Call it once the page has a `<body>`. It adds one canvas that
-lets clicks through. Move the pointer through lying snow to push it; press and hold in it to make a ball.
+Run `npx vite` and open the address it prints. You see flakes falling, snow on the card and a little snowman on it.
 
-The default, `claude-style`, is calm and starts bare: the first snow shows on an element after about 17 seconds, and
-on the bottom of the page after about 8 minutes. To have snow there at once, use `settings: { startDepth: 20 }` or
-`snow.pile(10)` (as if 10 minutes had passed).
+- **Push it:** move the pointer through the lying snow.
+- **Make a ball:** press and hold in the snow, then drag. The ball grows as it rolls.
+- **Build a snowman:** put a ball on another one, and a third on top.
+
+Without `cover`, the default preset is calm and starts bare: the first snow shows on an element after about 17 seconds,
+and on the bottom of the page after about 8 minutes.
+
+On your own page, change `.card` to a selector for your own boxes, and call `createSnow` once the page has a `<body>`.
+It adds one canvas that lets clicks through. Leave some room above the boxes for the snow.
+
+## Without a build step
+
+The build also makes one file for a plain `<script>` tag. After the steps under [Install](#install) it is
+`packages/powder-snow/dist/powder-snow.global.js`. Copy it next to your page:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Snowy page</title>
+  </head>
+  <body style="background: #262624; color: white">
+    <div class="card" style="margin: 200px auto; width: 300px; height: 80px; border: 1px solid">Hello</div>
+    <script src="./powder-snow.global.js"></script>
+    <script>
+      PowderSnow.createSnow({ surfaces: '.card', settings: { startDepth: 20 } });
+    </script>
+  </body>
+</html>
+```
+
+Open the page in a browser; it needs no server. The script sets `window.PowderSnow`, with `createSnow` and
+`PRESET_NAMES`.
 
 ## Choose what takes part
 
@@ -70,6 +170,30 @@ const snow = createSnow({ preset: 'blizzard', settings: { wind: 80 } }); // your
 | `bouncy`                 | Pink snowballs like rubber, and nothing sticks |
 | `quiet`                  | A background only: not touchable, very light   |
 
+## Settings
+
+Settings change a preset. Give them when you create the snow, or later with `snow.set`:
+
+```js
+import { createSnow } from 'powder-snow';
+
+const snow = createSnow({
+  surfaces: '.card',
+  settings: {
+    amount: 2, // twice as many flakes
+    startDepth: 20, // px of snow that lies there from the start
+    wind: 60, // px/s, to the right; negative blows to the left
+    stickiness: 2, // snowmen hold together better
+    snowColor: '#eef4ff',
+  },
+});
+```
+
+There are over thirty, from `gravity` to `emoji`. All of them, with their range and default, are in
+[docs/settings.md](docs/settings.md). A number outside its range is clamped with a warning. A misspelt name throws a
+`SnowError` that suggests the closest one. The [playground](#playground) has a slider for each and writes the code for
+you.
+
 ## Change things while it runs
 
 ```js
@@ -91,9 +215,6 @@ snow.refresh(); // re-read the page now, if it changed in a way that was not not
 snow.clear(); // remove lying snow and balls
 snow.destroy(); // remove the canvas and every listener
 ```
-
-Every setting, with its range and default, is listed in [docs/settings.md](docs/settings.md). A number outside its
-range is clamped with a warning. A misspelt name throws a `SnowError` that suggests the closest one.
 
 ## Events
 
@@ -146,22 +267,16 @@ export function SnowyHero() {
 
 Importing the package on a server is safe, and `createSnow` there returns an object that does nothing.
 
-## Without a build step
+## When something does not work
 
-```html
-<!doctype html>
-<html>
-  <body style="background: #262624; color: white">
-    <div class="card" style="margin: 200px auto; width: 300px; height: 80px; border: 1px solid">Hello</div>
-    <script src="https://unpkg.com/powder-snow@0.1.0"></script>
-    <script>
-      PowderSnow.createSnow({ surfaces: '.card', settings: { startDepth: 20 } });
-    </script>
-  </body>
-</html>
-```
-
-The script sets `window.PowderSnow`, with `createSnow` and `PRESET_NAMES`.
+| What you see                                    | Why, and what to do                                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Flakes fall, but nothing lies on my boxes       | The default starts bare and slow. Call `snow.cover(30)`, or check that the `surfaces` selector matches.       |
+| Snow on a box at the top of the page is cut off | It never rises above the top of the target. Leave room over the box.                                          |
+| No flakes at all, though snow lies there        | Your system asks for less motion. That is respected; see [reduced motion](#accessibility-and-reduced-motion). |
+| Snow covers my menu or dialog                   | Pass a `zIndex` lower than theirs.                                                                            |
+| Nothing shows with `target`                     | The target needs a height of its own.                                                                         |
+| `SnowError: the page has no body yet`           | Call `createSnow` later: from a module script, or from a script at the end of the body.                       |
 
 ## Browser support
 
@@ -187,12 +302,24 @@ Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 | ---------------------- | ------------------------------------- |
 | Calm snow, one surface | about 1.2 ms per frame                |
 | 60 balls in a blizzard | about 3.2 ms per frame (budget: 4 ms) |
-| Download, gzipped      | script tag 57 kB, npm about 60 kB     |
+| Download, gzipped      | script tag 58 kB, bundled about 61 kB |
 | Run-time dependencies  | none                                  |
 
 It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a
 canvas drawn by the graphics chip. Without one, or on a much slower processor, a storm can take 12 to 23 ms per frame.
 The `quiet` preset is the lightest.
+
+## Playground
+
+A page with every preset and setting, boxes you can drag about, and a "Copy code" button that gives you the call for
+what you see. In the folder you cloned:
+
+```sh
+npm install
+npm run dev --workspace powder-snow-playground
+```
+
+Open the address it prints.
 
 ## More
 
@@ -200,8 +327,6 @@ The `quiet` preset is the lightest.
 - [How it works](docs/how-it-works.md): for the curious.
 - [Compared with claude.ai](docs/claude-comparison.md): what matches and what does not.
 - [Settings](docs/settings.md), [architecture](docs/architecture.md) and [contributing](CONTRIBUTING.md).
-- A playground with every setting is in `apps/playground`: `npm install`, then
-  `npm run dev --workspace powder-snow-playground`. Its "Copy code" button gives you the call for what you see.
 
 ## Licence
 
