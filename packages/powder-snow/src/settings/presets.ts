@@ -2,7 +2,20 @@
 import type { Settings } from './definitions';
 
 export type PresetName =
-  'claude-style' | 'realistic' | 'blizzard' | 'dry-powder' | 'wet-snow' | 'moon' | 'bouncy' | 'quiet';
+  | 'claude-style'
+  | 'realistic'
+  | 'blizzard'
+  | 'dry-powder'
+  | 'wet-snow'
+  | 'moon'
+  | 'bouncy'
+  | 'quiet'
+  | 'ice'
+  | 'heavy'
+  | 'slow-motion'
+  | 'sand'
+  | 'blossom'
+  | 'embers';
 
 export const PRESETS: Record<PresetName, Partial<Settings>> = {
   'claude-style': {},
@@ -110,6 +123,71 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
     drift: 0,
     mouseWind: 0,
     groundDepth: 0,
+  },
+  // From here on, one idea each. Three change the physics and keep the look of snow ...
+  ice: {
+    friction: 0,
+    rollingDrag: 0,
+    bounce: 0.3,
+    toughness: 3,
+    pickup: 0, // a ball that gathers snow slows down
+    growth: 0.5, // the ice stays bare for longer: even 3 px of snow stops a gliding ball
+    snowColor: '#cfe6f5',
+  },
+  heavy: {
+    gravity: 2.5,
+    fallSpeed: 2.5,
+    flutter: 0.5,
+    toughness: 1.4, // or a ball would break when it is only set down
+    startDepth: 20,
+    compaction: 2, // so much weight presses deep craters
+  },
+  'slow-motion': {
+    timeScale: 0.3,
+    amount: 2,
+    flakeSize: 1.8,
+    startDepth: 24,
+    spray: 4,
+    toughness: 0.6, // a ball that bursts is what there is to watch
+  },
+  // ... and three change what falls, with the physics that suits it.
+  sand: {
+    amount: 3,
+    flakeSize: 0.6,
+    flakeColor: '#e3c48f',
+    snowColor: '#d8b47a',
+    wind: 70,
+    drift: 2,
+    steepness: 0.8,
+    startDepth: 24,
+    stickiness: 0, // dry sand holds nothing together
+    toughness: 0.3,
+    spray: 3,
+    compaction: 1,
+  },
+  blossom: {
+    emoji: '🌸',
+    flakeSize: 2,
+    amount: 0.2, // blossom is far larger than flakes, so a few fill the air
+    fallSpeed: 1.4,
+    flutter: 8,
+    wind: 20,
+    startDepth: 12,
+    snowColor: '#f9dbe4',
+  },
+  embers: {
+    amount: 1.5,
+    flakeSize: 1.2,
+    fallSpeed: 0.6,
+    flutter: 6,
+    flakeColor: '#ff9447',
+    snowColor: '#a39d98', // ash
+    steepness: 0.7,
+    startDepth: 16,
+    stickiness: 0.3,
+    toughness: 0.5,
+    spray: 4,
+    compaction: 2,
   },
 };
 

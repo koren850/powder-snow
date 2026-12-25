@@ -47,6 +47,12 @@ describe('presets', () => {
       'moon',
       'bouncy',
       'quiet',
+      'ice',
+      'heavy',
+      'slow-motion',
+      'sand',
+      'blossom',
+      'embers',
     ]);
   });
 
