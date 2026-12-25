@@ -57,9 +57,11 @@ interface Workspace {
   top: Float64Array; // height of each column's snow
   entry: Float64Array; // height that snow beside it must have to get in (snow/around-balls.ts)
   stop: Float64Array; // slope at which its snow comes to rest
+  restFromLeft: Float64Array; // the highest it could lie at rest, as far as the snow to its left allows
   moving: Float64Array; // px of it that run when it moves
   speed: Float64Array; // px/s of each edge, as this substep will leave it
-  flux: Float64Array; // over each edge, positive to the right: px²/s before the step, then px of depth in it
+  flux: Float64Array; // px²/s over each edge as it was running, positive to the right
+  crossing: Float64Array; // px of depth that go over each edge in this substep, positive to the right
   failing: Failing[];
 }
 
@@ -69,9 +71,11 @@ function createWorkspace(columns: number): Workspace {
     top: values(),
     entry: values(),
     stop: values(),
+    restFromLeft: values(),
     moving: values(),
     speed: values(),
     flux: values(),
+    crossing: values(),
     failing: [],
   };
 }
@@ -120,7 +124,7 @@ function brokenFaces(field: SnowField, steepness: number, failing: readonly Fail
 
 /** Reads the columns, and works out how much of each runs and how much is running already. */
 function measure(field: SnowField, steepness: number, space: Workspace): void {
-  const { top, entry, stop, moving, flux } = space;
+  const { top, entry, stop, restFromLeft, moving, flux } = space;
   const { columns, ceiling, flow: speeds } = field;
   for (let column = 0; column < columns; column++) {
     top[column] = height(field, column);
@@ -132,7 +136,7 @@ function measure(field: SnowField, steepness: number, space: Workspace): void {
   let rest = Infinity;
   for (let column = 0; column < columns; column++) {
     rest = Math.min(top[column]!, rest + stop[column]! * CELL);
-    moving[column] = rest;
+    restFromLeft[column] = rest;
     rest = Math.max(rest, entry[column]! > top[column]! ? entry[column]! : 0);
   }
   rest = Infinity;
@@ -140,15 +144,13 @@ function measure(field: SnowField, steepness: number, space: Workspace): void {
     rest = Math.min(top[column]!, rest + stop[column]! * CELL);
     const fastest = Math.max(Math.abs(speeds[column]!), column > 0 ? Math.abs(speeds[column - 1]!) : 0);
     const dragged = (DRAGS_ALONG * fastest * fastest) / (2 * GRAVITY);
-    const unstable = top[column]! - Math.min(moving[column]!, rest);
+    const unstable = top[column]! - Math.min(restFromLeft[column]!, rest);
     moving[column] = Math.min(looseIn(field, column), unstable + dragged);
     rest = Math.max(rest, entry[column]! > top[column]! ? entry[column]! : 0);
   }
   for (let edge = 0; edge < columns - 1; edge++) {
     flux[edge] = speeds[edge]! * moving[speeds[edge]! > 0 ? edge : edge + 1]!;
   }
-  // Past the last column there is no edge, and the space still holds what a wider field left there.
-  flux[columns - 1] = 0;
 }
 
 /** Px of a column that can slide: a pressed track stays while there is loose snow to take, and so does a ball's bed. */
@@ -227,14 +229,19 @@ function stays(
 
 /** Moves the snow at its new speeds. Returns whether any moved, or is about to. */
 function carry(field: SnowField, dt: number, space: Workspace): boolean {
-  const { moving, speed: next, flux } = space;
+  const { moving, speed: next, crossing } = space;
   const { flow: speeds, columns } = field;
+  // Past the last column there is no edge, and the space still holds what a wider field left there.
+  crossing[columns - 1] = 0;
   for (let edge = 0; edge < columns - 1; edge++) {
-    flux[edge] = (next[edge]! * moving[next[edge]! > 0 ? edge : edge + 1]! * dt) / CELL;
+    crossing[edge] = (next[edge]! * moving[next[edge]! > 0 ? edge : edge + 1]! * dt) / CELL;
   }
   for (let column = 0; column < columns; column++) {
-    limit(flux, column, -1, MOST_LEAVING * moving[column]!);
-    if (field.ceiling[column]! < Infinity && limit(flux, column, 1, roomToEnter(field, column))) {
+    limit(crossing, column, -1, MOST_LEAVING * moving[column]!);
+    if (field.ceiling[column] === Infinity) continue;
+    const room = roomToEnter(field, column);
+    // Room for less than what counts as moving is none, or a slide would set off into it and stop for ever.
+    if (limit(crossing, column, 1, room < NEGLIGIBLE ? 0 : room)) {
       // Snow that finds no room stops.
       if (column > 0) next[column - 1] = Math.min(0, next[column - 1]!);
       next[column] = Math.max(0, next[column]!);
@@ -242,13 +249,13 @@ function carry(field: SnowField, dt: number, space: Workspace): boolean {
   }
   let moved = false;
   for (let edge = 0; edge < columns - 1; edge++) {
-    const amount = Math.abs(flux[edge]!);
+    const amount = Math.abs(crossing[edge]!);
     const thick = amount > 0 && moving[next[edge]! > 0 ? edge : edge + 1]! > STARTING_DEPTH;
     const starting = thick && Math.abs(next[edge]!) > Math.abs(speeds[edge]!) + STARTING_GAIN;
     speeds[edge] = amount >= NEGLIGIBLE || starting ? next[edge]! : 0;
     moved ||= starting;
     if (amount < NEGLIGIBLE) continue;
-    if (flux[edge]! > 0) shift(field, edge, edge + 1, amount);
+    if (crossing[edge]! > 0) shift(field, edge, edge + 1, amount);
     else shift(field, edge + 1, edge, amount);
     moved = true;
   }
@@ -256,13 +263,13 @@ function carry(field: SnowField, dt: number, space: Workspace): boolean {
 }
 
 /** Scales down what crosses the two edges of a column out of it (`way` -1) or into it (1), to `most` px in all. */
-function limit(flux: Float64Array, column: number, way: -1 | 1, most: number): boolean {
-  const left = column > 0 ? Math.max(0, way * flux[column - 1]!) : 0;
-  const right = Math.max(0, -way * flux[column]!);
+function limit(crossing: Float64Array, column: number, way: -1 | 1, most: number): boolean {
+  const left = column > 0 ? Math.max(0, way * crossing[column - 1]!) : 0;
+  const right = Math.max(0, -way * crossing[column]!);
   if (left + right <= most) return false;
   const share = most / (left + right);
-  if (left > 0) flux[column - 1]! *= share;
-  if (right > 0) flux[column]! *= share;
+  if (left > 0) crossing[column - 1]! *= share;
+  if (right > 0) crossing[column]! *= share;
   return true;
 }
 

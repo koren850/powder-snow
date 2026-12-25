@@ -6,7 +6,10 @@ import { emitGrain, sprayGrains } from './grains';
 const CLOD = 160; // px², about 10 px across; the largest are as large as the largest lumps of a broken ball
 const CLOD_SHARE = 0.45;
 const RUBBLE = { piece: 14, slowest: 0.1, fastest: 1, lift: 40, kind: GRAIN.fine };
-const HEAP_HEIGHT = 30; // px over the edge from which it falls, about as high as the heap that is pushed over it
+// The heap that is pushed over an end is about this high, and its face leans back about as far: a crumb that leaves it
+// higher up starts that much further in.
+const HEAP_HEIGHT = 30; // px
+const FOOT_HEIGHT = 8; // px; clods come off the foot of that face: from higher up they would drop back onto the end
 const ROUNDING = 1e-6; // of a portion: what adding up can leave over
 const UNEVEN = 0.6; // of its average size, by which a piece is larger or smaller
 const MOST_THROWN = 40; // pieces in a step, and
@@ -32,7 +35,7 @@ export function throwRubble(grains: Grains, random: () => number, rubble: Thrown
       emitGrain(
         grains,
         x - vx * STEP * random(),
-        y - HEAP_HEIGHT * random(),
+        y - FOOT_HEIGHT * random(),
         vx * random(),
         0,
         area * (1 - crumbs),
@@ -41,7 +44,9 @@ export function throwRubble(grains: Grains, random: () => number, rubble: Thrown
     }
   }
   for (const { x, y, area, vx } of split(rubble, total / pieces, random)) {
-    sprayGrains(grains, random, x - vx * STEP * random(), y - HEAP_HEIGHT * random(), area * crumbs, vx, {
+    const height = HEAP_HEIGHT * random();
+    const back = Math.sign(vx) * height + vx * STEP * random();
+    sprayGrains(grains, random, x - back, y - height, area * crumbs, vx, {
       ...RUBBLE,
       most: 1,
     });

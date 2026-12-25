@@ -42,7 +42,8 @@ First version.
 - A snowman picked up by any of its balls stays at the pointer, swings and hangs straight, stands again when put down,
   and leans away from a pointer that brushes it, however slowly.
 - Balls are never lost when the page or a box gets narrower, and one ball too many never costs a snowman its base.
-- The snow round a ball stays as it is when its element changes width.
+- When an element changes width, the balls and the snow close round them stay as they are, and the rest gets deeper or
+  thinner.
 - Snow that gives way (`compaction`): balls leave craters with rims and grooves, and deep powder saves a falling ball.
   Off in `claude-style`.
 - Snow that freezes together (`cling`): cut walls stand crisp, narrow things wear tall loaves, and heavy lips break off

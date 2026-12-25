@@ -25,6 +25,7 @@ const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came d
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
 const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on striking it: snow on snow grips
 const BALL_REBOUND = 0.3; // of the speed into it: a small splash back, far from a bounce
+const STRUCK = 300; // px/s into a ball from which each crumb comes off in its own way, up to twice as fast
 const SLIP_SPEED = 45; // px/s against a ball under which a crumb no longer glances off it
 const SLIP_IN = 1.5; // px inside the outline, past the half px of slack that still counts as outside
 
@@ -118,8 +119,14 @@ export function stepGrains(
 
     // One at the side of the page is in the gap beside an element that ends there, and falls through it. Caught by the
     // snow that hangs past that end, it would slide off again for ever.
-    const lip = grains.x[i]! <= 0 || grains.x[i]! >= scene.width ? 0 : LIP;
-    const touched = scene.surfaces.some((surface) => touch(grains, i, surface, x, y, lip, settings, full)); // one at most
+    const atSide = grains.x[i]! <= 0 || grains.x[i]! >= scene.width;
+    const lip = atSide ? 0 : LIP;
+    const touched = scene.surfaces.find((surface) => touch(grains, i, surface, x, y, lip, settings, full)); // one at most
+    // A solid that goes on past the side of the page has no end there to slide off: the crumb goes on out of the world.
+    if (atSide && touched?.kind === 'solid') {
+      ledger.lost += grains.area[i]!;
+      grains.area[i] = 0;
+    }
     if (!touched) grains.turn[i] = grains.turn[i]! + spinOf(grains.area[i]!) * time;
     if (grains.area[i]! <= 0) {
       removeGrain(grains, i); // all of it has landed
@@ -248,7 +255,9 @@ function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: num
     const speedX = grains.vx[i]! - ball.vx;
     const speedY = grains.vy[i]! - ball.vy;
     const into = Math.min(0, speedX * normalX + speedY * normalY);
-    const off = into * (BALL_DRAG + BALL_REBOUND);
+    // In step, all that a fast ball strikes at once would fly before it as an arc.
+    const own = into < -STRUCK ? 2 * chanceOf(grains.area[i]!) : 1;
+    const off = into * (BALL_DRAG + BALL_REBOUND * own);
     grains.vx[i] = ball.vx + speedX * BALL_DRAG - off * normalX;
     grains.vy[i] = ball.vy + speedY * BALL_DRAG - off * normalY;
     // A crumb this slow would hang balanced on a crown, or in the neck between two balls. It slips past in front

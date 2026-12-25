@@ -2,7 +2,7 @@
 import { PACKING, radiusForArea, radiusOfPiece } from '../geometry';
 import { chanceOf, clamp } from '../math';
 import { GRAIN, STEP, type Flakes, type Grains, type Settings } from '../model';
-import { createCanvas, createSoftDot } from './textures';
+import { createCanvas, createGrainPattern, createSoftDot } from './textures';
 import type { Theme } from './theme';
 
 // Flakes are drawn in three groups; larger ones look nearer, so they are more solid.
@@ -15,6 +15,10 @@ const ROUND_FROM = 1.6; // px across; a smaller square cannot be told from a dot
 // A flake is a stroke too short to see with caps on its ends, and all of like width are one path: that takes the browser
 // a quarter of the time of filling a circle for each.
 const DOT_LENGTH = 0.01; // px; a stroke of no length at all draws nothing
+// A fast flake is seen as the short way it goes in this time, as the eye and a camera do. Falling through calm air none
+// is as fast as BLURS_FROM, and all stay dots.
+const EXPOSURE = 0.01; // s
+const BLURS_FROM = 100; // px/s
 const WIDTH_STEP = 0.1; // px, before the flakeSize setting, between the widths they are drawn in
 const EDGE_WIDTH = 0.6; // px of ring around a flake on a light page: under a device px it fades into the page
 const EDGE_OPACITY = 0.75; // of the flake's own, so that the ring stays softer than the flake
@@ -36,6 +40,7 @@ const LUMP_BUMPS = 0.37; // which bumps: any number will do
 const LUMP_UNEVEN = 0.36; // of its radius between the nearest and farthest corner
 const CURVE_GAIN = 1.08; // curves pass inside their corners: this gives a lump back its area
 const LUMP_SHADE_SIZE = 1.7; // of the lump's radius, across
+const GRAINED_FROM = 6; // px of radius from which a lump looks smooth without the grain of the snow around it
 const SHADE_OPACITY = 0.22; // at the middle of the shaded side of a lump
 const PATCH_HEIGHT = 2; // half height of a patch, in radii of the ball that holds its snow
 const PATCH_CORNERS = 7; // of its outline, between the two ends on the face
@@ -81,22 +86,30 @@ function drawnText(text: string, color: string): HTMLCanvasElement {
   return canvas;
 }
 
-/** The flakes of one group as paths of dots, indexed by their width in steps of WIDTH_STEP. */
-type Dots = Path2D[];
+/** The flakes of one group as paths, indexed by their width in steps of WIDTH_STEP. */
+interface Dots {
+  still: Path2D[];
+  blurred: Path2D[]; // the fast ones, as streaks
+}
 
 function dotsByGroup(flakes: Flakes, alpha: number): Dots[] {
-  const groups: Dots[] = GROUPS.map(() => []);
+  const groups: Dots[] = GROUPS.map(() => ({ still: [], blurred: [] }));
   const { x, y, vx, vy, size, fullSize, hidden } = flakes;
   for (let index = 0; index < flakes.count; index++) {
     if (hidden[index]) continue;
     const full = fullSize[index]!;
     const group = groups[full < GROUPS[1].from ? 0 : full < GROUPS[2].from ? 1 : 2]!;
     const step = Math.max(1, Math.round(size[index]! / WIDTH_STEP));
-    const path = (group[step] ??= new Path2D());
+    const speed = Math.hypot(vx[index]!, vy[index]!);
+    const path = (group[speed > BLURS_FROM ? 'blurred' : 'still'][step] ??= new Path2D());
     const left = drawnAt(x[index]!, vx[index]!, alpha);
     const middle = drawnAt(y[index]!, vy[index]!, alpha);
     path.moveTo(left, middle);
-    path.lineTo(left + DOT_LENGTH, middle);
+    if (speed <= BLURS_FROM) path.lineTo(left + DOT_LENGTH, middle);
+    else {
+      const seconds = (EXPOSURE * (speed - BLURS_FROM)) / speed;
+      path.lineTo(left - vx[index]! * seconds, middle - vy[index]! * seconds);
+    }
   }
   return groups;
 }
@@ -114,12 +127,16 @@ function drawDots(
     /** Strokes them all, those of full size `grow` px wider than they are and those still growing in proportion. */
     const strokeDots = (color: string, grow: number) => {
       context.strokeStyle = color;
-      dots.forEach((path, step) => {
-        const size = step * WIDTH_STEP;
-        context.lineWidth = size * settings.flakeSize + grow * Math.min(1, size / from);
-        context.lineCap = context.lineWidth < ROUND_FROM ? 'square' : 'round';
-        context.stroke(path);
-      });
+      for (const paths of [dots.still, dots.blurred]) {
+        paths.forEach((path, step) => {
+          const size = step * WIDTH_STEP;
+          context.lineWidth = size * settings.flakeSize + grow * Math.min(1, size / from);
+          // The ends of a streak are not looked at, and round ones take a fifth longer to draw.
+          const isRound = paths === dots.still && context.lineWidth >= ROUND_FROM;
+          context.lineCap = isRound ? 'round' : 'square';
+          context.stroke(path);
+        });
+      }
     };
     if (theme.flakeEdge) {
       context.globalAlpha = solid * EDGE_OPACITY;
@@ -275,6 +292,7 @@ function drawLumps(
   grains: Grains,
   theme: Theme,
   dot: () => HTMLCanvasElement,
+  grain: () => CanvasPattern,
   alpha: number,
 ): void {
   context.save();
@@ -287,9 +305,29 @@ function drawLumps(
     // Bumps that go with its snow would change as it slumps.
     traceRounded(context, x, y, radius, LUMP_OUTLINE, LUMP_BUMPS, grains.turn[i]!);
     flushSnow(context, theme);
+    if (radius >= GRAINED_FROM) grainLump(context, x, y, radius, grains.turn[i]!, grain());
     shadeLump(context, x, y, radius, dot());
   }
   context.restore();
+}
+
+/** The grain of the snow, which turns with the lump. */
+function grainLump(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  turn: number,
+  grain: CanvasPattern,
+): void {
+  context.save();
+  context.translate(x, y);
+  context.rotate(turn);
+  traceRounded(context, 0, 0, radius, LUMP_OUTLINE, LUMP_BUMPS, 0);
+  context.fillStyle = grain;
+  context.fill();
+  context.restore();
+  context.beginPath();
 }
 
 /** A soft darker lower right side, as on the balls, so that a lump has a body and is not a flat cut-out. */
@@ -307,9 +345,9 @@ function shadeLump(
 }
 
 /** A picture that is slow to make and stamped many times: made again only when what it shows changes. */
-function keptPicture(make: (...of: string[]) => HTMLCanvasElement) {
-  let kept: { of: string; picture: HTMLCanvasElement } | null = null;
-  return (...of: string[]): HTMLCanvasElement => {
+function keptPicture<Picture>(make: (...of: string[]) => Picture) {
+  let kept: { of: string; picture: Picture } | null = null;
+  return (...of: string[]): Picture => {
     const key = of.join('\n');
     if (kept?.of !== key) kept = { of: key, picture: make(...of) };
     return kept.picture;
@@ -332,9 +370,11 @@ export interface ParticlePainter {
 export function createParticlePainter(): ParticlePainter {
   const textPicture = keptPicture((text, color) => drawnText(text!, color!));
   const shadePicture = keptPicture((color) => createSoftDot(color!));
+  const grainPicture = keptPicture((shade) => createGrainPattern(createCanvas(1, 1).getContext('2d')!, shade!));
   return {
     drawLumps(context, grains, theme, alpha) {
-      drawLumps(context, grains, theme, () => shadePicture(theme.shade), alpha);
+      const dot = () => shadePicture(theme.shade);
+      drawLumps(context, grains, theme, dot, () => grainPicture(theme.shade), alpha);
     },
     draw(context, flakes, grains, theme, settings, alpha) {
       context.save();

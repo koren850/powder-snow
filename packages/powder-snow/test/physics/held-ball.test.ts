@@ -320,6 +320,12 @@ describe('a ball held deep in snow', () => {
     }
   });
 
+  it('packs only a little of the snow over it when it is pressed', () => {
+    const { world } = rolledUp('ground', 120, 50, 0.05);
+    const { packed } = surface(world, 0).field!;
+    expect(packed.reduce((sum, depth) => sum + depth, 0) * 3).toBeLessThan(200);
+  });
+
   it('starts small there and grows by less than a px a step', () => {
     const { world, held } = rolledUp('ground', 120, 50, 0);
     let fastest = 0;
@@ -404,6 +410,34 @@ describe('a full ball on ground snow, however it is dragged', () => {
     expect(held.radius).toBeCloseTo(radius, 5);
   });
 
+  it('does not grow with a pick-up of 0 on snow that is dense already either', () => {
+    const world = makeWorld({ growth: 0, pickup: 0 });
+    laySnow(
+      world,
+      0,
+      (x) => (Math.abs(x - 600) < 60 ? 72 : 18),
+      () => 0,
+    );
+    const { depth, packed } = surface(world, 0).field!;
+    packed.set(depth);
+    const held = ball(world, 300, GROUND - 40, 14);
+    const mouse = take(world, held);
+    mouse.move(900, GROUND - 8, 1);
+    expect(held.radius).toBeCloseTo(14, 5);
+  });
+
+  it('is kept as high past the side of the page as inside it', () => {
+    const { world, held } = dragged(32, 18, 1400);
+    run(world, 1);
+    expect(GROUND - held.y - held.radius).toBeGreaterThan(6);
+  });
+
+  it.each([18, 40, 80, 190, 300])('is never lifted off the hand by %i px of snow', (depth) => {
+    const { world, held } = dragged(32, depth, 900, 400);
+    run(world, 0.3);
+    expect(GROUND - 8 - held.y).toBeLessThan(held.radius + 1);
+  });
+
   it('rolls on when let go, and comes to rest within the page', () => {
     const { world, mouse, held } = dragged(32, 18, 600, 300);
     const from = held.x;
@@ -420,9 +454,13 @@ it('snow that a held ball sweeps off a box falls as scattered rubble, not as a s
   run(world, 0.1);
   const held = ball(world, 200, 340, 30);
   const mouse = take(world, held);
-  mouse.move(1010, 372, 0.6);
-  const { x, count } = world.grains;
-  const places = [...x.slice(0, count)];
+  mouse.move(960, 372, 0.55);
+  const { x, y, count } = world.grains;
+  // What has just left the top of the heap is over its face, not in the air beside it.
+  const high = [...x.slice(0, count)].filter((_, i) => y[i]! < 360);
+  expect(Math.min(...high)).toBeLessThan(972);
+  mouse.move(1010, 372, 0.05);
+  const places = [...x.slice(0, world.grains.count)];
   expect(count).toBeGreaterThan(60);
   expect(Math.max(...places) - Math.min(...places)).toBeGreaterThan(50);
   const inLine = (place: number) => places.filter((other) => Math.abs(other - place) < 1.5).length;

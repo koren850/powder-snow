@@ -24,6 +24,7 @@ import { stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
 import { applyGrip, applyPusher, type Point } from './hand-forces';
 import { Joints } from './joints';
+import { keepInside } from './keep-inside';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
 import { byHeight } from './shape';
@@ -58,6 +59,9 @@ export class BallSet {
   readonly waiting = new Map<number, { balls: SettledBall[]; bonds: Bond[] }>(); // by the hidden surface they rest on
   grip: Grip | null = null;
   pusher: Pusher | null = null;
+  // The page has got narrower, or balls have come back to one that had. Seen to in the next step, once the elements that
+  // moved with the page have taken their balls along.
+  mayBeOutside = false;
   steady = false; // for a visitor who asks for less motion: a stack comes back without swaying to and fro
 
   private load: Load | null = null; // the stack in the hand
@@ -188,6 +192,7 @@ export class BallSet {
     this.lowestFirst.push(...back.balls);
     this.list.sort((a, b) => a.id - b.id); // oldest first, as the limit on balls expects
     this.bonds.push(...back.bonds);
+    this.mayBeOutside = true;
     return back.balls;
   }
 
@@ -202,6 +207,8 @@ export class BallSet {
   step(dt: number, around: Surroundings): void {
     this.around = around;
     const { scene, air, settings, events } = around;
+    if (this.mayBeOutside) keepInside(this.list, this.bonds, scene.width);
+    this.mayBeOutside = false;
     if (settings.stickiness <= 0) this.letGo();
     wakeDisturbed(this.list, scene, air, settings);
     for (const ball of this.list) {

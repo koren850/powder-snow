@@ -115,6 +115,7 @@ describe('changing the width', () => {
     cover(surface, 24);
     addSnow(surface, 500, 1200, 20);
     surface.field!.firm.set(surface.field!.depth.map((depth) => depth / 2));
+    surface.field!.bonded.set(surface.field!.depth);
     const before = area(surface);
     const version = surface.field!.version;
 
@@ -127,11 +128,12 @@ describe('changing the width', () => {
     expect(field.depth.length).toBe(field.columns);
     expect(field.version).toBeGreaterThan(version);
     field.depth.forEach((depth, column) => expect(field.firm[column]).toBeLessThanOrEqual(depth + 1e-9));
+    field.depth.forEach((depth, column) => expect(field.bonded[column]).toBeCloseTo(depth, 9));
   });
 });
 
 describe('snow round a ball, when the element changes size', () => {
-  it.each([600, 640, 700, 900])('stays as it was at a new width of %i px', (width) => {
+  it.each([400, 600, 640, 700, 900, 1800])('stays as it was at a new width of %i px', (width) => {
     const surface = box();
     const field = surface.field!;
     field.depth.forEach((_, column) => (field.depth[column] = 30 + 10 * Math.sin(column / 9)));
@@ -140,11 +142,13 @@ describe('snow round a ball, when the element changes size', () => {
       field.roof[column] = 28;
       field.depth[column] = 14;
     }
-    const before = ownHeights(field).slice(80, 110);
+    const [before, all] = [ownHeights(field), area(surface)];
     layoutField(field, width, 20);
-    const after = ownHeights(field).slice(80, 110);
-    // All of the snow is kept, so it lies a little deeper or thinner everywhere.
-    after.forEach((height, i) => expect(Math.abs(height - before[i]!)).toBeLessThan(0.45 * before[i]!));
+    const after = ownHeights(field);
+    // All of the snow is kept, so what lies further off is deeper or thinner. Close by it changes little by little.
+    expect(area(surface)).toBeCloseTo(all, 6);
+    for (let column = 90; column < 102; column++) expect(after[column]).toBeCloseTo(before[column]!, 9);
+    for (const column of [89, 102]) expect(Math.abs(after[column]! / before[column]! - 1)).toBeLessThan(0.2);
     expect(Array.from(field.ceiling.slice(90, 102))).toEqual(Array(12).fill(2));
     expect(field.ceiling[89]).toBe(Infinity);
     expect(field.ceiling[102]).toBe(Infinity);

@@ -1,5 +1,6 @@
 /** Stacks of every shape stand, get carried, and never vanish (architecture, sections 3.4 and 4.6). */
 import { describe, expect, it } from 'vitest';
+import { lyingOn } from '../../src/geometry';
 import type { Ball } from '../../src/model';
 import { PRESET_NAMES } from '../../src/settings/presets';
 import { resolveSettings } from '../../src/settings/resolve';
@@ -147,6 +148,65 @@ describe('a page or box that gets narrower', () => {
       }
     });
   }
+
+  it('leaves a ball on the box where it lies in the snow, at any place and new width', () => {
+    for (const width of [595, 540, 450, 900]) {
+      for (let x = 390; x <= 600; x += 30) {
+        const { world, fit } = open('claude-style');
+        world.setSettings(resolveSettings('claude-style', { amount: 0, growth: 0 }));
+        world.cover(40);
+        const one = ball(world, x, BOX_TOP - 70, 14);
+        run(world, 3);
+        const { y } = one;
+        fit(1300, width);
+        run(world, 3);
+        expect(Math.abs(one.y - y)).toBeLessThan(2);
+        expect(one.asleep).toBe(true);
+      }
+    }
+  });
+
+  it('puts no snow on the head of a snowman', () => {
+    const { world, fit } = open('claude-style');
+    world.cover(30);
+    world.addSnowman(500, BOX, 3, 1);
+    run(world, 2);
+    fit(1300, 400);
+    const { field } = world.scene.surfaces.find(({ id }) => id === BOX)!;
+    for (let column = 0; column < field!.columns; column++) expect(lyingOn(field!, column)).toBe(0);
+  });
+
+  it('keeps balls on a card that moves along with the page', () => {
+    const { world } = open('claude-style');
+    const card = (x: number, width: number) =>
+      world.setSurfaces([{ id: BOX, kind: 'surface', active: true, x, y: BOX_TOP, width, height: 100, radius: 20 }]);
+    card(322, 656);
+    for (const x of [400, 650, 900]) world.addSnowman(x, BOX, 3, 1);
+    run(world, 2);
+    world.resize(390, 900, true);
+    card(16, 358);
+    run(world, 3);
+    expect(world.balls.list.map(({ support }) => support)).toEqual(Array(9).fill(BOX));
+    expect(world.balls.bonds).toHaveLength(6);
+    expect(world.balls.list[0]!.x).toBeCloseTo(400 - 322 + 16, 0);
+  });
+
+  it('brings back a snowman that was out of sight meanwhile inside the page', () => {
+    const { world } = open('claude-style');
+    const box = (width: number, active: boolean) =>
+      world.setSurfaces([{ id: BOX, kind: 'surface', active, x: 0, y: BOX_TOP, width, height: 100, radius: 20 }]);
+    box(1200, true);
+    world.addSnowman(1100, BOX, 3, 1);
+    run(world, 1);
+    box(1200, false);
+    world.resize(800, 900, true);
+    run(world, 1);
+    box(600, true);
+    run(world, 3);
+    expect(world.balls.list.length + breaks(world).length).toBe(3);
+    expect(world.balls.list.every((one) => one.x + one.radius < 801)).toBe(true);
+    expect(world.ledger.lost).toBe(0);
+  });
 
   it('moves two snowmen in without pushing one into the other', () => {
     const { world, fit } = open('claude-style');

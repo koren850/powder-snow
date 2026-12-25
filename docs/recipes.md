@@ -1,7 +1,7 @@
 # Recipes
 
-All of these use the public API. The options are described in the [README](../README.md) and every setting in
-[settings.md](settings.md).
+All of these use the public API. The options are described in the [README](../README.md), in full by your editor when you
+point at one, and every setting in [settings.md](settings.md).
 
 ## Snow in one section only
 

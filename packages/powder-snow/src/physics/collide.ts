@@ -95,9 +95,10 @@ class ContactList {
     contact.normalY = normalY;
     contact.gap = gap;
     const cling = b ? 0 : clingOf(a, material, this.settings.stickiness);
-    contact.friction = Math.max(cling, material.friction * this.settings.friction);
-    contact.rollArm = b ? ballArm(a, b, this.settings) : groundArm(a, material) * this.settings.rollingDrag;
-    contact.rollArm = Math.max(contact.rollArm, cling * a.radius);
+    contact.friction = Math.max(cling, material.friction) * this.settings.friction;
+    const { rollingDrag } = this.settings;
+    const groundRoll = b ? 0 : Math.max(groundArm(a, material), cling * a.radius) * rollingDrag;
+    contact.rollArm = b ? ballArm(a, b, this.settings) : groundRoll;
     contact.surfaceId = surfaceId;
     contact.soft = material.soft;
     contact.closing = Math.max(0, -separatingSpeed(contact));

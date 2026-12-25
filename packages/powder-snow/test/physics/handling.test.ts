@@ -137,6 +137,24 @@ describe('a pointer hitting a ball on the bare box', () => {
   });
 });
 
+it('a heavy snowman stays whole when its base is jerked to and fro', () => {
+  const world = makeWorld({ growth: 0 });
+  let top = 900;
+  for (const radius of [32, 27, 20]) {
+    top -= radius;
+    ball(world, 400, top, radius);
+    top -= 0.8 * radius;
+  }
+  run(world, 3);
+  expect(world.balls.bonds).toHaveLength(2);
+  const [base] = world.balls.list;
+  const mouse = hand(world);
+  mouse.move(base!.x, base!.y, 0);
+  expect(mouse.press()).toBe(true);
+  for (const x of [700, 400, 700, 400]) mouse.move(x, base!.y, 0.5);
+  expect(world.balls.bonds).toHaveLength(2);
+});
+
 describe('a hand reaching for a snowman', () => {
   for (const seconds of [0.1, 0.3, 0.8]) {
     for (const from of [

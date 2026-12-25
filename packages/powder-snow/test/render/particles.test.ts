@@ -63,6 +63,31 @@ describe('particles', () => {
     expect(drawn).toEqual([20]);
   });
 
+  it('are dots in calm air, and short streaks along their way in a gale', () => {
+    const flakes = createFlakes(2);
+    flakes.count = 2;
+    flakes.size.fill(1.5);
+    flakes.fullSize.fill(1.5);
+    flakes.vx.set([8, 300]);
+    flakes.vy.set([30, 60]);
+    const from: number[][] = [];
+    const to: number[][] = [];
+    vi.stubGlobal(
+      'Path2D',
+      class {
+        moveTo = (...point: number[]) => void from.push(point);
+        lineTo = (...point: number[]) => void to.push(point);
+      },
+    );
+    const context = new Proxy({}, { get: () => () => {}, set: () => true }) as unknown as CanvasRenderingContext2D;
+    const settings = resolveSettings('claude-style');
+    createParticlePainter().draw(context, flakes, { count: 0 } as Grains, themeFor(settings, true), settings, 1);
+    const [dot, streak] = to.map((point, i) => point.map((value, axis) => value - from[i]![axis]!));
+    expect(Math.hypot(...dot!)).toBeLessThan(0.02);
+    expect(Math.hypot(...streak!)).toBeGreaterThan(1.5);
+    expect(streak![1]! / streak![0]!).toBeCloseTo(60 / 300, 5);
+  });
+
   it('draw every crumb as an irregular outline, never as a square block', () => {
     for (let area = 0.5; area < 30; area += 0.37) {
       const corners: number[] = [];

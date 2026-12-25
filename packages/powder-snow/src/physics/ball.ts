@@ -21,7 +21,7 @@ export interface SettledBall extends Ball {
   flatGoal: number; // the flat its foot is letting it down to
   dent: number; // radians it has yet to turn to wear off a flat knocked onto it, which hampers its rolling
   landed: boolean; // it is still coming down into the hollow that its landing knocked
-  fresh: boolean; // let go of a moment ago: its newly rolled surface still clings to snow it stops on
+  fresh: boolean; // not disturbed since the hand let go: its newly rolled surface clings to the snow it stops on
   foot: Foot | null; // the two points it stands on, while it carries others
   sheltered: boolean; // held by a foot, directly or through others, so the wind has less hold on it
   balanced: boolean; // the weight frozen on it lies over its flat, so it can stand

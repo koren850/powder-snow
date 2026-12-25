@@ -5,7 +5,6 @@ import { applyStartDepth, setCapacity } from '../snow/capacity';
 import { createField, totalArea } from '../snow/field';
 import { layoutField } from '../snow/resize';
 import type { BallSet } from './balls';
-import { keepInside } from './keep-inside';
 import { surfaceById } from './under-ball';
 
 const GROUND_ID = 0;
@@ -46,7 +45,7 @@ export function fitGround(world: SurfaceWorld, width: number, height: number, gr
     if (old.width !== width) layoutField(old.field!, width, 0);
     old.width = width;
   }
-  keepInside(balls.list, balls.bonds, width);
+  balls.mayBeOutside = true;
   refreshCapacity(world);
 }
 

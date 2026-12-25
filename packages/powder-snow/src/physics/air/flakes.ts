@@ -189,13 +189,13 @@ function nearness(size: number): number {
   return FURTHEST_WIND + (1 - FURTHEST_WIND) * ((size - SMALLEST) / (LARGEST - SMALLEST));
 }
 
-/** The tops a flake can cross: they all stay in the view, and a long page has hundreds of elements outside it. */
+/** The elements a flake can meet: they all stay in the view, and a long page has hundreds outside it. */
 function surfacesInView(surfaces: readonly Surface[], view: Rect): Reachable[] {
   const top = view.y - EDGE;
   const bottom = view.y + view.height + EDGE;
   // No snow is a whole view tall, so an element further down than that cannot reach up into it.
   return surfaces
-    .filter(({ active, y, radius }) => active && y + radius + 1 > top && y - view.height < bottom)
+    .filter(({ active, y, height }) => active && y + height > top && y - view.height < bottom)
     .map((surface) => ({ surface, highest: highestOf(surface) }));
 }
 

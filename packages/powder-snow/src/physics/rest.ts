@@ -64,15 +64,20 @@ export function findSupport(balls: readonly Ball[], contacts: readonly Contact[]
   }
 }
 
-/** A ball in a groove touches only its two steep sides, and rests on them all the same. */
+/**
+ * A ball in a groove touches only its two steep sides, and rests on them all the same. So does one stuck between an
+ * element and the side of the page, or between two elements.
+ */
 function findCradled(contacts: readonly Contact[], count: number): void {
-  const sides = new Map<Ball, number>(); // which way the first side pushes
+  const sides = new Map<Ball, { push: number; surfaceId: number }>(); // which way the first side pushes, and its surface
   for (let i = 0; i < count; i++) {
     const { a, b, gap, normalX, normalY, surfaceId } = contacts[i]!;
-    if (b || a.held || a.asleep || a.support >= 0 || surfaceId < 0 || gap > TOUCHING || normalY >= 0) continue;
-    const side = sides.get(a) ?? 0;
-    if (side * normalX < 0) a.support = surfaceId;
-    else sides.set(a, normalX);
+    if (b || a.held || a.asleep || a.support >= 0 || gap > TOUCHING) continue;
+    if (normalY >= 0 && !isStill(a)) continue; // it is falling past an upright side
+    const side = sides.get(a);
+    if (side && side.push * normalX < 0)
+      a.support = Math.max(side.surfaceId, surfaceId); // the page's side is -1
+    else sides.set(a, { push: normalX, surfaceId });
   }
 }
 
@@ -153,7 +158,6 @@ export function fallAsleep(balls: readonly SettledBall[], links: readonly Link[]
     if (ground === undefined) continue;
     ball.support = ground;
     ball.asleep = true;
-    ball.fresh = false;
     ball.tumbled = false;
     ball.group = groups.get(ball.id)!;
     ball.restLine = snowLine(ball, scene);
@@ -171,6 +175,7 @@ export function wake(ball: Ball, balls: readonly SettledBall[]): void {
   for (const other of balls) {
     if (!other.asleep || other.group !== group) continue;
     other.asleep = false;
+    other.fresh = false; // what woke it moves it: it shall not stick
     other.calmFor = 0;
   }
 }

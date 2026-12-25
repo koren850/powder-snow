@@ -43,7 +43,6 @@ where they are declared, in `api/types.ts`; error codes in `errors.ts`.
   preset, so earlier changes are dropped.
 - `addBall` and `addSnowman` return false when there is no room.
 - `on` returns the function that stops listening.
-- The break reasons `'stack'` and `'bond'` are reserved: nothing emits them today.
 
 ### 2.2 Wrong input
 
@@ -133,9 +132,12 @@ and moving elements are read every frame. All reads happen before any write.
   speed does not change. Surfaces have no speed in the physics, so a layout jump never flings or breaks anything.
 - **Overlap after a move:** the ball is eased out at no more than 120 px/s and cannot break from it.
 - **Width change:** the snow that balls lie in keeps its place, counted from the left end as the balls are, and only
-  what is right of it is resampled by fraction of width. All of it is then scaled so the total area is unchanged.
+  what is right of it is resampled by fraction of width. The total area is unchanged: the snow gets deeper or thinner
+  everywhere but in the columns with a ball, and by less over the 24 px beside those.
 - **A narrower page** pushes the balls past its new side back in, each stack in one piece, and what is in their way
-  along with them (`physics/keep-inside.ts`). What stood past the new end of an element falls.
+  along with them (`physics/keep-inside.ts`). That happens in the next step, once elements that moved with the page have
+  taken their balls along, and likewise for balls that come back from out of sight. What stood past the new end of an
+  element falls.
 
 ## 4. Physics
 
@@ -232,12 +234,15 @@ A lump at rest never rises: snow that lands on it buries it, and it is drawn beh
 goes away, it falls on. After 2 to 4.5 s, each in its own time, it slumps: its radius falls to a third in 1.5 s, and its
 snow goes about its own width to each side. Pieces turn at 1 to 3 rad/s in the air, a rolling lump at up to 6.
 
+A crumb slides off a solid at the nearer end. Where the solid goes on past the side of the page there is none, and the
+crumb leaves the world.
+
 At a side of the page a crumb loses its sideways speed. One that comes down there beside an element ending at that side
 falls through the gap: caught by the snow over that end, it would slide off and be caught again, and build a needle.
 
-A crumb that flies into a ball from outside glances off it. One left too slow to glance off, or drifting up from below,
-passes in front, so none hangs on a ball. Snow that has hopped once and still finds no room, because balls lie there,
-goes to their feet.
+A crumb that flies into a ball from outside glances off it, and off a fast one each at its own speed, or they would fly
+before it as an arc. One left too slow to glance off, or drifting up from below, passes in front, so none hangs on a
+ball. Snow that has hopped once and still finds no room, because balls lie there, goes to their feet.
 
 ### 4.4 Balls on soft snow
 
@@ -306,7 +311,8 @@ it; here it would all pile up in front, and a full-grown ball would bulldoze the
 ball takes `0.9 · pickup · appetite`, where the appetite falls from 1 to 0 over the last 60 % of its growth, and the
 rest is pressed under it to half its height. The ball rolls that high above the ground (`rideHeight`, from the mean
 depth 0.8 radii to each side of a point half a radius ahead). The snow lifts it there at 60 /s but no steeper than 0.6
-px per px of its way, as the hand alone would be too slow and leave a heap.
+px per px of its way, as the hand alone would be too slow and leave a heap. Its underside is never lifted above the
+hand: in deeper snow it goes through what it has pressed, or it would float up out of the hand.
 
 On an element, where the measured ball leaves bare box behind it, snow never holds it up or down: the ball is at the
 height of the hand, in snow of any depth, limited only by what is solid. It takes in all the snow above its underside as
@@ -315,15 +321,15 @@ long as that is no more than lies in its way: 60 px high, or three radii where t
 starts a small ball that grows, and opens no shaft. Nothing breaks a ball in the hand, not even its size.
 
 The goal is the pointer minus the grab offset, **first moved out of elements and walls**, so the hand never pulls into
-something solid. The ball follows as a critically damped spring with
-`stiffness = 3600 · gripStrength / (1 + (radius / 8.6)²)` and `damping = 2 · sqrt(stiffness)`, solved implicitly so that
-no setting can make it oscillate. This matches the measured 31 rad/s at 14 px and 24 rad/s at 20 px. No ball is slower
-than the largest one measured: `radius` counts as 20 px at most, or a full-grown ball would trail 200 px behind a quick
-hand. A stack counts with its whole weight. Gravity does not apply. A held ball never breaks from the hand's own pull,
-though it can break a joint by jerking. On release it keeps its speed: that is the throw. Until it first falls asleep,
-its fresh surface clings to snow it stops on (slopes up to 45° at stickiness 1), so that it does not come rolling back
-down its own track. Until then it also rolls harder on snow (0.12 of its radius), as no heap before it brings it to a
-stop.
+something solid. The ball follows as a critically damped spring with `stiffness = 3600 · gripStrength / (1 + (radius /
+8.6)²)` and `damping = 2 · sqrt(stiffness)`, solved implicitly so that no setting can make it oscillate. This matches
+the measured 31 rad/s at 14 px and 24 rad/s at 20 px. No ball is slower than the largest one measured: `radius` counts
+as 20 px at most, or a full-grown ball would trail 200 px behind a quick hand. A stack counts with its whole weight.
+Gravity does not apply. A held ball never breaks from the hand's own pull, though it can break a joint by jerking. On
+release it keeps its speed: that is the throw. Until something disturbs it in its sleep, its fresh surface clings to
+snow it stops on (slopes up to 45° at stickiness 1, less with less friction or rolling drag), so that it does not come
+rolling back down its own track. Until then it also rolls harder on snow (0.12 of its radius), as no heap before it
+brings it to a stop.
 
 **A stack in the hand** (`physics/carry.ts`). The held ball goes where the hand goes and the joints pull the rest along,
 so it is as true to the pointer as a ball on its own. The pull is that of one ball with the mass of the whole, halved,
@@ -383,7 +389,7 @@ is flat there. A rolling or held ball is round.
 **Broken balls leave soft mounds.** Fresh crumbs slump: no peak sharper than 1 px of height difference between
 neighbouring columns 6 px apart may remain a second after landing.
 
-A joint that lets go emits no event; the `'bond'` and `'stack'` break reasons are reserved.
+A joint that lets go emits no event.
 
 No joint forms above `maxStack` balls, and one that is there because the setting was lowered lets go. Snowballs are not
 quite round, so a ball that cannot freeze to the one under it never balances on it: contacts between such two are at
@@ -393,12 +399,12 @@ the setting was lowered, collapses, unless it is held.
 
 ### 4.7 Sleeping
 
-Balls joined by contacts or bonds form a group, which rests on whatever any of them rests on. It sleeps when every
-member has stayed within 2 px of one place, and turned less than 2 px at its rim, for 0.5 s. A foot whose stack still
-moves at 4 px/s or more at the height of its weight is not calm. Distance, not speed: a ball leaning on another on soft
-snow can tremble at several px/s for ever without going anywhere. It wakes on a moving ball or the pointer touching it,
-its surface moving or going, the snow under it dropping by 0.5 px, wind above its resting resistance, or a settings
-change.
+Balls joined by contacts or bonds form a group, which rests on whatever any of them rests on. A ball stuck between an
+element and the side of the page rests on that element. It sleeps when every member has stayed within 2 px of one place,
+and turned less than 2 px at its rim, for 0.5 s. A foot whose stack still moves at 4 px/s or more at the height of its
+weight is not calm. Distance, not speed: a ball leaning on another on soft snow can tremble at several px/s for ever
+without going anywhere. It wakes on a moving ball or the pointer touching it, its surface moving or going, the snow
+under it dropping by 0.5 px, wind above its resting resistance, or a settings change.
 
 ### 4.8 Wind, one field
 
@@ -654,7 +660,8 @@ the like), also inside a shadow root.
   the pointer comes the less snow gives way to it, so it rides up over a heap that leans on the side. Snow there rises
   at most `0.89 · steepness` px for each px the pointer comes nearer, as the front of a moving bank does; what finds no
   room so soon runs back over the disc. Off the end of an element falls what the bank holds past it, no faster than the
-  pointer goes: 0.45 of it as clods of about 160 px², the rest as crumbs.
+  pointer goes: 0.45 of it as clods of about 160 px², the rest as crumbs. The crumbs leave from all
+  over the front of the bank, taken to lean back at 45° and to be 30 px high, and the clods from its foot.
 - A stab straight down parts the snow to both sides, unless the hand was just moving sideways.
 - **Spray:** of the snow met for the first time (never of the bank, which is cut again at every step),
   `0.3 · F / (F + 7) · spray` flies, `F = v² / (g d)` for a pointer moving sideways at `v` through `d` px of snow: about
@@ -820,7 +827,8 @@ which keeps the pictures it stamps.
 `api/live.ts` connects all of this for a page and `api/inert.ts` is what a server gets.
 
 Drawing also lets the snow end between two columns, where it runs out, in a rounded tip that goes on along its top line.
-It leaves out the thin drips that would trail down a corner, and draws a little snow over the foot of a resting ball.
+It leaves out the thin drips that would trail down a corner, and draws a little snow over the foot of a resting ball,
+unless the snow falls away beside it.
 
 The simulation is a slice, and says nothing of the snow in front of a ball. `snow-front.ts` makes that up: snow beside a
 ball stands as high in front of it, less a hollow a little deeper than the ball, which fills as snow comes to lie on the
@@ -844,11 +852,10 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
 
 - **Data:** particles and snow columns are typed arrays; balls are plain objects. Particles, snow and contacts are
   reused; a step with balls still allocates a few small lists.
-- **Today** the whole frame measures 3.4 to 3.8 ms (`e2e/speed.spec.ts`) on a laptop busy with much other work, which
-  makes it slower; the parts above are what it was planned from.
+- **Today** the whole frame measures 3.0 to 3.4 ms (`e2e/speed.spec.ts`) on a laptop, and up to 3.9 ms on one very busy
+  with other work. The parts above are what it was planned from.
 - **Condition:** the times above are with a canvas drawn by the graphics chip. Without it a storm costs far more than
-  the budget: 8 to 13 times was measured for the worst frames before repainting was made cheaper, and still 4 to 6
-  times.
+  the budget: the worst frames take 12 to 15 ms at 1 device pixel per CSS pixel and 19 to 23 ms at 2 (`npm run bench`).
 - **Cached:** each field is painted to its own offscreen canvas. Painting is the dear part, so while snow slides a
   picture is repainted 15 times a second (10 for calm changes), one sliding field per frame, and only once a column has
   changed by more than 0.25 px: growing snow is repainted every few seconds. Until then every frame draws the field's
@@ -861,14 +868,16 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   changes by 0.5 px. The grain texture is built once per theme. Element positions are read only when something may have
   moved.
 - **Drawing:** flakes are strokes too short to see with caps on their ends, square on small ones and round on larger;
-  all of one opacity group and like width are one path. No `shadowBlur` or filters, and no per-frame gradients but the
-  edge of the snow at a ball's foot on a light page. Surfaces and balls outside the canvas are not drawn, and their snow
-  is not painted until they come into it.
+  all of one opacity group and like width are one path. One faster than 100 px/s is a streak with square ends, as long
+  as the way that its speed above that takes it in 0.01 s. No `shadowBlur` or filters, and no per-frame gradients but
+  the edge of the snow at a ball's foot on a light page. Surfaces and balls outside the canvas are not drawn, and their
+  snow is not painted until they come into it.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 60 kB gzipped, checked in CI. The library is about 57 kB today. The script-tag file has the
-  names of internal properties shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests
-  against it. Help texts live only in `powder-snow/settings`.
+- **Size:** the budget is 60 kB gzipped for the script-tag file, checked in CI. That is about 57 kB today, and the npm
+  package in a bundle some 3 kB more. The script-tag file has the names of internal properties shortened
+  (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests against it. Help texts live only in
+  `powder-snow/settings`.
 
 ## 8. Settings
 
@@ -936,5 +945,5 @@ counts with its best time, so a busy machine does not show. `--against <checkout
 
 ## 11. Readability
 
-One job per file, told in the comment at its top. Full names. Each constant sits at the top of the file that uses it with a
-one-line reason. A comment explains why, not what.
+One job per file, told in the comment at its top. Full names. Each constant sits at the top of the file that uses it
+with a one-line reason. A comment explains why, not what.

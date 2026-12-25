@@ -161,14 +161,15 @@ function pressAndPlough(ball: Ball, surface: Surface, h: number): Taken {
     if (!inPatch && top >= cut) continue;
 
     const line = top + Math.min(heightOf(field, column) - firmHeight(field, column), sink);
-    const yields = bearingAt(ball, bed, surface, column) > (packs ? top : line);
-    if (inPatch && !yields) {
+    // Snow standing higher than the ball can climb is a bank: it gives way to the ball, and does not carry it.
+    const isBank = bearingAt(ball, bed, surface, column) > (packs ? top : line);
+    if (inPatch && !isBank) {
       taken.area += press(ball, surface, column, line, patch.y + patch.slope * (x - patch.x));
-    } else if ((!packs || yields) && top < cut) {
+    } else if ((!packs || isBank) && top < cut) {
       if (share < 0) share = shareTaken(ball, surface, h);
       const area = cutAbove(surface, column, top + share * (cut - top));
       taken.area += area;
-      if (yields) taken.ploughed += area;
+      if (isBank) taken.ploughed += area;
     }
   }
   return taken;

@@ -20,8 +20,8 @@ import { createSnow } from 'powder-snow';
 const snow = createSnow({ surfaces: '.card' }); // snow piles up on these
 ```
 
-Change `.card` to a selector for boxes on your own page. Call it once the page has a `<body>`. It adds one canvas that lets clicks through. Move the pointer through lying snow
-to push it; press and hold in it to make a ball.
+Change `.card` to a selector for boxes on your own page. Call it once the page has a `<body>`. It adds one canvas that
+lets clicks through. Move the pointer through lying snow to push it; press and hold in it to make a ball.
 
 The default, `claude-style`, is calm and starts bare: the first snow shows on an element after about 17 seconds, and
 on the bottom of the page after about 8 minutes. To have snow there at once, use `settings: { startDepth: 20 }` or
@@ -37,12 +37,16 @@ const snow = createSnow({
   surfaces: ['.card', '#search'], // snow lands on these, and balls hit them
   solids: 'nav', // balls hit these, but no snow gathers
   ground: true, // snow at the bottom of the target (the default)
+  zIndex: 50, // of the canvas; default: 9999 for a page, 1 inside an element
+  seed: 7, // the same number gives the same swells, gusts and flakes each time; default: random
 });
 ```
 
 - `target` is a selector or an element. It needs a size of its own, and snow never rises above its top edge, so leave
   room over your surfaces.
 - `surfaces` and `solids` take a selector, an element, or a list of both. Selectors are looked up inside the target.
+- With the default `zIndex` on a page, snow is drawn over your menus and dialogs too. Give a number below theirs to keep
+  them clear.
 - Elements that appear, move, resize or disappear later are followed.
 - Corners are taken from the two top `border-radius` values. Rotated elements are not supported: their bounding box is
   used.
@@ -78,9 +82,9 @@ snow.usePreset(PRESET_NAMES[1]); // defaults plus the preset; earlier changes ar
 console.log(snow.preset, snow.settings.wind);
 
 snow.addBall({ x: 200, radius: 12, velocity: { x: 150, y: 0 } }); // false when there is no room
-snow.addSnowman({ x: 400 });
-snow.pile(5); // lying snow as if 5 minutes had passed
-snow.cover(30); // or about 30 px deep at once
+snow.addSnowman({ x: 400, on: '.card', balls: 3, size: 1.2 }); // `on` works for addBall too: the element to put it on
+snow.pile(5); // lying snow as if 5 minutes had passed, up to 120
+snow.cover(30); // or about 30 px deep at once, up to 200
 snow.pause();
 snow.resume();
 snow.refresh(); // re-read the page now, if it changed in a way that was not noticed
@@ -179,15 +183,15 @@ types are included.
 
 Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 
-|                        |                                        |
-| ---------------------- | -------------------------------------- |
-| Calm snow, one surface | about 1.2 ms per frame                 |
-| 60 balls in a blizzard | 3.5 to 4.5 ms per frame (budget: 4 ms) |
-| Download, gzipped      | about 57 kB                            |
-| Run-time dependencies  | none                                   |
+|                        |                                       |
+| ---------------------- | ------------------------------------- |
+| Calm snow, one surface | about 1.2 ms per frame                |
+| 60 balls in a blizzard | about 3.2 ms per frame (budget: 4 ms) |
+| Download, gzipped      | script tag 57 kB, npm about 60 kB     |
+| Run-time dependencies  | none                                  |
 
 It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a
-canvas drawn by the graphics chip. Without one, or on a much slower processor, a storm can take 9 to 15 ms per frame.
+canvas drawn by the graphics chip. Without one, or on a much slower processor, a storm can take 12 to 23 ms per frame.
 The `quiet` preset is the lightest.
 
 ## More

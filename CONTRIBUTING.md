@@ -35,8 +35,8 @@ give it a second checkout with its packages installed: `npm run bench -- --again
 draws on the processor there, so the times are higher than on a machine with a GPU, and today they are over the 4 ms
 budget.
 
-`npm run size` compares the script-tag file with a budget of 60 kB gzipped. The library is about 57 kB today; do not
-make it larger without a reason.
+`npm run size` compares the script-tag file with a budget of 60 kB gzipped. It is about 57 kB today; do not make it
+larger without a reason. Imported from npm the library is some 3 kB more, as its internal names are not shortened.
 
 Browser tests need Chrome and Playwright's Firefox and WebKit:
 
@@ -57,8 +57,10 @@ npm run e2e --workspace powder-snow-playground
 
 ## Rules of the code
 
-- Read [docs/architecture.md](docs/architecture.md) first. If the code and that page disagree, fix one of them in the
-  same change.
+- Read [how it works](docs/how-it-works.md) first: it takes five minutes. Then, in
+  [docs/architecture.md](docs/architecture.md), section 1 for the five rules and section 6 for which module does what,
+  and the part about what you change: section 4 for physics, 5 for the pointer, 7 for speed, 8 for settings. You need not
+  read all of it. If the code and that page disagree, fix one of them in the same change.
 - Full words for names, short functions, and comments only to say why. No runtime dependencies.
 - The simulation does not touch the DOM; ESLint and a type check without DOM types enforce it.
 - A change in behaviour comes with a test. Do not loosen a test to make it pass.

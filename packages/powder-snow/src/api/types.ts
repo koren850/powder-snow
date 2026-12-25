@@ -4,50 +4,84 @@ import type { ElementList } from '../page/elements';
 import type { PresetName } from '../settings/presets';
 
 export interface SnowOptions {
-  target?: string | HTMLElement; // where the snow lives. Default: the whole page
-  surfaces?: ElementList; // snow lands on these and balls hit them
-  solids?: ElementList; // balls hit these, no snow gathers
-  ground?: boolean; // snow at the bottom of the target. Default true
-  preset?: PresetName; // default 'claude-style'
-  settings?: Partial<Settings>; // changes on top of the preset
-  zIndex?: number; // default 9999 for a page, 1 inside an element
-  seed?: number; // fixes swells, gusts and flakes. Default random
+  /** Where the snow lives. Default: the whole page. */
+  target?: string | HTMLElement;
+  /** Snow lands on these and balls hit them. */
+  surfaces?: ElementList;
+  /** Balls hit these, no snow gathers. */
+  solids?: ElementList;
+  /** Snow at the bottom of the target. Default true. */
+  ground?: boolean;
+  /** The mood to start from. Default 'claude-style'. */
+  preset?: PresetName;
+  /** Changes on top of the preset. */
+  settings?: Partial<Settings>;
+  /** Of the canvas: whether snow covers your menus and dialogs. Default 9999 for a page, 1 inside an element. */
+  zIndex?: number;
+  /** The same number gives the same swells, gusts and flakes each time. Default random. */
+  seed?: number;
 }
 
 export interface Snow {
   readonly settings: Readonly<Settings>;
-  readonly preset: PresetName; // the last preset applied
-  readonly running: boolean; // false when paused, destroyed or on a server
-  set(changes: Partial<Settings>): void; // keeps snow and balls
-  usePreset(name: PresetName): void; // defaults plus preset; drops earlier changes
-  addBall(options?: BallOptions): boolean; // false: no room for it
+  /** The last preset applied. */
+  readonly preset: PresetName;
+  /** False when paused, destroyed or on a server. */
+  readonly running: boolean;
+  /** Changes some settings, and keeps the snow and the balls. */
+  set(changes: Partial<Settings>): void;
+  /** Starts again from the defaults plus this preset; earlier changes are dropped. */
+  usePreset(name: PresetName): void;
+  /** Returns false when there is no room for it. */
+  addBall(options?: BallOptions): boolean;
+  /** Returns false when there is no room for it. */
   addSnowman(options?: SnowmanOptions): boolean;
-  pile(minutes: number): void; // lying snow as if this much time had passed, 0 to 120
-  cover(depth: number): void; // snow about this many px deep on the elements, at most what they hold (some 90 at surfaceDepth 1), and a first layer on the ground
-  clear(): void; // removes lying snow, balls and crumbs
-  refresh(): void; // re-read elements and sizes now
+  /** Adds lying snow as if this many minutes had passed, 0 to 120. */
+  pile(minutes: number): void;
+  /**
+   * Lays snow about this many px deep, 0 to 200, on the elements, at most what they hold (some 90 at surfaceDepth 1),
+   * and a first layer on the ground.
+   */
+  cover(depth: number): void;
+  /** Removes lying snow, balls and crumbs. */
+  clear(): void;
+  /** Reads elements and sizes again now, if the page changed in a way that was not noticed. */
+  refresh(): void;
+  /** Stops time and drawing until `resume`; what lies there stays in sight. */
   pause(): void;
   resume(): void;
-  destroy(): void; // removes canvas, listeners, observers and style changes
-  on<K extends keyof SnowEvents>(name: K, handler: (event: SnowEvents[K]) => void): () => void; // returns "off"
+  /** Removes canvas, listeners, observers and style changes. */
+  destroy(): void;
+  /** Returns the function that stops listening. */
+  on<K extends keyof SnowEvents>(name: K, handler: (event: SnowEvents[K]) => void): () => void;
 }
 
 /** Positions are px inside the target (for a page: document coordinates). */
 export interface BallOptions {
-  x?: number; // from the target's left edge. Default: middle of what is visible
-  on?: string | Element; // surface to drop onto. Default: whatever is below the top of the view
-  radius?: number; // 3 to maxRadius px. Default 14
-  velocity?: { x: number; y: number }; // px/s
+  /** From the target's left edge. Default: middle of what is visible. */
+  x?: number;
+  /** Surface to drop onto. Default: whatever is below the top of the view. */
+  on?: string | Element;
+  /** Px, from 3 to the setting `maxRadius`. Default 14. */
+  radius?: number;
+  /** Px/s, y pointing down. */
+  velocity?: { x: number; y: number };
 }
 
 export interface SnowmanOptions {
+  /** As for a ball. */
   x?: number;
+  /** As for a ball. */
   on?: string | Element;
-  balls?: number; // 2 to maxStack. Default 3
-  size?: number; // 0.4 to 1.5. Default 1
+  /** How many, from 2 to the setting `maxStack`. Default 3. */
+  balls?: number;
+  /** A multiplier, 0.4 to 1.5. Default 1. */
+  size?: number;
 }
 
 export interface SnowEvents {
-  snowman: { x: number; y: number; balls: number }; // a stack of three or more first formed
+  /** A stack of three or more first formed. */
+  snowman: { x: number; y: number; balls: number };
+  /** A ball broke: it hit something, grew past `maxRadius`, or was one more than `maxBalls`. */
   break: { x: number; y: number; radius: number; reason: BreakReason };
 }

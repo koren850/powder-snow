@@ -98,6 +98,18 @@ describe('flakes', () => {
     expect(perMillion).toBeGreaterThan(30);
   });
 
+  it('stay hidden behind an element whose top has been scrolled out of view', () => {
+    const { flakes, blow } = sky({ amount: 5 }, 0, [solid(-20, -60, VIEW.width + 40, 400)]);
+    blow(20);
+    let behind = 0;
+    for (let i = 0; i < flakes.count; i++) {
+      if (flakes.y[i]! > 330 || flakes.fullSize[i]! >= 1.36) continue;
+      behind++;
+      expect(flakes.hidden[i]).toBe(1);
+    }
+    expect(behind).toBeGreaterThan(20);
+  });
+
   it('vanish on top of lying snow', () => {
     const lying = box();
     addSnow(lying, 650, 3000, 100);

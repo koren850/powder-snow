@@ -4,7 +4,7 @@ import { createRandom } from '../../../src/math';
 import { GRAIN } from '../../../src/model';
 import { createGrains, emitGrain, sprayGrains, stepGrains } from '../../../src/physics/air/grains';
 import { topAt, totalArea } from '../../../src/snow/field';
-import { box, ground, settings, solid, VIEW, windWith } from './scene';
+import { ball, box, ground, settings, solid, VIEW, windWith } from './scene';
 
 const STEP = 1 / 60;
 
@@ -110,6 +110,25 @@ describe('crumbs', () => {
     for (let i = 0; i < grains.count; i++) expect(grains.y[i]!).toBeLessThanOrEqual(500);
     fall(grains, 4, [floor, shelf]);
     expect(totalArea(floor.field!)).toBeCloseTo(20, 6);
+  });
+
+  it('leave the world where a solid goes on past the side of the page, and do not heap up there', () => {
+    const bar = solid(-60, 500, 420, 60);
+    const grains = crumbs(20, 40, 450);
+    const ledger = fall(grains, 6, [ground(), bar]);
+    expect(grains.count).toBe(0);
+    expect(ledger.lost).toBeCloseTo(80, 6);
+  });
+
+  it('glance off a fast ball each in its own way, not as an arc before it', () => {
+    const grains = createGrains(600);
+    for (let i = 0; i < 40; i++) emitGrain(grains, 215, 95, 0, 0, 4 + i * 0.37);
+    const wind = windWith({});
+    const striking = { ...ball(200, 100, 30, 900), previousX: 180 };
+    const scene: Scene = { surfaces: [], width: VIEW.width, height: VIEW.height };
+    stepGrains(grains, STEP, wind, scene, settings(), { created: 0, lost: 0 }, [striking]);
+    const speeds = grains.vx.subarray(0, grains.count);
+    expect(Math.max(...speeds) - Math.min(...speeds)).toBeGreaterThan(200);
   });
 
   it('come down a wall one by one, not in step as a straight line', () => {

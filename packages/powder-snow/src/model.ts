@@ -215,7 +215,7 @@ export interface Ledger {
   lost: number;
 }
 
-export type BreakReason = 'impact' | 'size' | 'limit' | 'stack' | 'bond';
+export type BreakReason = 'impact' | 'size' | 'limit';
 
 export type WorldEvent =
   | { type: 'snowman'; x: number; y: number; balls: number }

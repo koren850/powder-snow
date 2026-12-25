@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CELL, STEP, type Settings, type Surface } from '../../src/model';
 import { addSnow } from '../../src/snow/add-and-take';
 import { markChanged } from '../../src/snow/field';
+import { flow } from '../../src/snow/flow';
 import { throwGrains } from '../../src/snow/tumble';
 import { slide } from '../../src/snow/settle';
 import { area, collector, ground, settings } from './surfaces';
@@ -140,6 +141,19 @@ describe('a slide', () => {
     expect(speeds.filter((vx) => vx > 0).length).toBeGreaterThan(3);
     // A slide reaches a few hundred px/s; thrown that fast, grains sailed over the heap instead of down it.
     expect(Math.max(...speeds.map(Math.abs))).toBeLessThan(200);
+  });
+
+  it('does not set off for ever into next to no room under a ball', () => {
+    const { depth, ceiling, roof, ...rest } = ground().field!;
+    // A little snow lying on one ball, beside another in snow that is as good as full.
+    depth.fill(60, 0, 199);
+    [ceiling[199], roof[199], depth[199]] = [20, 60, 20.46];
+    depth.fill(28, 200);
+    [ceiling[200], roof[200]] = [28.0008, 0];
+    const field = { ...rest, depth, ceiling, roof };
+    let last = 0;
+    for (let substep = 1; substep <= 2000; substep++) if (flow(field, 1, STEP / 4).moved) last = substep;
+    expect(last).toBeLessThan(1000);
   });
 
   it('throws nothing with spray at 0, as with reduced motion', () => {
