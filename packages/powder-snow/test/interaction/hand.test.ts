@@ -64,7 +64,6 @@ function setup(depth = 24, changes = {}) {
     scene: { surfaces: [box], width: 1300, height: 900 },
     wind: new Wind(1),
     grains: createGrains(600),
-    events: [],
     settings: resolveSettings('claude-style', changes),
   };
   const hand = new Hand(context);

@@ -11,7 +11,6 @@ import {
   type Scene,
   type Settings,
   type Spill,
-  type WorldEvent,
 } from '../model';
 import { LARGEST_SPRAY } from '../physics/air/grain-store';
 import { sprayGrains } from '../physics/air/grains';
@@ -39,12 +38,12 @@ const MOST_LIFT = 150; // px/s; higher, and a flick rains snow over the text abo
 const UPRIGHT = 0.25; // sideways movement per px up or down, under which a stroke counts as straight down
 const CRUMB_SEED = 1; // any number; a fixed one makes the spray repeat exactly
 
+/** What the hand, and the gathering of snow, need of the world. */
 export interface HandContext {
   readonly balls: BallSet;
   readonly scene: Scene;
   readonly wind: Wind;
   readonly grains: Grains;
-  readonly events: WorldEvent[];
   settings: Settings;
 }
 

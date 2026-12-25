@@ -248,7 +248,7 @@ export class BallSet {
       ball.previousY = ball.y;
       ball.previousAngle = ball.angle;
     }
-    // Where nothing moves one will do, for the snow that has fallen or drifted round the sleepers since.
+    // When nothing moves one substep will do: all it has to settle is the snow that has since come to lie round the balls.
     const substeps = this.isStill() ? 1 : SUBSTEPS;
     for (let substep = 0; substep < substeps; substep++) this.substep(dt / SUBSTEPS, (substep + 1) / SUBSTEPS);
     this.rememberPusher();
