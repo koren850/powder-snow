@@ -212,6 +212,90 @@ describe('a page or box that gets narrower', () => {
     }
   });
 
+  /** Eight things in a row on the ground or a box, the third a snowman and the sixth a ball on an older one's top. */
+  function row(preset: (typeof PRESET_NAMES)[number], on: number) {
+    const world = new World(resolveSettings(preset, { amount: 0, growth: 0, drift: 0 }), 1);
+    const fit = (width: number) => {
+      world.resize(width, GROUND, true);
+      const shape = { x: 0, y: BOX_TOP, width, height: 100, radius: 0 };
+      world.setSurfaces(on === BOX ? [{ id: BOX, kind: 'surface', active: true, ...shape }] : []);
+    };
+    fit(844);
+    laySnow(
+      world,
+      on,
+      () => 18,
+      () => 0,
+    );
+    const top = (on === BOX ? BOX_TOP : GROUND) - 18;
+    const bases: Ball[] = [];
+    for (let i = 0; i < 8; i++) {
+      const x = 30 + i * 46;
+      if (i === 5) ball(world, x, top - 40, 11);
+      if (i === 2) {
+        world.addSnowman(x, on, 3, 0.6);
+        bases.push(world.balls.list.at(-3)!);
+      } else bases.push(ball(world, x, top - 15, 14));
+    }
+    run(world, 3);
+    return { world, fit, bases, under: (one: Ball) => top + 18 - one.y - one.radius };
+  }
+
+  function change(fit: (width: number) => void, world: World, from: number, to: number, step: number): void {
+    for (let width = from; width !== to;) {
+      width += Math.sign(to - width) * Math.min(step, Math.abs(to - width));
+      fit(width);
+      world.step();
+    }
+  }
+
+  for (const preset of ['claude-style', 'realistic'] as const) {
+    for (const on of [0, BOX]) {
+      it.each([454, 8])(`lifts stacks as high as the balls beside them (${preset}, surface ${on}, %i px)`, (step) => {
+        const { world, fit, bases, under } = row(preset, on);
+        const joints = world.balls.bonds.length;
+        expect(joints).toBe(3);
+        const before = bases.map(under);
+        change(fit, world, 844, 390, step);
+        let fastest = 0;
+        for (let i = 0; i < 120; i++) {
+          world.step();
+          // The one at the end may be pushed about by the bank there.
+          for (const one of bases.slice(0, 7)) fastest = Math.max(fastest, Math.abs(one.vy));
+        }
+        const rise = bases.map((one, i) => under(one) - before[i]!);
+        for (const i of [2, 5]) expect(Math.abs(rise[i]! - (rise[i - 1]! + rise[i + 1]!) / 2)).toBeLessThan(4);
+        expect(rise[2]).toBeGreaterThan(5);
+        expect(fastest).toBeLessThan(60);
+        expect(world.balls.bonds).toHaveLength(joints);
+      });
+    }
+  }
+
+  it('lifts balls that lie loose on others along with them', () => {
+    const { world, fit, bases } = row('bouncy', 0);
+    const [low, next] = [bases[3]!, bases[4]!];
+    next.x = next.previousX = low.x + 30;
+    const loose = ball(world, (low.x + next.x) / 2, low.y - 28, 14);
+    run(world, 1);
+    expect(world.balls.bonds).toHaveLength(0);
+    const apart = low.y - loose.y;
+    fit(390);
+    expect(Math.abs(low.y - loose.y - apart)).toBeLessThan(3);
+  });
+
+  it('leaves a snowman in the hand where the hand holds it', () => {
+    const { world, fit, bases } = row('claude-style', 0);
+    const held = bases[2]!;
+    const mouse = hand(world);
+    mouse.move(held.x, held.y, 0);
+    expect(mouse.press()).toBe(true);
+    run(world, 0.2);
+    const { y } = held;
+    fit(390);
+    expect(held.y).toBe(y);
+  });
+
   it('puts no snow on the head of a snowman', () => {
     const { world, fit } = open('claude-style');
     world.cover(30);

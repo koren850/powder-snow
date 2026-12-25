@@ -14,6 +14,7 @@ import {
   type Surface,
   type WorldEvent,
 } from '../model';
+import { heightUnder } from '../snow/around-balls';
 import { columnAt } from '../snow/field';
 import { createBall, type SettledBall } from './ball';
 import { bondLoad, crackBond, prepareBond, solveBond, yieldBond } from './bonds';
@@ -29,7 +30,7 @@ import { Joints } from './joints';
 import { keepInside } from './keep-inside';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
-import { byHeight, soleOf } from './shape';
+import { byHeight } from './shape';
 import { joinedWith } from './stack';
 import { Touching } from './touching';
 import { rollUp } from './track';
@@ -168,20 +169,19 @@ export class BallSet {
   /** Moves what stands on a surface, each stack in one piece, when the snow under it is `times` as deep at once. */
   riseWith(surface: Surface, times: number): void {
     const field = surface.field!;
-    const moved = new Set<Ball>();
-    for (const ball of this.list) {
+    const done = new Set<Ball>();
+    for (const ball of [...this.list].sort(byHeight)) {
       const column = columnAt(surface, ball.x);
       // At the new end the snow was stretched instead, and a ball past it falls.
-      if (ball.support !== surface.id || moved.has(ball) || !(field.ceiling[column]! < Infinity)) continue;
-      const stack = joinedWith([ball], this.bonds);
-      const height = surface.y + field.base[column]! - (ball.y + soleOf(ball));
-      const rise = Math.max(0, height) * (times - 1);
-      for (const one of stack as Set<SettledBall>) {
-        moved.add(one);
-        if (this.grip && stack.has(this.grip.ball)) continue; // it hangs from the hand
+      if (ball.support !== surface.id || done.has(ball) || !(field.ceiling[column]! < Infinity)) continue;
+      // Of the snow and not of the ball, which may lie on others.
+      const rise = heightUnder(field, column) * (1 - 1 / times);
+      for (const one of joinedWith([ball], this.bonds) as Set<SettledBall>) {
+        done.add(one);
         one.y -= rise;
         one.previousY -= rise;
         one.restLine -= rise;
+        for (const point of one.foot?.points ?? []) point.level -= rise;
       }
     }
   }
