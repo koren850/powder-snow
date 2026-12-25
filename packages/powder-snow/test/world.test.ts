@@ -22,6 +22,8 @@ function expectSane(world: World): void {
     expect(ball.x).toBeLessThan(width + ball.radius);
     expect(ball.y).toBeLessThan(height + ball.radius);
   }
+  // A joint to a ball that is gone would hold the other one to nothing.
+  for (const { a, b } of world.balls.bonds) expect(world.balls.list).toEqual(expect.arrayContaining([a, b]));
   const { count, x, y, vx, vy } = world.grains;
   for (const values of [x, y, vx, vy]) expect(values.subarray(0, count).every(Number.isFinite)).toBe(true);
   for (const { field } of world.scene.surfaces) {

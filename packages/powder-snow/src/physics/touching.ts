@@ -89,13 +89,22 @@ export class Touching {
     }
   }
 
+  /** A ball that is gone touches nothing: left here, it would freeze to the ball it lay on, unseen. */
+  forget(ball: Ball): void {
+    this.keep(({ a, b }) => a !== ball && b !== ball);
+  }
+
   /** Two joined balls are held by their joint alone; friction between them would fight it. */
   private dropJoined(bonds: readonly Bond[]): void {
     const joined = new Set(bonds.map((bond) => pairKey(bond.a, bond.b)));
+    this.keep(({ a, b }) => !b || !joined.has(pairKey(a, b)));
+  }
+
+  private keep(wanted: (contact: Contact) => boolean): void {
     let kept = 0;
     for (let i = 0; i < this.count; i++) {
       const contact = this.list[i]!;
-      if (contact.b && joined.has(pairKey(contact.a, contact.b))) continue;
+      if (!wanted(contact)) continue;
       this.list[i] = this.list[kept]!;
       this.list[kept++] = contact;
     }
