@@ -95,6 +95,19 @@ describe('when frames happen', () => {
     expect(driven.frame).toHaveBeenCalled();
   });
 
+  it('makes up the time out of sight only from the moment it was resumed there', () => {
+    const { driven, driver } = setup({ value: true });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    driver.pause();
+    setHidden(true);
+    now.mockReturnValue(100_000);
+    driver.resume();
+    now.mockReturnValue(160_000);
+    setHidden(false);
+    now.mockRestore();
+    expect(driven.missed.mock.calls).toEqual([[60]]);
+  });
+
   it('draws a change while paused without letting time pass', () => {
     const { driven, driver } = setup({ value: true });
     driver.pause();

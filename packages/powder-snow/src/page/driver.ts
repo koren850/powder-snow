@@ -86,8 +86,8 @@ export function createDriver(element: HTMLElement, driven: Driven): Driver {
     },
     resume() {
       paused = false;
-      // Time spent paused is not made up.
-      hiddenSince = null;
+      // Time spent paused is not made up, only what passes from now on.
+      hiddenSince = visible ? null : performance.now();
       if (visible) loop.resume();
     },
     destroy() {
