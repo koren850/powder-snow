@@ -5,8 +5,9 @@ A short tour. The exact rules and numbers are in [architecture.md](architecture.
 ## One canvas over your page
 
 The library adds one canvas that clicks pass through. It reads where your elements are and draws snow around them.
-Nothing in your page is moved or restyled, with two small exceptions: a `static` target element gets
-`position: relative` while the snow is there, and the cursor changes while the pointer is over snow or a ball.
+Nothing in your page is moved or restyled, with small exceptions while the snow is there: a `static` target element
+gets `position: relative` (and, with a negative `zIndex`, `isolation: isolate`), and the cursor changes while the
+pointer is over snow or a ball.
 
 ```
 your page            |  what the library keeps
@@ -77,3 +78,6 @@ All in `packages/powder-snow/src/`:
 | `world.ts`     | owns all of it and runs one step                                    | no                       |
 | `settings/`    | every setting and preset, described once                            | no                       |
 | `api/`         | `createSnow` and its public types                                   | yes                      |
+
+To read the code, start at `World.step` in `world.ts`: it is one step of everything above, in order. The shapes the parts
+pass to each other are in `model.ts`.

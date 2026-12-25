@@ -8,6 +8,24 @@ The `claude-style` preset recreates the holiday snow on claude.ai, designed by A
 and not affiliated with or endorsed by Anthropic. What it must look like is in
 [claude-style-behaviour.md](claude-style-behaviour.md).
 
+## Where to look
+
+| To                                               | Read                          | Start in                                           |
+| ------------------------------------------------ | ----------------------------- | -------------------------------------------------- |
+| find your way around                             | 1, 6                          | `world.ts`                                         |
+| change the public API or what wrong input does   | 2                             | `index.ts`, `api/types.ts`, `api/live.ts`          |
+| follow elements, scrolling or resizing           | 2.4, 3                        | `page/elements.ts`, `physics/surfaces.ts`          |
+| add or change a setting or a preset              | 8, 9, then `npm run docs`     | `settings/definitions.ts`, `help.ts`, `presets.ts` |
+| change how balls move, hit or break              | 4.2, 4.3                      | `physics/balls.ts`, `collide.ts`, `burst.ts`       |
+| change how balls sit in snow and roll            | 4.4, 4.5                      | `physics/footprint.ts`, `snow-contacts.ts`         |
+| change snowmen                                   | 4.6, 4.7                      | `physics/bonds.ts`, `joints.ts`, `foot.ts`         |
+| change wind, flakes or crumbs                    | 4.8                           | `physics/air/`                                     |
+| change how snow lies, slides, drifts and gathers | 3.3, 4.9 to 4.12              | `snow/`                                            |
+| change what the pointer and touch do             | 5                             | `interaction/`                                     |
+| change the look                                  | 6.7                           | `render/renderer.ts`                               |
+| keep a frame and the download small              | 7                             | `npm run bench`, `npm run size`                    |
+| test it                                          | 10, and the list in section 1 | `test/helpers.ts`                                  |
+
 ## 1. The whole thing in one picture
 
 ```
@@ -160,11 +178,12 @@ at `position - velocity · STEP · (1 - alpha)`.
 
 1. Wind: advance the gusts and file which elements and slow balls cast shelter.
 2. Hand: plough, gather, move the grip goal.
-3. Balls, eight substeps: gravity and drag; grip; pointer push; pack snow that gives way; find contacts; bonds; contacts
-   (last, so nothing is pushed through them); move; correct overlap.
-4. Footprints, at the end of every substep: balls take the loose snow inside them and set the ceiling. Once per step, a
-   fast ball ran up loose heaps as if they were ramps.
-5. Breaking, bonding, stack and ball limits, sleeping.
+3. Balls, eight substeps (one while all of them sleep): gravity and drag; grip; pointer push; pack snow that gives way;
+   find contacts; bonds; contacts (last, so nothing is pushed through them); move; correct overlap; break what was hit.
+4. Footprints, at the end of every substep: balls take the loose snow inside them and set the ceiling. In every substep,
+   because when it was done once per step a fast ball ran up loose heaps as if they were ramps.
+5. After the substeps: the groove behind rolling balls; squeezed balls; support and flattening; joints and feet; ball
+   limits; snowmen announced; sleeping.
 6. Crumbs, then flakes, then blowing snow.
 7. Snow: slide every step, drift every 2nd; grow and creep every 30th.
 
@@ -222,12 +241,12 @@ Debris is denser than fallen snow: it takes half the room for the same area (`HA
 as a lump and as lying snow alike. So a heap is about one and a half times what was seen of the ball, and nothing swells
 as it lands.
 
-| Piece | What it does                                                                                           |
-| ----- | ------------------------------------------------------------------------------------------------------ |
-| lumps | up to 6, at 0.7 of the fines' speed; they roll for 3 s at most and lie where they stop                 |
-| fines | crumbs of about 10 px², at 0.5 to 0.8 of the impact speed; the finer, the more the air takes them      |
-| patch | 0.3 of the ball, on an upright face; holds 1.5 to 3.5 s, slides and drops, all within 10 s; at most 12 |
-| dust  | 10 wide motes a burst (40 in all), carrying no snow, gone within 1 s; none at spray 0                  |
+| Piece | What it does                                                                                                    |
+| ----- | --------------------------------------------------------------------------------------------------------------- |
+| lumps | up to 6, at 0.7 of the fines' speed; they roll for 3 s at most and lie where they stop                          |
+| fines | crumbs of about 10 px², at 0.5 to 0.8 of the impact speed; the finer, the more the air takes them               |
+| patch | 0.3 of the ball, on an upright face; holds 1.5 to 3.5 s, slides and drops, all within 10 s; at most 12          |
+| dust  | 10 wide motes a burst times `spray`, 20 at most (40 in all), carrying no snow, gone within 1 s; none at spray 0 |
 
 The largest lump's share of the ball is `min(0.7 - 0.1 f, 2 / f²)`, at most 0.6, where `f` is the hit speed over what
 the ball could stand: 0.6 at onset, 0.5 at twice it, 0.125 at four times. The next are smaller by rank, `k^-1.25`.
@@ -313,7 +332,7 @@ there, at most 1.4 px for each px of the hand, so that it never snaps down.
 
 **On the ground it rolls over what it does not take up.** In three dimensions snow that a ball has no use for goes round
 it; here it would all pile up in front, and a full-grown ball would bulldoze the page bare. So of the snow in its way a
-ball takes `0.9 · pickup · appetite`, where the appetite falls from 1 to 0 over the last 60 % of its growth, and the
+ball takes `0.9 · pickup · appetite`, where the appetite falls from 1 to 0 over the last 40 % of its growth, and the
 rest is pressed under it to half its height. The ball rolls that high above the ground (`rideHeight`, from the mean
 depth 0.8 radii to each side of a point half a radius ahead). The snow lifts it there at 60 /s but no steeper than 0.6
 px per px of its way, as the hand alone would be too slow and leave a heap. Its underside is never lifted above the
@@ -457,7 +476,7 @@ setting is a wind getting up or dying down (`Wind.average`); a new world starts 
   and air resistance. The 3.5 is a screen gain: the scene's wind speeds are small compared with real ones. The sideways
   `3.5 · air` is at most 1100 px/s, so that a storm does not blow a snowman apart.
 
-Wind push on a ball, px/s². A ball resting on snow needs more than 240 to start.
+Wind push on a ball, px/s². A ball asleep on snow wakes above 225 (0.15 of gravity, times `rollingDrag`).
 
 | Wind | r = 5 | r = 12 | r = 25 |
 | ---- | ----- | ------ | ------ |
@@ -555,7 +574,7 @@ allow. Slides, piling, crests, creep and the ends of elements all ask the same q
 crisp walls until a ball or more snow is too much for them. A wall too tall for itself drops the top of its crest as
 lumps, once however many columns it leans back over, each clear of the next, and so does a lip that has grown heavy over
 the end of an element; the break runs into the top of the pile in a curve, so that it leaves no ledge. In place of the
-taper and the flank of 4.11, the cap of an element is a parabolic shoulder, `0.75 · steepness + 4 · cling` px per px
+taper and the flank of 4.11, the cap of an element is a parabolic shoulder, `0.77 · steepness + 4 · cling` px per px
 steep at the edge and level where the loaf is full, or at the middle of a thing too narrow for that, so narrow things
 wear tall domes. A page does not go idle until what has moved has frozen again. `cling` is 0 in `claude-style`, and then
 none of this runs.
@@ -677,8 +696,8 @@ pointer over such a dialog does not plough what lies under it.
 - A stab straight down parts the snow to both sides, unless the hand was just moving sideways.
 - **Spray:** of the snow met for the first time (never of the bank, which is cut again at every step),
   `0.3 · F / (F + 7) · spray` flies, `F = v² / (g d)` for a pointer moving sideways at `v` through `d` px of snow: about
-  1 % at 100 px/s, 15 % at 500 and 28 % at 2000 in 24 px. It leaves from the crest of the bank at 0.7 to 1.5 times the
-  speed of the pointer, counted up to 400 px/s, and rises faster the faster the hand is. On rising ground the crest is
+  1 % at 100 px/s, 15 % at 500 and 28 % at 2000 in 24 px. It leaves from the crest of the bank at 0.4 to 1.5 times the
+  speed of the pointer, counted from 60 to 400 px/s, and rises faster the faster the hand is. On rising ground the crest is
   looked for within `6 r` only. All that one step throws up leaves in at most 40 pieces and 12 % of the free places for
   grains, and no piece is larger than a clod.
 - A hovering mouse or pen reaches snow `6 + 9 · ploughSize` px below it, since its own plough has just cut there.
@@ -703,19 +722,20 @@ pointer over such a dialog does not plough what lies under it.
 
 ### 6.1 Who may import what
 
-| Module                                                 | May import                                                      |
-| ------------------------------------------------------ | --------------------------------------------------------------- |
-| `math.ts`, `geometry.ts`, `errors.ts`                  | `math.ts`, and types from `model.ts`                            |
-| `settings/`                                            | `settings/`, `errors.ts`, `math.ts`                             |
-| `model.ts`                                             | types from `settings/`                                          |
-| `snow/`                                                | `snow/`, model, math, geometry                                  |
-| `physics/air/`                                         | model, math, geometry, `snow/`, `physics/air/`                  |
-| `physics/`                                             | model, math, geometry, `snow/`, `physics/`                      |
-| `interaction/hand.ts`, `interaction/snow-grab.ts`      | model, math, geometry, `snow/`, `physics/`, `snow-grab`         |
-| `world.ts`                                             | the line above, `settings/`, `errors.ts`, `interaction/hand.ts` |
-| `render/`                                              | model, math, geometry, settings, and types from `world.ts`      |
-| `page/`, `interaction/{listen,mouse,touch,session}.ts` | model, math, errors                                             |
-| `index.ts`, `api/`                                     | everything                                                      |
+| Module                                            | May import                                                      |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| `math.ts`, `geometry.ts`, `errors.ts`             | `math.ts`, and types from `model.ts`                            |
+| `settings/`                                       | `settings/`, `errors.ts`, `math.ts`                             |
+| `model.ts`                                        | types from `settings/`                                          |
+| `snow/`                                           | `snow/`, model, math, geometry                                  |
+| `physics/air/`                                    | model, math, geometry, `snow/`, `physics/air/`                  |
+| `physics/`                                        | model, math, geometry, `snow/`, `physics/`                      |
+| `interaction/hand.ts`, `interaction/snow-grab.ts` | model, math, geometry, `snow/`, `physics/`, `snow-grab`         |
+| `world.ts`                                        | the line above, `settings/`, `errors.ts`, `interaction/hand.ts` |
+| `render/`                                         | model, math, geometry, settings, and types from `world.ts`      |
+| `page/`                                           | model, math, errors, `page/`                                    |
+| `interaction/{listen,mouse,touch,session}.ts`     | model, math, errors, each other, and the type `Hand`            |
+| `index.ts`, `api/`                                | everything                                                      |
 
 ESLint enforces this. A second type check with no `DOM` library covers the DOM-free files.
 
@@ -725,8 +745,8 @@ ESLint enforces this. A second type check with no `DOM` library covers the DOM-f
 | ------------- | ----------------------------------------------------------------------------------------------- |
 | `model.ts`    | the data that modules pass to each other, with the unit and meaning of every field              |
 | `geometry.ts` | the size of a ball for its snow, the outline of a rounded rectangle, how high lying snow stands |
-| `math.ts`     | `clamp`, `smoothstep`, `noise` and `createRandom`, the only source of chance in the simulation  |
-| `errors.ts`   | `SnowError` and the "did you mean" hint                                                         |
+| `math.ts`     | small number helpers; `createRandom` and `noise` are the only sources of chance in a simulation |
+| `errors.ts`   | `SnowError`, the "did you mean" hint and the clamping of a number out of range                  |
 | `settings/`   | `definitions` (type, range, default), `help` (words), `presets`, `resolve` and `check-value`    |
 
 A few words mean the same everywhere:
@@ -836,6 +856,7 @@ which keeps the pictures it stamps.
 | `stage`, `view`, `background`           | the canvas, where it goes, and whether the page is dark (3.2) |
 | `elements`, `find`, `specs`, `clipping` | which elements take part and where they are (2.4, 3.4)        |
 | `follow`                                | keeps up with a page that changes                             |
+| `ancestors`                             | the way up from an element, through shadow roots and slots    |
 | `driver`, `loop`, `visibility`          | when frames happen (7)                                        |
 | `options`, `events`                     | checks what users pass in; calls their handlers               |
 
@@ -895,10 +916,10 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   snow is not painted until they come into it.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 60 kB gzipped for the script-tag file, checked in CI. That is about 57 kB today, and the npm
-  package in a bundle some 3 kB more. The script-tag file has the names of internal properties shortened
-  (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests against it. Help texts live only in
-  `powder-snow/settings`.
+- **Size:** the budget is 60 kB gzipped for the script-tag file, checked in CI. That is about 59 kB today, and the npm
+  package in a bundle some 3 kB more. Comments do not count. The script-tag file has the names of internal properties
+  shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests against it. Help texts live
+  only in `powder-snow/settings`.
 
 ## 8. Settings
 
@@ -932,8 +953,8 @@ A preset lists only what differs from the defaults; the values are in `settings/
 ## 10. Tests
 
 Vitest in Node, with no DOM shim for the simulation. `test/helpers.ts` makes a small world with one box, runs it for
-some seconds, plays a hand in it and adds up its snow. The test files lie in the same folders as the code. What they
-hold the library to:
+some seconds, plays a hand in it and adds up its snow. `test/` has the same folders as `src/`. What the tests hold the
+library to:
 
 - **Settings:** every default is in range, presets resolve, bad input gives the documented error, the generated page is
   up to date.
