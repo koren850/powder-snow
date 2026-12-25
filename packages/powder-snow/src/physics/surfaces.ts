@@ -42,8 +42,9 @@ export function fitGround(world: SurfaceWorld, width: number, height: number, gr
   } else {
     balls.carry(GROUND_ID, 0, height - old.y);
     old.y = height;
-    if (old.width !== width) layoutField(old.field!, width, 0);
+    const times = old.width !== width ? layoutField(old.field!, width, 0) : 1;
     old.width = width;
+    if (times !== 1) balls.riseWith(old, times);
   }
   balls.mayBeOutside = true;
   refreshCapacity(world);
@@ -114,7 +115,10 @@ function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): 
   const { x, y, width, height, radius, kind, active } = spec;
   Object.assign(surface, { x, y, width, height, radius, kind, active });
   if (kind === 'surface' && !surface.field) surface.field = createField(width, radius);
-  else if (resized && surface.field) layoutField(surface.field, width, radius);
+  else if (resized && surface.field) {
+    const times = layoutField(surface.field, width, radius);
+    if (times !== 1) world.balls.riseWith(surface, times);
+  }
 }
 
 function removeSurface(world: SurfaceWorld, surface: Surface): void {

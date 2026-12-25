@@ -133,9 +133,10 @@ and moving elements are read every frame. All reads happen before any write.
 - **Overlap after a move:** the ball is eased out at no more than 120 px/s and cannot break from it.
 - **Width change:** the snow that balls lie in keeps its place, counted from the left end as the balls are, and only
   what is right of it is resampled by fraction of width. The total area is unchanged: the snow gets deeper or thinner
-  everywhere but in the columns with a ball, and by less over the 24 px beside those. Away from the balls it changes by
-  at most 1.5 times what an even change would be, or it would stand in towers between many balls. What is then left
-  over goes under the balls, which rise or sink with it. The last 24 px of the new width always stretch.
+  everywhere but in the columns with a ball, and by less over the 24 px beside those. Between many balls that would make
+  towers. So the snow away from them gets no higher than 1.5 times the average depth, and on average no shallower than
+  that depth divided by 1.5, unless an even change would do so. What is then left over goes under the balls, and each
+  stack is moved up or down with its snow. The last column of the new width is always stretched.
 - **A narrower page** pushes the balls past its new side back in, each stack in one piece, and what is in their way
   along with them (`physics/keep-inside.ts`). That happens in the next step, once elements that moved with the page have
   taken their balls along, and likewise for balls that come back from out of sight. What stood past the new end of an

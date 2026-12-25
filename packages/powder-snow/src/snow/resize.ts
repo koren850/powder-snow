@@ -3,12 +3,18 @@ import { clamp } from '../math';
 import type { SnowField } from '../model';
 import { columnSum, createField, markChanged, remember } from './field';
 
-const LEAST_REST = 8; // columns, 24 px, that must be left beside the balls to take up a change of size
+const LEAST_REST = 1; // columns that must be left beside the balls to take up a change of size
 const EASES_OVER = 8; // columns from a ball over which its snow goes from none of a change in depth to all of it
-const MOST_UNEVEN = 1.5; // times the change that an even one would be, for the snow away from the balls
+// Snow away from the balls gets no higher than this many times the average depth, and on average no shallower than that
+// depth divided by it, unless an even change does so.
+const MOST_UNEVEN = 1.5;
+const ROUNDING = 1e-9; // of the snow
 
-/** Fits a field to a new size, keeping its total area. Its capacity must then be worked out again. */
-export function layoutField(field: SnowField, width: number, radius: number): void {
+/**
+ * Fits a field to a new size, keeping its total area. Its capacity must then be worked out again. Returns how many times
+ * as deep the snow under the balls is now, which mostly is 1: they have to be moved with it.
+ */
+export function layoutField(field: SnowField, width: number, radius: number): number {
   const fresh = createField(width, radius, -field.start);
   const amount = columnSum(field.depth);
   // Balls keep their distance from the left end, so the snow they lie in and under keeps its columns, and only what is
@@ -29,30 +35,43 @@ export function layoutField(field: SnowField, width: number, radius: number): vo
 
   const after = columnSum(fresh.depth);
   // Every sample may have fallen between the snow: then lay it out evenly rather than lose it.
-  if (after > 0) spreadChange(fresh, amount, after);
-  else fresh.depth.fill(amount / fresh.columns);
+  const underBalls = after > 0 ? spreadChange(fresh, amount, after) : 1;
+  if (after <= 0) fresh.depth.fill(amount / fresh.columns);
 
   const { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, flow, passing, before } = fresh;
   Object.assign(field, { columns, base, depth, firm, packed, bonded, cap, room, late, ceiling, roof, flow });
   Object.assign(field, { passing, before });
   markChanged(field);
   remember(field); // snow that is fitted to a new size has not moved
+  return underBalls;
 }
 
 /**
  * Makes the snow deeper or thinner until its depths add up to `amount` again, and not to `after`. The balls and the
  * snow close to them stay as they are, as far as the rest can take up the change without standing in towers or being
- * swept bare. What is then left over changes the snow under the balls too, and lifts or lowers them with it.
+ * swept bare. What is then left over changes the snow under the balls too. Returns how many times as deep that is now.
  */
-function spreadChange(field: SnowField, amount: number, after: number): void {
+function spreadChange(field: SnowField, amount: number, after: number): number {
   const { columns, depth, firm, packed, bonded, ceiling, roof } = field;
   const share = distanceFromBalls(field).map((distance) => Math.min(1, distance / EASES_OVER));
   let free = 0; // depth that takes part in the change, of `after`
-  for (let column = 0; column < columns; column++) free += depth[column]! * share[column]!;
+  let highest = 0; // of it
+  for (let column = 0; column < columns; column++) {
+    free += depth[column]! * share[column]!;
+    highest = Math.max(highest, depth[column]! * share[column]!);
+  }
   const even = amount / after;
-  const wanted = free > 0 ? 1 + (amount - after) / free : Infinity;
-  const away = clamp(wanted, even / MOST_UNEVEN, even * MOST_UNEVEN);
-  const atBalls = away === wanted ? 1 : (amount - away * free) / (after - free);
+  const near = after - free; // depth that is close to balls
+  let [away, atBalls] = [even, even];
+  if (free > 0 && near > ROUNDING * after) {
+    // Counted from how the snow lies and not from this change: a window that is dragged makes a hundred small ones.
+    const average = amount / columns;
+    const least = average / MOST_UNEVEN / (free / columnSum(share));
+    const most = (average * MOST_UNEVEN) / highest;
+    const wanted = 1 + (amount - after) / free;
+    away = clamp(wanted, Math.min(even, least), Math.max(even, most));
+    atBalls = away === wanted ? 1 : (amount - away * free) / near;
+  }
   for (let column = 0; column < columns; column++) {
     const factor = atBalls + (away - atBalls) * share[column]!;
     depth[column]! *= factor;
@@ -65,6 +84,7 @@ function spreadChange(field: SnowField, amount: number, after: number): void {
     ceiling[column]! += raised;
     roof[column]! += raised;
   }
+  return atBalls;
 }
 
 /** For every column, how many columns away the nearest one with a ball in it is. */

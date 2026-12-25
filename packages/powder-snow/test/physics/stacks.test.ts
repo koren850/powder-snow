@@ -1,11 +1,11 @@
 /** Stacks of every shape stand, get carried, and never vanish (architecture, sections 3.4 and 4.6). */
 import { describe, expect, it } from 'vitest';
-import { lyingOn } from '../../src/geometry';
+import { heightOf, lyingOn } from '../../src/geometry';
 import type { Ball } from '../../src/model';
 import { PRESET_NAMES } from '../../src/settings/presets';
 import { resolveSettings } from '../../src/settings/resolve';
 import { World } from '../../src/world';
-import { hand, makeWorld, run } from '../helpers';
+import { hand, makeWorld, run, totalSnow } from '../helpers';
 import { ball, GROUND, laySnow } from './scenes';
 
 const BOX = 1;
@@ -166,14 +166,19 @@ describe('a page or box that gets narrower', () => {
     }
   });
 
-  it('does not wall in many balls when a phone is turned, but lifts them with the snow', () => {
+  // In one go as a phone is turned, and in small steps as a window is dragged: each step alone changes little.
+  it.each([
+    ['claude-style', 454],
+    ['claude-style', 8],
+    ['realistic', 454],
+    ['realistic', 8],
+  ] as const)('does not wall in many balls, but lifts them with the snow (%s, %i px at a time)', (preset, step) => {
     for (const [count, depth] of [
       [6, 18],
       [8, 18],
       [8, 40],
     ] as const) {
-      const world = makeWorld({ amount: 0, growth: 0 });
-      world.setSurfaces([]);
+      const world = new World(resolveSettings(preset, { amount: 0, growth: 0, drift: 0 }), 1);
       world.resize(844, GROUND, true);
       laySnow(
         world,
@@ -184,21 +189,26 @@ describe('a page or box that gets narrower', () => {
       const balls = Array.from({ length: count }, (_, i) => ball(world, 30 + i * 46, GROUND - depth - 15, 14));
       run(world, 2);
       const field = world.scene.surfaces[0]!.field!;
-      const all = field.depth.reduce((sum, each) => sum + each, 0);
+      const all = totalSnow(world);
+      const before = balls.map(({ y }) => y);
       const even = depth * (844 / 390);
-      world.resize(390, GROUND, true);
-      expect(field.depth.reduce((sum, each) => sum + each, 0)).toBeCloseTo(all, 6);
-      for (let column = 0; column < field.columns; column++) expect(lyingOn(field, column)).toBeLessThan(1e-6);
       let highest = 0;
-      for (let step = 0; step < 180; step++) {
-        world.step();
+      for (let width = 844; width > 390;) {
+        width = Math.max(390, width - step);
+        world.resize(width, GROUND, true);
         highest = Math.max(highest, ...field.depth);
+        world.step();
       }
-      expect(highest).toBeLessThan(1.7 * even);
-      for (const one of balls) {
+      balls.forEach((one, i) => {
         const column = Math.floor((one.x - field.start) / 3);
-        expect(lyingOn(field, column)).toBeLessThan(one.radius);
-      }
+        expect(before[i]! - one.y).toBeGreaterThan(2);
+        expect(lyingOn(field, column)).toBeLessThan(1);
+        expect(heightOf(field, column) - (GROUND - one.y - one.radius)).toBeLessThan(5);
+      });
+      // A bank at the new side may still slide down now, but nothing stands up again.
+      run(world, 3);
+      expect(Math.max(highest, ...field.depth)).toBeLessThan(2.2 * even);
+      expect(totalSnow(world)).toBeCloseTo(all, 4);
     }
   });
 

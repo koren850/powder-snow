@@ -11,8 +11,10 @@ import {
   type Scene,
   type Settings,
   type Spill,
+  type Surface,
   type WorldEvent,
 } from '../model';
+import { columnAt } from '../snow/field';
 import { createBall, type SettledBall } from './ball';
 import { bondLoad, crackBond, prepareBond, solveBond, yieldBond } from './bonds';
 import type { Broken, Hit } from './breaking';
@@ -27,7 +29,7 @@ import { Joints } from './joints';
 import { keepInside } from './keep-inside';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
-import { byHeight } from './shape';
+import { byHeight, soleOf } from './shape';
 import { joinedWith } from './stack';
 import { Touching } from './touching';
 import { rollUp } from './track';
@@ -160,6 +162,27 @@ export class BallSet {
       ball.previousX += dx;
       ball.previousY += dy;
       (ball as SettledBall).restLine += dy;
+    }
+  }
+
+  /** Moves what stands on a surface, each stack in one piece, when the snow under it is `times` as deep at once. */
+  riseWith(surface: Surface, times: number): void {
+    const field = surface.field!;
+    const moved = new Set<Ball>();
+    for (const ball of this.list) {
+      const column = columnAt(surface, ball.x);
+      // At the new end the snow was stretched instead, and a ball past it falls.
+      if (ball.support !== surface.id || moved.has(ball) || !(field.ceiling[column]! < Infinity)) continue;
+      const stack = joinedWith([ball], this.bonds);
+      const height = surface.y + field.base[column]! - (ball.y + soleOf(ball));
+      const rise = Math.max(0, height) * (times - 1);
+      for (const one of stack as Set<SettledBall>) {
+        moved.add(one);
+        if (this.grip && stack.has(this.grip.ball)) continue; // it hangs from the hand
+        one.y -= rise;
+        one.previousY -= rise;
+        one.restLine -= rise;
+      }
     }
   }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CELL } from '../../src/model';
 import { addSnow, takeAbove, takeNear } from '../../src/snow/add-and-take';
 import { supportAt } from '../../src/snow/around-balls';
-import { columnAt, ownHeights, shift, topAt } from '../../src/snow/field';
+import { createField, columnAt, ownHeights, shift, topAt } from '../../src/snow/field';
 import { layoutField } from '../../src/snow/resize';
 import { area, box, cover, depthAt, sharpestCrest, steepestStep } from './surfaces';
 
@@ -152,5 +152,40 @@ describe('snow round a ball, when the element changes size', () => {
     expect(Array.from(field.ceiling.slice(90, 102))).toEqual(Array(12).fill(2));
     expect(field.ceiling[89]).toBe(Infinity);
     expect(field.ceiling[102]).toBe(Infinity);
+  });
+
+  it('fits a sliver without any balls to its full width', () => {
+    const field = createField(0.3, 0);
+    field.depth.fill(7.3);
+    const all = field.depth.reduce((sum, depth) => sum + depth, 0);
+    expect(layoutField(field, 607, 0)).toBeGreaterThan(0);
+    expect(field.depth.reduce((sum, depth) => sum + depth, 0)).toBeCloseTo(all, 6);
+  });
+
+  it('leaves no bare strip where a full row of balls gets a little more room', () => {
+    const surface = box();
+    const field = surface.field!;
+    field.depth.fill(20);
+    field.ceiling.fill(18, 2, field.columns - 2);
+    field.roof.fill(40, 2, field.columns - 2);
+    layoutField(field, surface.width + 40, 20);
+    expect(field.depth.at(-1)).toBeGreaterThan(10);
+  });
+
+  it.each([200, 1800])('shares the change where balls leave little room beside them, at %i px', (width) => {
+    const surface = box();
+    const field = surface.field!;
+    field.depth.fill(20);
+    field.ceiling.fill(18, 10, 55);
+    field.roof.fill(40, 10, 55);
+    const all = area(surface);
+    const times = layoutField(field, width, 20);
+    const mean = all / 3 / field.columns;
+    expect(area(surface)).toBeCloseTo(all, 6);
+    expect(Math.max(...field.depth)).toBeLessThan(Math.max(20, 1.51 * mean) + 1e-6);
+    expect(Math.min(...field.depth)).toBeGreaterThan(mean / 1.51);
+    // The balls go up or down with their snow, and are as thick as before.
+    expect(field.ceiling[30]).toBeCloseTo(18 * times, 9);
+    expect(field.roof[30]! - field.ceiling[30]!).toBeCloseTo(22, 9);
   });
 });
