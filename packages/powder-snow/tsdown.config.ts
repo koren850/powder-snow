@@ -6,6 +6,19 @@ import manifest from './package.json' with { type: 'json' };
 const banner = `/*! powder-snow ${manifest.version} | MIT licence | Copyright (c) 2026 koren850 */`;
 const shared = { platform: 'browser', target: 'es2022', tsconfig: 'tsconfig.build.json' } as const;
 
+/**
+ * Writes everything but ASCII as escapes: a page that does not say it is UTF-8 would read an emoji in this file as a
+ * few odd letters, and let them snow.
+ */
+const asciiOnly = {
+  name: 'ascii-only',
+  generateBundle(_options: unknown, bundle: Record<string, { code?: string }>) {
+    for (const file of Object.values(bundle)) {
+      file.code = file.code?.replace(/[^\0-\x7f]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    }
+  },
+};
+
 export default defineConfig([
   {
     ...shared,
@@ -26,6 +39,7 @@ export default defineConfig([
       mangle: true,
       mangleProps: { include: new RegExp(`^(?:${internalNames().join('|')})$`) },
     },
+    plugins: [asciiOnly],
     dts: false,
     // The ESM build above has already emptied dist.
     clean: false,
