@@ -17,6 +17,7 @@ const RESPONSE_TIME = 0.6; // s to take up the air's speed: a crumb is heavier t
 const FINE_AREA = 10; // px²; a grain of this size takes RESPONSE_TIME, a finer one follows the air sooner
 const ROUNDING_REST = 1e-6; // px²; what addSnow can leave over from rounding, not from lack of room
 const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and not a spike
+const CLEAR = 0.01; // px off a side that a crumb is put out at: rounded, right at it could be inside again
 const INTO_A_FACE = 6; // px below the top of the snow it meets: it came from the side, not from above
 const WALL_SCATTER = 0.2; // of its speed into a side of the page that a crumb leaves with along it, at most
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
@@ -120,7 +121,8 @@ export function stepGrains(
 
     // One at the side of the page is in the gap beside an element that ends there, and falls through it. Caught by the
     // snow that hangs past that end, it would slide off again for ever.
-    const atSide = grains.x[i]! <= 0 || grains.x[i]! >= scene.width;
+    // The width is rounded as places of crumbs are, or none would ever be at the right side.
+    const atSide = grains.x[i]! <= 0 || grains.x[i]! >= Math.fround(scene.width);
     const lip = atSide ? 0 : LIP;
     const touched = scene.surfaces.find((surface) => touch(grains, i, surface, x, y, lip, settings, full)); // one at most
     // Pushed out of an element with no room under it, a crumb would hop back up into it for ever. It is out of sight.
@@ -205,7 +207,7 @@ function touch(
   if (surface.kind === 'ground' || !within || y <= face || y >= surface.y + surface.height) return false;
 
   if (fromX <= surface.x || fromX >= surface.x + surface.width) {
-    grains.x[i] = fromX <= surface.x ? surface.x : surface.x + surface.width; // it flew into a side
+    grains.x[i] = fromX <= surface.x ? surface.x - CLEAR : surface.x + surface.width + CLEAR; // it flew into a side
     grains.vx[i] = 0;
   } else if (fromAbove) {
     grains.y[i] = face; // only a solid gets here: it came down where no snow can lie
@@ -229,7 +231,7 @@ function touch(
 
 function outsideOne(surface: Surface, x: number, y: number): { x: number; y: number; below: boolean } {
   const { normalX, normalY, distance } = closestOnRounded(surface, surface.radius, x, y);
-  const out = Math.max(0, -distance);
+  const out = Math.max(0, -distance) + CLEAR;
   return { x: x + normalX * out, y: y + normalY * out, below: normalY > 0 };
 }
 

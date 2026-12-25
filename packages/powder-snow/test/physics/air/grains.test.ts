@@ -19,6 +19,17 @@ function fall(grains: Grains, seconds: number, surfaces: Surface[] = [], changes
   return ledger;
 }
 
+/** Steps until no crumb is left, at most 1000. */
+function stepsToFall(grains: Grains, surfaces: Surface[], changes: Partial<Settings> = {}, width = VIEW.width): number {
+  const wind = windWith(changes);
+  const ledger: Ledger = { created: 0, lost: 0 };
+  let steps = 0;
+  for (; grains.count > 0 && steps < 1000; steps++) {
+    stepGrains(grains, STEP, wind, { surfaces, width, height: VIEW.height }, settings(changes), ledger);
+  }
+  return steps;
+}
+
 function inTheAir(grains: Grains): number {
   return grains.area.subarray(0, grains.count).reduce((sum, area) => sum + area, 0);
 }
@@ -147,6 +158,22 @@ describe('crumbs', () => {
     expect(grains.x[0]!).toBeLessThanOrEqual(400);
     expect(grains.x[1]!).toBeGreaterThanOrEqual(0);
     expect(grains.vx[1]!).toBe(0); // snow does not bounce
+  });
+});
+
+describe('a crumb never hangs in the air', () => {
+  it('beside an element whose right side lies between two pixels', () => {
+    for (const width of [200, 200.2, 206.479]) {
+      const grains = createGrains(1);
+      emitGrain(grains, 100.1 + width + 0.5, 150, -60, 0, 5);
+      expect(stepsToFall(grains, [solid(100.1, 125, width, 340)])).toBeLessThan(100);
+    }
+  });
+
+  it('at the right side of a page of a fractional width', () => {
+    const grains = createGrains(1);
+    emitGrain(grains, 940, 300, 60, 0, 5);
+    expect(stepsToFall(grains, [solid(732, 324, 227, 460)], {}, 948.62477)).toBeLessThan(100);
   });
 });
 
