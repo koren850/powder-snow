@@ -5,6 +5,7 @@ import { STEP, type SurfaceSpec } from '../src/model';
 import { SETTINGS } from '../src/settings/definitions';
 import { PRESET_NAMES } from '../src/settings/presets';
 import { resolveSettings } from '../src/settings/resolve';
+import { addSnow } from '../src/snow/add-and-take';
 import { totalArea } from '../src/snow/field';
 import { World } from '../src/world';
 import { hand, LONG, makeWorld, run, totalSnow } from './helpers';
@@ -242,6 +243,18 @@ describe('the world', () => {
     world.setSurfaces([]);
     run(world, 2);
     expect(world.balls.list).toHaveLength(0);
+    expectSane(world);
+  });
+});
+
+describe('without a ground', () => {
+  it('snow does not go round and round where an element sticks out past the side of the page', () => {
+    const world = makeWorld({ growth: 0 });
+    world.resize(1300, 900, false);
+    world.setSurfaces([{ ...BOX, x: -15 }]);
+    world.ledger.created += 4000 - addSnow(world.scene.surfaces[0]!, 5, 4000, 20);
+    run(world, 20);
+    expect(world.resting).toBe(true);
     expectSane(world);
   });
 });
