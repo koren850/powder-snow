@@ -6,7 +6,7 @@ import { SETTINGS } from '../src/settings/definitions';
 import { PRESET_NAMES } from '../src/settings/presets';
 import { resolveSettings } from '../src/settings/resolve';
 import { totalArea } from '../src/snow/field';
-import type { World } from '../src/world';
+import { World } from '../src/world';
 import { hand, LONG, makeWorld, run, totalSnow } from './helpers';
 
 const BOX: SurfaceSpec = { id: 1, x: 320, y: 400, width: 656, height: 100, radius: 20, kind: 'surface', active: true };
@@ -242,6 +242,29 @@ describe('the world', () => {
     world.setSurfaces([]);
     run(world, 2);
     expect(world.balls.list).toHaveLength(0);
+    expectSane(world);
+  });
+});
+
+describe('a target out of sight, which has no size', () => {
+  it('keeps its snow and balls until it returns', () => {
+    const world = makeWorld({ startDepth: 20, growth: 0 });
+    world.addBall(100, 0, 12, 0, 0);
+    const before = totalSnow(world);
+    world.resize(0, 0, true);
+    run(world, 1);
+    world.resize(1300, 900, true);
+    run(world, 1);
+    expect(totalSnow(world)).toBeCloseTo(before, 6);
+    expect(world.balls.list).toHaveLength(1);
+    expectSane(world);
+  });
+
+  it('gets its first snow when it is first seen', () => {
+    const world = new World(resolveSettings('claude-style', { startDepth: 20, amount: 0 }), 1);
+    world.resize(0, 0, true);
+    world.resize(1300, 900, true);
+    expect(totalSnow(world)).toBeGreaterThan(1000);
     expectSane(world);
   });
 });

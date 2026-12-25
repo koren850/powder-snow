@@ -112,6 +112,7 @@ export class World implements HandContext {
   }
 
   resize(width: number, height: number, ground: boolean): void {
+    if (width <= 0) return; // the target is hidden: all stays as it was until it returns, as on a hidden element
     fitGround(this.surfaceWorld(), width, height, ground);
     this.soften();
   }
