@@ -51,7 +51,11 @@ export function showOnPage(name: keyof Settings, demo: Demo, context: HelpContex
   let stage: Stage | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  let playing: 'low' | 'high' = 'low';
+
   function play(side: 'low' | 'high'): void {
+    playing = side;
+    clearTimeout(timer);
     const value = demo[side];
     const stageDark = name === 'theme' ? value === 'dark' : dark;
     const full = demo.scene.fillsPage;
@@ -90,5 +94,7 @@ export function showOnPage(name: keyof Settings, demo: Demo, context: HelpContex
     },
     { signal: listeners.signal, capture: true },
   );
+  // A turned phone or a resized window has another size to fill.
+  addEventListener('resize', () => play(playing), { signal: listeners.signal });
   play('low');
 }

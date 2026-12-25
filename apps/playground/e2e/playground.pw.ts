@@ -348,3 +348,51 @@ test('Add snowman says which setting is in the way', async ({ page }) => {
   await page.click('#add-snowman');
   await expect(page.locator('#status')).toHaveText('For a snowman, set "Tallest stack" to 2 or more.');
 });
+
+test('a box moved with the keys while paused takes its snow along', async ({ page }) => {
+  await page.goto('/');
+  await page.click('#pause');
+  const snowOver = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-powder-snow]')!;
+      const [box, on] = [document.querySelector('#box-card')!.getBoundingClientRect(), canvas.getBoundingClientRect()];
+      const ratio = canvas.width / on.width;
+      const at = [(box.left + box.width / 2 - on.left) * ratio, (box.top - 10 - on.top) * ratio] as const;
+      return canvas.getContext('2d')!.getImageData(...at, 1, 1).data[3];
+    });
+  expect(await snowOver()).toBeGreaterThan(200);
+  await page.locator('#box-card .move-handle').focus();
+  for (let press = 0; press < 8; press++) await page.keyboard.press('ArrowUp');
+  expect(await snowOver()).toBeGreaterThan(200);
+});
+
+test('a moved box comes back to its place after the window was smaller for a while', async ({ page }) => {
+  await page.goto('/');
+  const pill = page.locator('#box-pill');
+  await pill.locator('.move-handle').focus();
+  for (let press = 0; press < 12; press++) await page.keyboard.press('ArrowRight');
+  const before = await pill.boundingBox();
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect.poll(async () => (await pill.boundingBox())!.x).toBeLessThan(before!.x);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(() => pill.boundingBox()).toEqual(before);
+});
+
+test('a box grows no further than the edge of the scene, and stays where it is', async ({ page }) => {
+  await page.goto('/');
+  const slab = page.locator('#box-slab');
+  const before = (await slab.boundingBox())!;
+  await slab.locator('.resize-handle').focus();
+  for (let press = 0; press < 20; press++) await page.keyboard.press('ArrowRight');
+  const after = (await slab.boundingBox())!;
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.width).toBeGreaterThan(before.width);
+});
+
+test('the words over the scene do not promise what a quiet background cannot do', async ({ page }) => {
+  await page.goto('/#preset=quiet');
+  await expect(page.locator('.invitation h1')).toContainText('quiet background');
+  await page.goto('/#preset=claude-style');
+  await page.reload();
+  await expect(page.locator('.invitation h1')).toContainText('Push the snow');
+});

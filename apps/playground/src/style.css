@@ -713,7 +713,7 @@ dialog form {
   .panel-closed .panel {
     grid-area: 2 / 1; /* right under the snow, so a change can be seen as it is made */
     align-self: stretch;
-    max-height: 40dvh;
+    max-height: max(40dvh, 240px); /* in a low window the page scrolls rather than the settings vanish */
     contain: none;
   }
   .panel:not(.panel-closed *) {

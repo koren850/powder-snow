@@ -6,6 +6,7 @@ import { NARROW_SCENE } from './box-layout';
 import { setUpBoxes } from './boxes';
 import { ARRIVAL_DEPTH, SOLID_CLASS, SURFACE_CLASS } from './code';
 import { byId } from './dom';
+import { setUpInvitation } from './invitation';
 import { readLink } from './link';
 import { setUpMotionNote } from './motion';
 import { setUpOutput } from './output';
@@ -45,6 +46,7 @@ setUpPanel(store);
 setUpActions(store, scene);
 setUpOutput(store, scene);
 setUpMotionNote(store);
+setUpInvitation(store, scene);
 
 snow.cover(ARRIVAL_DEPTH);
 // A narrow scene has no room for a snowman under the invitation text.

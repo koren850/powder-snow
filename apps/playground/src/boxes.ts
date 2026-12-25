@@ -25,15 +25,27 @@ function boundsOf(box: HTMLElement): Bounds {
   return { left: box.offsetLeft, top: box.offsetTop, width: box.offsetWidth, height: box.offsetHeight };
 }
 
-function changed(start: Bounds, resize: boolean, dx: number, dy: number): Bounds {
-  if (resize) return { ...start, width: start.width + dx, height: start.height + dy };
-  return { ...start, left: start.left + dx, top: start.top + dy };
-}
+/** Moves or resizes a box from where it was by (dx, dy). */
+type Move = (box: HTMLElement, start: Bounds, resize: boolean, dx: number, dy: number) => void;
 
-/** From now on the box stays where the visitor put it. */
-function moveByHand(box: HTMLElement, scene: HTMLElement, bounds: Bounds): void {
-  box.dataset.moved = '';
-  place(box, scene, bounds);
+// Where the visitor has put boxes. Kept apart from where they are, which a smaller scene may push them away from.
+const chosen = new Map<HTMLElement, Bounds>();
+
+/** Moves boxes for the visitor: from then on they stay where they were put. */
+function moverIn(scene: HTMLElement, onChange: () => void): Move {
+  return (box, start, resize, dx, dy) => {
+    const bounds = resize
+      ? {
+          ...start,
+          // Growth stops at the edge of the scene, rather than pushing the box the other way.
+          width: Math.min(start.width + dx, scene.clientWidth - start.left),
+          height: Math.min(start.height + dy, scene.clientHeight - start.top),
+        }
+      : { ...start, left: start.left + dx, top: start.top + dy };
+    place(box, scene, bounds);
+    chosen.set(box, boundsOf(box));
+    onChange();
+  };
 }
 
 function applyRole(box: HTMLElement, role: Role): void {
@@ -58,7 +70,7 @@ function roleSwitch(box: HTMLElement, plan: BoxPlan, onChange: () => void): HTML
 }
 
 /** A button that moves or resizes its box with the arrow keys; dragging is handled for the whole scene. */
-function handle(box: HTMLElement, scene: HTMLElement, resize: boolean, label: string): HTMLButtonElement {
+function handle(box: HTMLElement, move: Move, resize: boolean, label: string): HTMLButtonElement {
   const button = create('button', { type: 'button', className: resize ? 'resize-handle' : 'move-handle' });
   button.setAttribute('aria-label', label);
   button.addEventListener('keydown', (event) => {
@@ -71,23 +83,23 @@ function handle(box: HTMLElement, scene: HTMLElement, resize: boolean, label: st
     const step = steps[event.key];
     if (!step) return;
     event.preventDefault();
-    moveByHand(box, scene, changed(boundsOf(box), resize, ...step));
+    move(box, boundsOf(box), resize, ...step);
   });
   return button;
 }
 
-function createBox(plan: BoxPlan, scene: HTMLElement, onChange: () => void): HTMLElement {
+function createBox(plan: BoxPlan, move: Move, onChange: () => void): HTMLElement {
   const box = create('div', { id: plan.id, className: 'box' });
-  const grip = handle(box, scene, false, `Move the ${plan.name}. Use the arrow keys.`);
+  const grip = handle(box, move, false, `Move the ${plan.name}. Use the arrow keys.`);
   grip.append(create('strong', {}, plan.name), create('span', {}, plan.corners));
-  const corner = handle(box, scene, true, `Resize the ${plan.name}. Use the arrow keys.`);
+  const corner = handle(box, move, true, `Resize the ${plan.name}. Use the arrow keys.`);
   box.append(grip, roleSwitch(box, plan, onChange), corner);
   applyRole(box, plan.role);
   return box;
 }
 
 /** Dragging starts here only if the snow did not take the press first (a ball in front of a box). */
-function enableDragging(scene: HTMLElement): void {
+function enableDragging(move: Move): void {
   let drag: { id: number; box: HTMLElement; resize: boolean; x: number; y: number; start: Bounds } | null = null;
   const end = () => {
     drag?.box.classList.remove('dragging');
@@ -109,8 +121,7 @@ function enableDragging(scene: HTMLElement): void {
   });
   window.addEventListener('pointermove', (event) => {
     if (drag?.id !== event.pointerId) return;
-    const bounds = changed(drag.start, drag.resize, event.clientX - drag.x, event.clientY - drag.y);
-    moveByHand(drag.box, scene, bounds);
+    move(drag.box, drag.start, drag.resize, event.clientX - drag.x, event.clientY - drag.y);
   });
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
@@ -129,14 +140,15 @@ function arrange(scene: HTMLElement): void {
     const box = byId(id);
     const bounds = places[id];
     box.hidden = bounds === null;
-    if (bounds) place(box, scene, 'moved' in box.dataset ? boundsOf(box) : bounds);
+    if (bounds) place(box, scene, chosen.get(box) ?? bounds);
   }
 }
 
-/** Adds the boxes to the scene. `onChange` runs when a box is told to do something else. */
+/** Adds the boxes to the scene. `onChange` runs when a box is moved or told to do something else. */
 export function setUpBoxes(scene: HTMLElement, onChange: () => void): void {
-  scene.append(...BOX_PLANS.map((plan) => createBox(plan, scene, onChange)));
+  const move = moverIn(scene, onChange);
+  scene.append(...BOX_PLANS.map((plan) => createBox(plan, move, onChange)));
   arrange(scene);
   new ResizeObserver(() => arrange(scene)).observe(scene);
-  enableDragging(scene);
+  enableDragging(move);
 }
