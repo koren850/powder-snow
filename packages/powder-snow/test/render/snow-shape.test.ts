@@ -35,10 +35,21 @@ describe('the outline of lying snow', () => {
     expect(first.x).toBeGreaterThanOrEqual(-6);
     expect(last.x).toBeGreaterThan(WIDTH);
     expect(last.x).toBeLessThanOrEqual(WIDTH + 6);
-    // The lower edge is down by the corner radius at the ends, and on the top of the box in the middle.
-    expect(first.bottom).toBeGreaterThan(RADIUS - 1);
+    // The lower edge follows the corner some way down at the ends, and is on the top of the box in the middle.
+    expect(first.bottom).toBeGreaterThan(RADIUS / 3);
+    expect(first.bottom).toBeLessThan(RADIUS);
     const middle = run![Math.floor(run!.length / 2)]!;
-    expect(Math.abs(middle.bottom - 1)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(middle.bottom - 1)).toBeLessThanOrEqual(2.5);
+  });
+
+  it('covers the corners like a cap where it is deep', () => {
+    const [run] = snowRuns(
+      field(() => 40),
+      1,
+      'surface',
+    );
+    expect(run![0]!.bottom).toBeLessThan(RADIUS / 2);
+    expect(run!.at(-1)!.bottom).toBeLessThan(RADIUS / 2);
   });
 
   it('has a lower edge that waves a little, and a flat one on the ground', () => {
@@ -52,7 +63,7 @@ describe('the outline of lying snow', () => {
         .map((point) => point.bottom);
     const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
     expect(spread(edge('surface'))).toBeGreaterThan(0.5);
-    expect(spread(edge('surface'))).toBeLessThan(3);
+    expect(spread(edge('surface'))).toBeLessThan(6);
     expect(spread(edge('ground'))).toBe(0);
   });
 

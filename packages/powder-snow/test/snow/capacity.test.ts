@@ -9,16 +9,17 @@ const heightAt = (surface: Surface, x: number) =>
   capAt(surface, x) - surface.field!.base[Math.floor((x - surface.x + 6) / 3)]!;
 
 describe('how deep the snow can get on an element', () => {
-  it('is near 85 px along the box, with low swells, and near nothing at the ends', () => {
+  it('is near 85 px along the box, with low swells, and a full shoulder at the ends', () => {
     const surface = withCapacity(box());
     // Nearer the ends the pile is held down by how steeply it can rise from them.
     for (let x = 470; x <= 830; x += 30) {
       expect(capAt(surface, x)).toBeGreaterThan(85 * 0.8);
       expect(capAt(surface, x)).toBeLessThan(85 * 1.2);
     }
-    expect(heightAt(surface, 315)).toBeLessThan(2);
-    expect(heightAt(surface, 981)).toBeLessThan(2);
-    expect(heightAt(surface, 320)).toBeLessThan(8);
+    for (const x of [323, 973]) {
+      expect(heightAt(surface, x)).toBeGreaterThan(18);
+      expect(heightAt(surface, x)).toBeLessThan(40);
+    }
   });
 
   it('is the same after an element above has come and gone as if it had never been there', () => {

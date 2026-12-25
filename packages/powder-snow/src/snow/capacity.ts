@@ -3,17 +3,17 @@ import { heightOf } from '../geometry';
 import { noise, smoothstep } from '../math';
 import { CELL, type Settings, type SnowField, type Surface } from '../model';
 import { columnX, firstColumn, lastColumn, LIP, markChanged } from './field';
-import { FLANK, hangOf, LIP_SHARE } from './repose';
+import { FLANK, hangOf, STANDS } from './repose';
 
 export const SURFACE_DEPTH = 85; // px; gives the measured 57 to 90 px on the message box
 const SURFACE_SWELL = 0.14; // the two or three low swells seen along the box
-const SURFACE_SWELL_LENGTH = 210; // px from one of those swells to the next
+const SURFACE_SWELL_LENGTH = 240; // px from one of those swells to the next
 const SWELL_WANDERS = 0.2; // of that length, by which a crest lies off its even place
 const LOWEST_SWELL = 0.6; // of the height of the highest swells, so that no two are alike
 const END_TAPER = 40; // px from each end over which snow gathers later than in the middle
-// px; how much later: snow D px deep in the open is D² / (D + LATE) deep at the very end, where it slips off for as long
-// as there is no pile beside it to hang on to. Gives the measured bare ends of the first minute and full ends later.
-const LATE = 150;
+// px; how much later: snow D px deep in the open is D³ / (D² + LATE²) deep at the very end, where it slips off for as
+// long as there is no pile beside it to hang on to. Gives the measured bare ends of the first minute and full ends later.
+const LATE = 60;
 const LEAST_HANG = 1; // px of lip under which a corner counts as too steep to hang on to
 const HOLDS_ON = 18; // px down a rounded corner beyond which it is too steep for snow to gather
 export const GROUND_DEPTH = 190; // px; gives the measured ground hills
@@ -67,7 +67,7 @@ export function setCapacity(
     }
     const loaf = settings.cling > 0 && surface.kind !== 'ground';
     const free = field.room[column]! * (1 - SHELTER_SWELL * (0.5 + 0.5 * noise(swellSeed, x / SHELTER_SWELL_LENGTH)));
-    field.room[column] = loaf ? free : Math.min(free, flank * distance + hangOf(field, column, settings.steepness));
+    field.room[column] = loaf ? free : Math.min(free, flank * distance + hangOf(field, settings.steepness));
     field.late[column] = surface.kind === 'ground' || loaf ? 0 : LATE * (1 - smoothstep(0, END_TAPER, distance));
     field.cap[column] = distance > 0 ? lying(field, column, open) : 0;
   }
@@ -83,11 +83,11 @@ function swellAt(seed: number, along: number): number {
   return size * Math.sin(2 * Math.PI * (along + shift));
 }
 
-/** How deep the ground's snow is across the page, from 0.6 in the low part to about 1.2 at the sides. */
+/** How deep the ground's snow is across the page, from 0.57 in the low part to 1.23 at the sides. */
 function valley(across: number, seed: number): number {
   const lowest = 0.5 + MIDDLE_WANDERS * noise(seed, 0.5);
   const fromLowest = across < lowest ? 1 - across / lowest : (across - lowest) / (1 - lowest);
-  return 0.6 + 0.6 * fromLowest * fromLowest;
+  return 0.57 + 0.66 * fromLowest * fromLowest;
 }
 
 /**
@@ -127,7 +127,7 @@ export function applyStartDepth(surface: Surface, settings: Settings): number {
   const { startDepth } = settings;
   let created = 0;
   for (let column = 0; column < field.columns; column++) {
-    const gathered = startDepth > 0 ? (startDepth * startDepth) / (startDepth + field.late[column]!) : 0;
+    const gathered = startDepth > 0 ? gatheredOf(startDepth, field.late[column]!) : 0;
     const goal = Math.min(gathered, field.cap[column]!, field.ceiling[column]!);
     const added = goal - heightOf(field, column);
     if (added <= 0) continue;
@@ -147,7 +147,7 @@ function measureOpenDistance(surface: Surface, rooms: Float64Array): void {
   const field = surface.field!;
   const fromEnd = surface.kind === 'ground' ? Infinity : 0;
   // A small corner is no obstacle: snow hangs over it.
-  const tooSteep = (column: number) => field.base[column]! > HOLDS_ON && hangOf(field, column, 1) < LEAST_HANG;
+  const tooSteep = (column: number) => field.base[column]! > HOLDS_ON && hangOf(field, 1) < LEAST_HANG;
   const closed = (column: number) => tooSteep(column) || rooms[column]! < MIN_ROOM;
 
   let distance = fromEnd;
@@ -197,7 +197,7 @@ function elementsAbove(surface: Surface, others: readonly Surface[], { steepness
   const left = columnX(surface, 0);
   const right = columnX(surface, columns - 1);
   const corner = Math.max(base[0]!, base[columns - 1]!); // rounded corners are lowest at the ends
-  const peak = FLANK * steepness * columns * CELL + LIP_SHARE * corner;
+  const peak = FLANK * steepness * columns * CELL + STANDS * corner;
   const slopes = surface.kind !== 'ground' && cling === 0;
   const reach = slopes ? Math.max(MIN_ROOM, peak / (1 - SHELTER_SWELL)) : Infinity;
   return others.filter(
@@ -228,11 +228,16 @@ function roomsAbove(surface: Surface, above: readonly Surface[]): Float64Array {
   return rooms;
 }
 
+/** How much of `open` px of snow has gathered where it gathers `late`. */
+function gatheredOf(open: number, late: number): number {
+  return open ** 3 / (open ** 2 + late ** 2);
+}
+
 /** How deep snow lies in this column when it would be `open` px deep with nothing near and level ground under it. */
 export function lying(field: SnowField, column: number, open: number): number {
   const room = field.room[column]!;
   if (open <= 0 || room <= 0) return 0;
-  const gathered = (open * open) / (open + field.late[column]!);
+  const gathered = gatheredOf(open, field.late[column]!);
   // The smaller of the two, without the sharp corner that Math.min leaves where they cross.
   return gathered / Math.cbrt(1 + (gathered / room) ** 3);
 }
@@ -242,5 +247,11 @@ export function openDepth(field: SnowField, column: number, depth: number): numb
   const share = (depth / field.room[column]!) ** 3;
   if (share >= 1) return Infinity;
   const gathered = depth / Math.cbrt(1 - share);
-  return (gathered + Math.sqrt(gathered * (gathered + 4 * field.late[column]!))) / 2;
+  const late = gathered * field.late[column]! ** 2;
+  // Newton's method, from above, where it closes in from one side only.
+  let open = gathered + Math.cbrt(late);
+  for (let i = 0; i < 5 && late > 0; i++) {
+    open -= (open ** 3 - gathered * open ** 2 - late) / (3 * open ** 2 - 2 * gathered * open);
+  }
+  return open;
 }

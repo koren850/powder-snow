@@ -194,7 +194,7 @@ function tipOff(
   spill: Spill,
 ): boolean {
   const field = surface.field!;
-  const step = reposeOf(field, column) * steepness * CELL + hangOf(field, column, steepness); // px that may stand over the end
+  const step = reposeOf(field, column) * steepness * CELL + hangOf(field, steepness); // px that may stand over the end
   // A lip of frozen snow hangs on until it is too heavy, and then goes as one.
   if (field.hold > 0 && holdOf(field, column) > step) {
     return breakLip(surface, column, outwards, REPOSE * steepness, spill);

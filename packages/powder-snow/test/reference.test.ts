@@ -199,15 +199,15 @@ describe('snow on the message box, as the page stays open', () => {
     expect(snowRuns(field, 1, 'surface')).toHaveLength(1);
     within(outline![0]!.x, -10, -1);
     within(outline!.at(-1)!.x, BOX.width + 1, BOX.width + 10);
-    // Lower at the tip than along the top, by the corner.
-    expect(outline![0]!.bottom).toBeGreaterThan(8);
+    // Deep snow covers the corner like a cap: its lower edge there is about 5 px below the top of the box.
+    within(outline![0]!.bottom, 1, 8);
   });
 
   it('has a lower edge that is a little wavy', () => {
     const offsets = outline!
       .filter((point) => point.x > 40 && point.x < BOX.width - 40)
       .map((point) => point.bottom - field.base[Math.floor((point.x - field.start) / CELL)]!);
-    within(Math.max(...offsets) - Math.min(...offsets), 0.5, 3);
+    within(Math.max(...offsets) - Math.min(...offsets), 1, 6); // about 5 px between its highest and lowest places
   });
 
   /** Crests of the top that stand at least 2 px above the hollow before the next one. */

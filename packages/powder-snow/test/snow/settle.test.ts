@@ -61,13 +61,13 @@ describe('sliding', () => {
 
   it('drops snow that overhangs an end of an element, keeping the books straight', () => {
     const surface = box();
-    cover(surface, 40);
+    cover(surface, 100);
     const before = area(surface);
     const fallen = slideFor(surface, 5);
     expect(fallen.total()).toBeGreaterThan(100);
     expect(area(surface) + fallen.total()).toBeCloseTo(before, 6);
     expect(fallen.drops.every((drop) => (drop.x < 320 ? drop.vx < 0 : drop.x > 976 && drop.vx > 0))).toBe(true);
-    expect(depthAt(surface, 648)).toBeCloseTo(40, 3);
+    expect(depthAt(surface, 648)).toBeCloseTo(100, 3);
   });
 
   it('keeps snow on the ground, which has walls', () => {

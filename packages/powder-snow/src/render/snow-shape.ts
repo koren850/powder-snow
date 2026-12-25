@@ -1,19 +1,23 @@
 /** Turns the columns of a snow field into outlines to fill. Positions are relative to the surface. */
 import { heightOf } from '../geometry';
-import { noise } from '../math';
+import { noise, smoothstep } from '../math';
 import { CELL, type SnowField, type SurfaceKind } from '../model';
 
 const THINNEST = 0.05; // px; less snow than this is not drawn, being too thin to see
-const SEAT = 1; // px that full snow overlaps its surface, so that no gap shows between them
-const WAVE = 0.8; // px the lower edge waves up and down
-const WAVE_LENGTH = 22; // px between the waves of the lower edge
+const SEAT = 2.5; // px that deep snow sags over the face of its surface,
+const WAVE = 2.5; // px that this lower edge waves up and down,
+const WAVE_LENGTH = 55; // px from a low place to the next high one,
+const FULL_WAVE_DEPTH = 20; // and px of depth from which it does so fully: thin snow follows the edge closely
 const OVER_A_CORNER = 3; // px below the top edge from which a column hangs over a rounded corner,
 const THIN_LIP = 5; // px, and there less snow than this, or than
 const DRIP_SHARE = 0.59; // this share of the drop, would trail down the corner as a drip
 const SHOULDER = 8; // points (24 px) over which a loaf of frozen snow rounds over to its end
 const LOAF_TIP = 0.75; // height of its very end as a share of the depth where the rounding begins
+const THIN_END = 5; // px of depth at an end up to which snow follows the rounded corner down,
+const FULL_END = 18; // and from which it covers the corner like a cap instead
+const CAP_HANGS = 3; // px below the top edge that such a cap reaches over the corner,
+const CAP_CURLS = 2.5; // and px by which its lower edge curls up again at the very end
 const END_REACH = 10; // columns from a field's end within which a stretch ends at the element's end
-const FULL_WAVE_DEPTH = 6; // px of depth from which the lower edge overlaps and waves fully
 const LIP_COLUMNS = 2; // that hang past each end of an element (snow/field.ts)
 const LEAST_TIP = 0.5; // of its thickness a column before that the very end keeps
 const PAST_THE_PAGE = 2; // columns that the ground is drawn past the sides of the page, so that no rounded end shows
@@ -27,7 +31,7 @@ export interface SnowPoint {
   bottom: number;
   dent: number; // px by which packing has lowered the top
   depth?: number; // of the snow as drawn, without the drop of a rounded corner under it
-  crisp?: boolean; // if a stretch ends here, it ends in a broken face of frozen snow, not a soft edge
+  blunt?: number; // 0..1: how sheer a stretch that ends here ends, as deep snow and broken frozen snow do
 }
 
 /** The column's snow, its depth averaged with its neighbours so that no steps or small nubs show. */
@@ -48,11 +52,15 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   const base = field.base[index]!;
   // A full loaf of frozen snow ends level with the corner; hanging as low as the corner does, its lip would be a knob.
   const inner = Math.min(Math.max(index, LIP_COLUMNS), field.columns - 1 - LIP_COLUMNS);
-  const under = field.hold > 0 && kind !== 'ground' ? Math.min(base, field.base[inner]!) : base;
+  const cap = kind === 'ground' ? 0 : smoothstep(THIN_END, FULL_END, depth);
+  const under =
+    field.hold > 0 && kind !== 'ground'
+      ? Math.min(base, field.base[inner]!)
+      : base - cap * Math.max(0, base - CAP_HANGS);
   // Only snow pressed by a ball is dented; a pushed heap is dense, but nothing has stood on it.
   const dent = field.yields > 0 ? Math.min(field.packed[index]!, field.firm[index]!) * field.give : 0;
-  const crisp = field.hold > 0 && index >= INSIDE && index < field.columns - INSIDE;
-  return { column: index, x, top: base - smoothed, bottom: under + (SEAT + wave) * fade, dent, depth: smoothed, crisp };
+  const blunt = field.hold > 0 ? Number(index >= INSIDE && index < field.columns - INSIDE) : cap;
+  return { column: index, x, top: base - smoothed, bottom: under + (SEAT + wave) * fade, dent, depth: smoothed, blunt };
 }
 
 /** One list of points for every unbroken stretch of snow, left to right. */
@@ -92,6 +100,7 @@ function runBetween(field: SnowField, first: number, last: number, seed: number,
   const shown = run.filter(({ column }) => column >= 1 && column <= field.columns - 2);
   if (first < LIP_COLUMNS) goOnDown(shown, 0, 1);
   if (last >= field.columns - LIP_COLUMNS) goOnDown(shown, shown.length - 1, -1);
+  for (const end of new Set([shown[0], shown[shown.length - 1]])) if (end) end.bottom -= CAP_CURLS * (end.blunt ?? 0);
   return shown;
 }
 

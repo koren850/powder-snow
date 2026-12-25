@@ -1,6 +1,6 @@
 /** The angles at which lying snow starts to slide and comes to rest, for every part of the code that asks. */
 import { smoothstep } from '../math';
-import type { SnowField } from '../model';
+import { CELL, type SnowField } from '../model';
 
 // Friction coefficients, that is rise per px at `steepness` 1. Cold dry snow heaps at 30 to 45 degrees, and grains
 // start to slide a few degrees above the angle at which they stop; how wide that gap is for snow was not found, so it
@@ -12,10 +12,11 @@ const FIRM_STOP = 2.2; // once it breaks, broken pieces still pile steeply
 const PRESSED_BELOW = 1; // px of loose snow under which a column counts as pressed
 const GROWN = 0.95; // of the slope at which snow comes to rest: as steep as it can gather without sliding
 
-// Snow grips a small rounded corner and hangs over it as a soft lip, but slips off a large one: px of radius.
+// Snow grips a small rounded corner and stands over it with a full shoulder, but slips off a large one: px of radius.
 const GRIPS = 24;
 const SLIPS = 40;
-export const LIP_SHARE = 0.62; // of the drop of a corner, that the lip is thicker there
+export const STANDS = 2.2; // times the radius of the corner that the snow stands there; gives the measured full ends
+const NARROW = 1 / 28; // of an element's width: on a narrow one the snow stands only as if its corners were this small
 
 /** Rise per px that loose snow can lie at for good: half way between the angles at which it starts and stops. */
 export const REPOSE = (LOOSE_START + LOOSE_STOP) / 2;
@@ -23,10 +24,15 @@ const FIRM_REPOSE = (FIRM_START + FIRM_STOP) / 2;
 /** Rise per px at which snow gathers at an edge. */
 export const FLANK = GROWN * LOOSE_STOP;
 
-/** Px of snow that hangs on to the rounded corner under this column, beyond what could stand on level ground. */
-export function hangOf(field: SnowField, column: number, steepness: number): number {
+/** Px of snow that stand at the ends over rounded corners, where on a square edge the pile would run out to nothing. */
+export function hangOf(field: SnowField, steepness: number): number {
   const radius = field.base[0]!;
-  return LIP_SHARE * Math.min(1, steepness) * field.base[column]! * (1 - smoothstep(GRIPS, SLIPS, radius));
+  return (
+    STANDS *
+    Math.min(1, steepness) *
+    Math.min(radius, NARROW * field.columns * CELL) *
+    (1 - smoothstep(GRIPS, SLIPS, radius))
+  );
 }
 
 /** Whether what lies on top of this column has been pressed. */
