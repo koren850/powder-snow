@@ -185,6 +185,19 @@ const snow = createSnow({ preset: 'blizzard', settings: { wind: 80 } }); // your
 | `bouncy`                 | Pink snowballs like rubber, and nothing sticks |
 | `quiet`                  | A background only: not touchable, very light   |
 
+Six more are playful, and have nothing to do with claude.ai. The first three change the physics, the others what falls:
+
+| Preset        | What you get                                                |
+| ------------- | ----------------------------------------------------------- |
+| `ice`         | Balls glide over whatever is bare, until snow stops them    |
+| `heavy`       | Strong gravity: everything lands hard                       |
+| `slow-motion` | The same physics at a third of the speed                    |
+| `sand`        | Dry desert sand that runs, drifts and never sticks          |
+| `blossom`     | Cherry blossom (the 🌸 of your system) onto pale pink heaps |
+| `embers`      | Glowing sparks over soft grey ash                           |
+
+`ice` starts bare: throw a ball with `addBall`, and leave out `cover` and `startDepth`.
+
 ## Settings
 
 Settings change a preset. Give them when you create the snow, or later with `snow.set`:

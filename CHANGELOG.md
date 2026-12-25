@@ -5,6 +5,7 @@
 First version.
 
 - Falling snow, lying snow on any element and on the ground, wind and drifting.
+- Six playful presets beside the default: `ice`, `heavy`, `slow-motion`, `sand`, `blossom` and `embers`.
 - Gusts that cross the page and curl the flakes, snow that blows round elements, and swirls behind a swipe.
 - Calm air: flakes meander together, a passing hand stirs them gently, and the smallest fall behind elements and come
   out below. Storms get up and die down over a couple of seconds.

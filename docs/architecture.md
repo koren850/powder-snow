@@ -949,6 +949,15 @@ A preset lists only what differs from the defaults; the values are in `settings/
 | `moon`                   | one sixth gravity and no air                   |
 | `bouncy`                 | snowballs like rubber balls                    |
 | `quiet`                  | background only, lowest CPU                    |
+| `ice`                    | no friction: balls glide on what is bare       |
+| `heavy`                  | 2.5 times the gravity                          |
+| `slow-motion`            | the same steps, fewer of them per second       |
+| `sand`                   | wind-blown grains with no bonds                |
+| `blossom`                | petals drawn as an emoji, on pink snow         |
+| `embers`                 | orange sparks and loose grey ash               |
+
+A mode is only a list of settings. If an idea needs its own code in `physics/` or `render/`, it should first be a
+setting, so that it can be combined with the others and shows up in the playground.
 
 ## 10. Tests
 
