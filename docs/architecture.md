@@ -107,7 +107,8 @@ One canvas, a child of the target (`body` for a page), `position: absolute`, `po
 covers the visible part of the target plus 200 px on each side, never past the content, and is moved there each frame.
 It therefore scrolls natively with the page. A `static` element target gets `position: relative`, restored on destroy.
 Its styles are `!important`, so that page rules for `canvas` cannot move or paint it. In a zoomed or scaled page or
-target the scale, read off the canvas in every frame, keeps it in place. Pixel ratio is capped at 2, and follows a
+target the scale, read off the canvas in every frame, keeps it in place. So does its corner, which a body that scrolls
+or slides aside for a menu takes along. Pixel ratio is capped at 2, and follows a
 changing scale at most every 200 ms. Content size is read with the canvas shrunk to zero, and the canvas is placed by
 measuring where `left: 0; top: 0` lands.
 

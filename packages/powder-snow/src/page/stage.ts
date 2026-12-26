@@ -12,11 +12,12 @@ export interface Stage {
   isDark(): boolean; // the background behind the target
   /** Screen px per CSS px inside the target: not 1 when it, or the page, is zoomed or scaled. */
   scale(): number;
-  measureScale(): void; // reads the scale again; cheap enough for every frame
+  follow(): void; // reads the scale and the canvas's place again; cheap enough for every frame
   destroy(): void;
 }
 
 const PROBE = 100; // px; the canvas's width while it only measures
+const SHIFT = 0.5; // px the canvas may be off its place; less comes from rounding
 const ROUNDING = 0.04; // px a browser may round a width by, which is no change of scale
 
 // Important, so that page rules for every `canvas` or `*` can neither paint, shift, stretch nor animate the overlay.
@@ -98,6 +99,7 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   let content = { width: 0, height: 0 };
   let origin = { x: 0, y: 0 }; // what left and top must be to put the canvas on the content's corner
   let placed = '';
+  let shown = { x: 0, y: 0 }; // the corner of the content that the canvas was put on
   let leftward = 0;
   let width = 0; // of the canvas, in CSS px
   let scale = 1;
@@ -107,6 +109,15 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
     const box = canvas.getBoundingClientRect();
     if (box.width > 0 && Math.abs(box.width - width * scale) > ROUNDING) scale = box.width / width;
     return box;
+  }
+
+  /** Also puts right where the canvas goes when it was taken along: by a body that scrolls, or slides for a menu. */
+  function follow(): void {
+    const box = measureScale();
+    if (box.width === 0) return;
+    const corner = toWorld(box.left, box.top);
+    if (Math.hypot(corner.x - shown.x, corner.y - shown.y) < SHIFT) return;
+    origin = { x: origin.x + shown.x - corner.x, y: origin.y + shown.y - corner.y };
   }
 
   function toWorld(clientX: number, clientY: number): { x: number; y: number } {
@@ -146,13 +157,14 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
       if (next !== placed) {
         placed = next;
         width = view.width;
+        shown = view;
         placeAt(canvas, { x: view.x + origin.x, y: view.y + origin.y, width, height: view.height });
       }
       return view;
     },
     isDark: () => probe(host),
     scale: () => scale,
-    measureScale: () => void measureScale(),
+    follow,
     destroy() {
       canvas.remove();
       window.removeEventListener('beforeprint', hide);
