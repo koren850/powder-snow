@@ -57,6 +57,9 @@ npm run build
 npm run e2e --workspace powder-snow-playground
 ```
 
+`npm run deploy --workspace powder-snow-playground` puts the playground on Cloudflare, in the account that you are signed
+in to there.
+
 ## Rules of the code
 
 - Read [how it works](docs/how-it-works.md) first: it takes five minutes. Then, in
