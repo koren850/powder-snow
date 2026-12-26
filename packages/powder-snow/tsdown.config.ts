@@ -19,6 +19,23 @@ const asciiOnly = {
   },
 };
 
+/** Drops the notes that the compiler leaves for bundlers: nothing bundles this file again. */
+const noBundlerNotes = {
+  name: 'no-bundler-notes',
+  generateBundle(_options: unknown, bundle: Record<string, { code?: string }>) {
+    for (const file of Object.values(bundle)) file.code = file.code?.replaceAll('/* @__PURE__ */ ', '');
+  },
+};
+
+/** Leaves out what only a settings panel reads about a setting. A panel uses `powder-snow/settings`, not this file. */
+const noPanelInfo = {
+  name: 'no-panel-info',
+  transform(code: string, id: string) {
+    if (!id.endsWith('settings/definitions.ts')) return null;
+    return code.replace(/\b(group: '[^']*'|unit: '[^']*'|step: [\d.]+|basic: true),? ?/g, '');
+  },
+};
+
 export default defineConfig([
   {
     ...shared,
@@ -39,7 +56,7 @@ export default defineConfig([
       mangle: true,
       mangleProps: { include: new RegExp(`^(?:${internalNames().join('|')})$`) },
     },
-    plugins: [asciiOnly],
+    plugins: [noPanelInfo, noBundlerNotes, asciiOnly],
     dts: false,
     // The ESM build above has already emptied dist.
     clean: false,

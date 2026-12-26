@@ -36,7 +36,7 @@ world.ts       owns all state and runs one fixed step
 physics/       balls, contacts, bonds          physics/air/: wind, flakes, crumbs
 snow/          the lying snow
 settings/      every setting and preset, described once
-model.ts math.ts geometry.ts errors.ts        shared data shapes and small helpers
+model.ts math.ts geometry.ts errors.ts color.ts   shared data shapes and small helpers
 ```
 
 All paths are inside `packages/powder-snow/src/`.
@@ -110,7 +110,8 @@ instance that takes it (the innermost target). It calls `preventDefault`, and th
 
 ### 3.1 Coordinates and units
 
-- World coordinates are CSS px inside the target's content, x right, y down. Scrolling never moves anything in the
+- World coordinates are CSS px inside the target's content, x right, y down, from its top left corner. A page written
+  from right to left starts scrolled to its right end, so there `scrollX` 0 is not x 0. Scrolling never moves anything in the
   world; it only moves the view.
 - Time is in seconds, speed in px/s, angles in radians (clockwise is positive).
 - Snow amount is an area in px² (a side view). A ball holds its `area`, and `radius = sqrt(area / (3 π))`, never less
@@ -124,7 +125,8 @@ One canvas, a child of the target (`body` for a page), `position: absolute`, `po
 covers the visible part of the target plus 200 px on each side, never past the content, and is moved there each frame.
 It therefore scrolls natively with the page. A `static` element target gets `position: relative`, restored on destroy.
 Its styles are `!important`, so that page rules for `canvas` cannot move or paint it. In a zoomed or scaled page or
-target the scale, read off the canvas in every frame, keeps it in place. Pixel ratio is capped at 2, and follows a
+target the scale, read off the canvas in every frame, keeps it in place. So does its corner, which a body that scrolls
+or slides aside for a menu takes along. Pixel ratio is capped at 2, and follows a
 changing scale at most every 200 ms. Content size is read with the canvas shrunk to zero, and the canvas is placed by
 measuring where `left: 0; top: 0` lands.
 
@@ -728,20 +730,21 @@ pointer over such a dialog does not plough what lies under it.
 
 ### 6.1 Who may import what
 
-| Module                                            | May import                                                      |
-| ------------------------------------------------- | --------------------------------------------------------------- |
-| `math.ts`, `geometry.ts`, `errors.ts`             | `math.ts`, and types from `model.ts`                            |
-| `settings/`                                       | `settings/`, `errors.ts`, `math.ts`                             |
-| `model.ts`                                        | types from `settings/`                                          |
-| `snow/`                                           | `snow/`, model, math, geometry                                  |
-| `physics/air/`                                    | model, math, geometry, `snow/`, `physics/air/`                  |
-| `physics/`                                        | model, math, geometry, `snow/`, `physics/`                      |
-| `interaction/hand.ts`, `interaction/snow-grab.ts` | model, math, geometry, `snow/`, `physics/`, `snow-grab`         |
-| `world.ts`                                        | the line above, `settings/`, `errors.ts`, `interaction/hand.ts` |
-| `render/`                                         | model, math, geometry, settings, and types from `world.ts`      |
-| `page/`                                           | model, math, errors, `page/`                                    |
-| `interaction/{listen,mouse,touch,session}.ts`     | model, math, errors, each other, and the type `Hand`            |
-| `index.ts`, `api/`                                | everything                                                      |
+| Module                                            | May import                                                        |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
+| `math.ts`, `geometry.ts`, `errors.ts`             | `math.ts`, and types from `model.ts`                              |
+| `color.ts`                                        | nothing                                                           |
+| `settings/`                                       | `settings/`, `errors.ts`, `math.ts`                               |
+| `model.ts`                                        | types from `settings/`                                            |
+| `snow/`                                           | `snow/`, model, math, geometry                                    |
+| `physics/air/`                                    | model, math, geometry, `snow/`, `physics/air/`                    |
+| `physics/`                                        | model, math, geometry, `snow/`, `physics/`                        |
+| `interaction/hand.ts`, `interaction/snow-grab.ts` | model, math, geometry, `snow/`, `physics/`, `snow-grab`           |
+| `world.ts`                                        | the line above, `settings/`, `errors.ts`, `interaction/hand.ts`   |
+| `render/`                                         | model, math, geometry, color, settings, and types from `world.ts` |
+| `page/`                                           | model, math, errors, color, `page/`                               |
+| `interaction/{listen,mouse,touch,session}.ts`     | model, math, errors, each other, and the type `Hand`              |
+| `index.ts`, `api/`                                | everything                                                        |
 
 ESLint enforces this. A second type check with no `DOM` library covers the DOM-free files.
 
@@ -921,12 +924,13 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   as the way that its speed above that takes it in 0.01 s. No `shadowBlur` or filters, and no per-frame gradients but
   the edge of the snow at a ball's foot on a light page. Surfaces and balls outside the canvas are not drawn, and their
   snow is not painted until they come into it.
-- **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
+- **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. A change on the page, a
+  scroll or a transition wakes it, and it stays awake while an element moves. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
 - **Size:** the budget is 60 kB gzipped for the script-tag file, checked in CI. It is just under that today, and the npm
   package in a bundle some 3 kB more. Comments do not count. The script-tag file has the names of internal properties
-  shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests against it. Help texts live
-  only in `powder-snow/settings`.
+  shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests against it. Help texts
+  live only in `powder-snow/settings`, as does what else only a settings panel reads: groups, steps and units.
 
 ## 8. Settings
 
