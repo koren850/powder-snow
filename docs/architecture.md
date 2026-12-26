@@ -923,7 +923,7 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   snow is not painted until they come into it.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 60 kB gzipped for the script-tag file, checked in CI. That is about 59 kB today, and the npm
+- **Size:** the budget is 60 kB gzipped for the script-tag file, checked in CI. It is just under that today, and the npm
   package in a bundle some 3 kB more. Comments do not count. The script-tag file has the names of internal properties
   shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests against it. Help texts live
   only in `powder-snow/settings`.
