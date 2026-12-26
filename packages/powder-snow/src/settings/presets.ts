@@ -126,12 +126,11 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
   },
   // From here on, one idea each. Three change the physics and keep the look of snow ...
   ice: {
-    friction: 0,
-    rollingDrag: 0,
-    bounce: 0.3,
+    friction: 0.1, // not 0: a ball without any grip never turns, so it skids like a sticker and never stops
+    rollingDrag: 0.2,
+    bounce: 0.1,
     toughness: 3,
-    pickup: 0, // a ball that gathers snow slows down
-    growth: 0.5, // the ice stays bare for longer: even 3 px of snow stops a gliding ball
+    growth: 0.5, // the ice stays bare for longer, and balls glide furthest there
     snowColor: '#cfe6f5',
   },
   heavy: {
@@ -153,7 +152,6 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
   // ... and three change what falls, with the physics that suits it.
   sand: {
     amount: 3,
-    flakeSize: 0.6,
     flakeColor: '#e3c48f',
     snowColor: '#d8b47a',
     wind: 70,
@@ -177,7 +175,8 @@ export const PRESETS: Record<PresetName, Partial<Settings>> = {
   },
   embers: {
     amount: 1.5,
-    flakeSize: 1.2,
+    flakeSize: 1.8,
+    flakeOpacity: 1.5, // sparks glow
     fallSpeed: 0.6,
     flutter: 6,
     flakeColor: '#ff9447',

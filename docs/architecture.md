@@ -960,7 +960,7 @@ A preset lists only what differs from the defaults; the values are in `settings/
 | `moon`                   | one sixth gravity and no air                   |
 | `bouncy`                 | snowballs like rubber balls                    |
 | `quiet`                  | background only, lowest CPU                    |
-| `ice`                    | no friction: balls glide on what is bare       |
+| `ice`                    | hardly any friction: balls glide far           |
 | `heavy`                  | 2.5 times the gravity                          |
 | `slow-motion`            | the same steps, fewer of them per second       |
 | `sand`                   | wind-blown grains with no bonds                |

@@ -320,7 +320,7 @@ export const PRESET_HELP: Record<PresetName, { label: string; short: string }> =
   moon: { label: 'Moon', short: 'Grey dust, one sixth gravity and no air.' },
   bouncy: { label: 'Bouncy', short: 'Pink snowballs like rubber, and nothing sticks.' },
   quiet: { label: 'Quiet background', short: 'Just a background: not touchable, very light.' },
-  ice: { label: 'Ice', short: 'Balls glide over whatever is bare, until snow stops them.' },
+  ice: { label: 'Ice', short: 'Slippery: balls glide far, and still grow in snow.' },
   heavy: { label: 'Heavy world', short: 'Strong gravity: everything lands hard.' },
   'slow-motion': { label: 'Slow motion', short: 'The same physics at a third of the speed.' },
   sand: { label: 'Sand', short: 'Dry desert sand that runs, drifts and never sticks.' },

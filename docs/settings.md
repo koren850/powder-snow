@@ -86,9 +86,9 @@ A `×` setting is a multiplier: 1 is the normal behaviour.
 - `moon`: Grey dust, one sixth gravity and no air. Changes: gravity 0.17, airDrag 0, gustiness 0, drift 0, flutter 0, fallSpeed 0.3, flakeSize 1.6, amount 0.5, mouseWind 0, spray 3, startDepth 20, compaction 1.5, snowColor "#c3c3ca", shading 1.4, maxStack 6.
 - `bouncy`: Pink snowballs like rubber, and nothing sticks. Changes: bounce 0.8, toughness 5, friction 1.4, rollingDrag 0.3, stickiness 0, maxBalls 30, startDepth 10, snowColor "#ffdbe7", flakeColor "#ffb8d0", flakeSize 1.8.
 - `quiet`: Just a background: not touchable, very light. Changes: interactive false, amount 0.5, flakeOpacity 0.7, growth 0.5, startDepth 8, gustiness 0.4, drift 0, mouseWind 0, groundDepth 0.
-- `ice`: Balls glide over whatever is bare, until snow stops them. Changes: friction 0, rollingDrag 0, bounce 0.3, toughness 3, pickup 0, growth 0.5, snowColor "#cfe6f5".
+- `ice`: Slippery: balls glide far, and still grow in snow. Changes: friction 0.1, rollingDrag 0.2, bounce 0.1, toughness 3, growth 0.5, snowColor "#cfe6f5".
 - `heavy`: Strong gravity: everything lands hard. Changes: gravity 2.5, fallSpeed 2.5, flutter 0.5, toughness 1.4, startDepth 20, compaction 2.
 - `slow-motion`: The same physics at a third of the speed. Changes: timeScale 0.3, amount 2, flakeSize 1.8, startDepth 24, spray 4, toughness 0.6.
-- `sand`: Dry desert sand that runs, drifts and never sticks. Changes: amount 3, flakeSize 0.6, flakeColor "#e3c48f", snowColor "#d8b47a", wind 70, drift 2, steepness 0.8, startDepth 24, stickiness 0, toughness 0.3, spray 3, compaction 1.
+- `sand`: Dry desert sand that runs, drifts and never sticks. Changes: amount 3, flakeColor "#e3c48f", snowColor "#d8b47a", wind 70, drift 2, steepness 0.8, startDepth 24, stickiness 0, toughness 0.3, spray 3, compaction 1.
 - `blossom`: Cherry blossom that sways down onto pale pink heaps. Changes: emoji "🌸", flakeSize 2, amount 0.2, fallSpeed 1.4, flutter 8, wind 20, startDepth 12, snowColor "#f9dbe4".
-- `embers`: Glowing sparks over soft grey ash. Changes: amount 1.5, flakeSize 1.2, fallSpeed 0.6, flutter 6, flakeColor "#ff9447", snowColor "#a39d98", steepness 0.7, startDepth 16, stickiness 0.3, toughness 0.5, spray 4, compaction 2.
+- `embers`: Glowing sparks over soft grey ash. Changes: amount 1.5, flakeSize 1.8, flakeOpacity 1.5, fallSpeed 0.6, flutter 6, flakeColor "#ff9447", snowColor "#a39d98", steepness 0.7, startDepth 16, stickiness 0.3, toughness 0.5, spray 4, compaction 2.

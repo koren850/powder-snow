@@ -191,14 +191,14 @@ Six more are playful, and have nothing to do with claude.ai. The first three cha
 
 | Preset        | What you get                                                |
 | ------------- | ----------------------------------------------------------- |
-| `ice`         | Balls glide over whatever is bare, until snow stops them    |
+| `ice`         | Slippery: balls glide far, and still grow in snow           |
 | `heavy`       | Strong gravity: everything lands hard                       |
 | `slow-motion` | The same physics at a third of the speed                    |
 | `sand`        | Dry desert sand that runs, drifts and never sticks          |
 | `blossom`     | Cherry blossom (the 🌸 of your system) onto pale pink heaps |
 | `embers`      | Glowing sparks over soft grey ash                           |
 
-`ice` starts bare: throw a ball with `addBall`, and leave out `cover` and `startDepth`.
+`ice` starts bare, and balls glide furthest there: throw one with `addBall`, and leave out `cover` and `startDepth`.
 
 ## Settings
 

@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Ball } from '../../src/model';
 import type { PresetName } from '../../src/settings/presets';
-import { PRESETS } from '../../src/settings/presets';
+import { PRESETS, PRESET_NAMES } from '../../src/settings/presets';
 import { resolveSettings } from '../../src/settings/resolve';
 import type { World } from '../../src/world';
-import { LONG, makeWorld, run, totalSnow } from '../helpers';
+import { hand, LONG, makeWorld, run, totalSnow } from '../helpers';
 
 const MODES = ['ice', 'heavy', 'slow-motion', 'sand', 'blossom', 'embers'] as const;
 const GROUND = 0;
@@ -15,7 +15,7 @@ const RADIUS = 14;
 
 /** A page with nothing lying on it yet, unless `changes` says so. */
 function bare(preset: PresetName, changes = {}): World {
-  return makeWorld({ ...resolveSettings(preset), amount: 0, growth: 0, startDepth: 0, wind: 0, ...changes });
+  return makeWorld({ ...resolveSettings(preset), amount: 0, growth: 0, startDepth: 0, wind: 0, storm: 0, ...changes });
 }
 
 /** Lets a ball go this many px above the bare box. */
@@ -33,6 +33,40 @@ function survives(preset: PresetName, height: number): boolean {
   run(world, 3);
   return world.balls.list.length === 1;
 }
+
+describe('every preset that can be touched', () => {
+  const TOUCHABLE = PRESET_NAMES.filter((name) => resolveSettings(name).interactive);
+
+  /** A press in deep snow, then a few seconds of rolling the ball to and fro. Returns how much its radius grew. */
+  const grownInTheHand = (preset: PresetName) => {
+    const world = bare(preset, { startDepth: 22 });
+    world.setSurfaces([]);
+    const mouse = hand(world);
+    mouse.move(200, 885, 0);
+    expect(mouse.press()).toBe(true);
+    mouse.move(202, 885, 0.5);
+    const ball = world.balls.list[0]!;
+    const before = ball.radius;
+    for (const x of [600, 250, 700]) mouse.move(x, 880, 1.2);
+    return ball.radius - before;
+  };
+
+  it.each(TOUCHABLE)('%s lets a ball grow in the hand at least about as well as the default', (preset) => {
+    expect(grownInTheHand(preset)).toBeGreaterThan(0.9 * grownInTheHand('claude-style'));
+  });
+
+  it.each(TOUCHABLE)('%s lets a free ball turn as it rolls, grow in snow, and come to rest', (preset) => {
+    const world = bare(preset, { startDepth: 22 });
+    world.setSurfaces([]);
+    world.addBall(200, GROUND, 12, 200, 0);
+    const ball = world.balls.list[0]!;
+    const { angle, radius } = ball;
+    run(world, 20);
+    expect(ball.angle - angle).toBeGreaterThan(2);
+    expect(ball.radius).toBeGreaterThan(radius + 0.5);
+    expect(ball.asleep).toBe(true);
+  });
+});
 
 describe('every mode', () => {
   it.each(MODES)('%s keeps the books of its snow, with a snowman and weather', LONG, (preset) => {
@@ -61,17 +95,19 @@ describe('ice', () => {
   const glided = (preset: PresetName, startDepth = 0) => {
     const world = bare(preset, { startDepth });
     world.setSurfaces([]);
-    world.addBall(150, GROUND, 12, 150, 0);
-    run(world, 6);
-    return world.balls.list[0]!.x - 150;
+    world.addBall(150, GROUND, 12, 100, 0);
+    run(world, 20);
+    const ball = world.balls.list[0]!;
+    expect(ball.asleep).toBe(true); // slippery, but nothing glides for ever
+    return ball.x - 150;
   };
 
   it('carries a ball several times as far as the default does', () => {
     expect(glided('ice')).toBeGreaterThan(3 * glided('claude-style'));
   });
 
-  it('stops it in snow, as the description says', () => {
-    expect(glided('ice', 6)).toBeLessThan(glided('ice') / 3);
+  it('carries it furthest where nothing lies', () => {
+    expect(glided('ice', 6)).toBeLessThan(glided('ice') / 2);
   });
 });
 
