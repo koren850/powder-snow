@@ -1,5 +1,6 @@
 /** Finds the element that the snow is to live in, and says what is wrong with one that cannot show any. */
 import { SnowError } from '../errors';
+import { checkSelector } from './find';
 
 // Elements that never show a child, so a canvas inside one would stay unseen.
 const CHILDLESS = 'audio, br, canvas, embed, hr, iframe, img, input, object, select, svg, textarea, video';
@@ -16,21 +17,13 @@ function checkTarget(target: HTMLElement): HTMLElement {
 
 /** The element the snow lives in, or null for the whole page. */
 export function findTarget(target: string | HTMLElement | undefined): HTMLElement | null {
-  if (typeof target !== 'string') {
-    if (!target || target === document.body || target === document.documentElement) return null;
-    return checkTarget(target);
-  }
-  let found: Element | null;
-  try {
-    found = document.querySelector(target);
-  } catch {
-    throw new SnowError('invalid-selector', `"${target}" is not a CSS selector; pass one such as ".card".`);
-  }
-  if (!found)
+  if (typeof target === 'string') checkSelector(target);
+  const found = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : target;
+  if (typeof target === 'string' && !found)
     throw new SnowError(
       'target-not-found',
       `nothing matches the target "${target}"; create the snow once that element exists.`,
     );
-  if (found === document.body || found === document.documentElement) return null;
-  return checkTarget(found as HTMLElement);
+  if (!found || found === document.body || found === document.documentElement) return null;
+  return checkTarget(found);
 }

@@ -22,15 +22,16 @@ const WORD = /[A-Za-z_]\w*/g;
 // A string, or else a comment: matched in one go, so that neither is mistaken for the start of the other.
 const STRING_OR_COMMENT = /('(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/.*$/gm;
 
-/** A source file without its comments, so that a word or an apostrophe in one cannot change what is built. */
-const read = (file) =>
-  readFileSync(new URL(file, SOURCE), 'utf8').replace(STRING_OR_COMMENT, (_, string = ' ') => string);
+/** Code without its comments, so that a word or an apostrophe in one cannot change what is built. */
+const withoutComments = (code) => code.replace(STRING_OR_COMMENT, (_, string = ' ') => string);
+
+const read = (file) => withoutComments(readFileSync(new URL(file, SOURCE), 'utf8'));
 
 /** Every word in TypeScript's own descriptions of the language and the browser. */
 function hostNames() {
   const folder = dirname(createRequire(import.meta.url).resolve('typescript'));
   const files = readdirSync(folder).filter((file) => /^lib\..*\.d\.ts$/.test(file));
-  return files.flatMap((file) => readFileSync(join(folder, file), 'utf8').match(WORD) ?? []);
+  return files.flatMap((file) => withoutComments(readFileSync(join(folder, file), 'utf8')).match(WORD) ?? []);
 }
 
 export function internalNames() {
