@@ -18,7 +18,7 @@ world.ts       owns all state and runs one fixed step
 physics/       balls, contacts, bonds          physics/air/: wind, flakes, crumbs
 snow/          the lying snow
 settings/      every setting and preset, described once
-model.ts math.ts geometry.ts errors.ts        shared data shapes and small helpers
+model.ts math.ts geometry.ts errors.ts color.ts   shared data shapes and small helpers
 ```
 
 All paths are inside `packages/powder-snow/src/`.
@@ -713,6 +713,7 @@ pointer over such a dialog does not plough what lies under it.
 | Module                                                 | May import                                                      |
 | ------------------------------------------------------ | --------------------------------------------------------------- |
 | `math.ts`, `geometry.ts`, `errors.ts`                  | `math.ts`, and types from `model.ts`                            |
+| `color.ts`                                             | nothing                                                         |
 | `settings/`                                            | `settings/`, `errors.ts`, `math.ts`                             |
 | `model.ts`                                             | types from `settings/`                                          |
 | `snow/`                                                | `snow/`, model, math, geometry                                  |
@@ -720,8 +721,8 @@ pointer over such a dialog does not plough what lies under it.
 | `physics/`                                             | model, math, geometry, `snow/`, `physics/`                      |
 | `interaction/hand.ts`, `interaction/snow-grab.ts`      | model, math, geometry, `snow/`, `physics/`, `snow-grab`         |
 | `world.ts`                                             | the line above, `settings/`, `errors.ts`, `interaction/hand.ts` |
-| `render/`                                              | model, math, geometry, settings, and types from `world.ts`      |
-| `page/`, `interaction/{listen,mouse,touch,session}.ts` | model, math, errors                                             |
+| `render/`                                              | model, math, geometry, color, settings, types from `world.ts`   |
+| `page/`, `interaction/{listen,mouse,touch,session}.ts` | model, math, errors; `page/` also color                         |
 | `index.ts`, `api/`                                     | everything                                                      |
 
 ESLint enforces this. A second type check with no `DOM` library covers the DOM-free files.

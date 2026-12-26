@@ -9,6 +9,7 @@ const SIMULATION = [...SHARED, 'snow/', 'physics/'];
 // The first row whose `from` matches the importing file applies. `typesOnly` allows `import type` only.
 const ALLOWED = [
   { from: ['math', 'geometry', 'errors'], values: ['math'], typesOnly: ['model'] },
+  { from: ['color'], values: [] },
   { from: ['model'], values: [], typesOnly: ['settings/'] },
   { from: ['settings/'], values: ['settings/', 'errors', 'math'] },
   { from: ['snow/'], values: [...SHARED, 'snow/'] },
@@ -26,8 +27,8 @@ const ALLOWED = [
     typesOnly: ['interaction/hand'],
   },
   { from: ['world'], values: [...SIMULATION, 'settings/', 'errors', 'interaction/hand'] },
-  { from: ['render/'], values: ['render/', 'model', 'math', 'geometry', 'settings/'], typesOnly: ['world'] },
-  { from: ['page/'], values: ['page/', 'model', 'math', 'errors'] },
+  { from: ['render/'], values: ['render/', 'color', 'model', 'math', 'geometry', 'settings/'], typesOnly: ['world'] },
+  { from: ['page/'], values: ['page/', 'color', 'model', 'math', 'errors'] },
   { from: ['index', 'script-tag', 'api/'], values: [''] },
 ];
 

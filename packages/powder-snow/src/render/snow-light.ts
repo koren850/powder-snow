@@ -3,9 +3,10 @@
  * hollows darker, fading with depth. The map has one texel per column and is stretched over the snow, so it is soft of
  * itself and cheap enough to make again in every frame in which the snow moves.
  */
+import { createColorReader } from '../color';
 import { CELL } from '../model';
 import type { SnowPoint } from './snow-shape';
-import { createCanvas, rgbOf } from './textures';
+import { createCanvas } from './textures';
 import type { Theme } from './theme';
 
 // The light comes from the upper left, as on the balls: half way between straight up and level, so that the steep face
@@ -121,7 +122,7 @@ function extentOf(runs: readonly SnowPoint[][]): { top: number; lowestTop: numbe
 export function createSnowLight(theme: Theme, shading: number) {
   const map = createCanvas(1, 1);
   const mapContext = map.getContext('2d')!;
-  const shade = rgbOf(theme.shade);
+  const shade = createColorReader()(theme.shade);
 
   return function drawLight(context: CanvasRenderingContext2D, runs: readonly SnowPoint[][]): void {
     if (runs.length === 0 || shading <= 0) return;
