@@ -15,7 +15,7 @@ const top = (surface: Surface) => Math.max(...ownHeights(surface.field!));
 
 /** Pushes `length` px along the box, 6 px above it, through `depth` px of snow. */
 function pushOnBox(depth: number, length: number) {
-  const world = makeWorld({ startDepth: depth, growth: 0 });
+  const world = makeWorld({ startDepth: depth, growth: 0, pickup: 0 });
   run(world, 0.1);
   const box = boxOf(world);
   const before = ownHeights(box.field!);
@@ -55,7 +55,7 @@ describe('the bank that the pointer pushes', () => {
   });
 
   it('stops growing on a long push, and the surplus runs back over the pointer into a low track', () => {
-    const world = makeWorld({ startDepth: 40, growth: 0 });
+    const world = makeWorld({ startDepth: 40, growth: 0, pickup: 0 });
     const ground = groundOf(world);
     const total = totalSnow(world);
     const mouse = hand(world);
@@ -78,7 +78,7 @@ describe('the bank that the pointer pushes', () => {
     [60, 1200, 2, 170],
     [24, 1200, 2, 100],
   ])('never towers at the side of the page: %i px of snow from x %i in %f s stays under %i px', (depth, x, s, most) => {
-    const world = makeWorld({ startDepth: depth, growth: 0 });
+    const world = makeWorld({ startDepth: depth, growth: 0, pickup: 0 });
     const ground = groundOf(world);
     const mouse = hand(world);
     mouse.move(x, 600, 0);
@@ -98,7 +98,7 @@ describe('the bank that the pointer pushes', () => {
   });
 
   it('drops no snow off the end of an element before it gets there, and then no faster than the pointer', () => {
-    const world = makeWorld({ startDepth: 24, growth: 0, spray: 0 }); // spray may fly over the end, ahead of the bank
+    const world = makeWorld({ startDepth: 24, growth: 0, pickup: 0, spray: 0 }); // spray may fly over the end, ahead of the bank
     run(world, 0.1);
     const box = boxOf(world);
     const before = ownHeights(box.field!);
@@ -126,7 +126,7 @@ describe('the bank that the pointer pushes', () => {
 
 describe('the pointer deep under the snow', () => {
   function buried(under: number) {
-    const world = makeWorld({ startDepth: 0, growth: 0 });
+    const world = makeWorld({ startDepth: 0, growth: 0, pickup: 0 });
     const ground = groundOf(world);
     ground.field!.depth.fill(150);
     const mouse = hand(world);
@@ -159,7 +159,7 @@ describe('the pointer deep under the snow', () => {
 describe('snow that a stroke throws up', () => {
   /** A fast stroke along the whole box, and off its end. */
   function stroke(look: (world: World) => void, changes = {}) {
-    const world = makeWorld({ startDepth: 24, growth: 0, ...changes });
+    const world = makeWorld({ startDepth: 24, growth: 0, pickup: 0, ...changes });
     run(world, 0.1);
     const mouse = hand(world);
     mouse.move(340, BOX_TOP - 8, 0);

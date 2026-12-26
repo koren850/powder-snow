@@ -20,7 +20,7 @@ function steepestNearWall(world: World): number {
 
 describe('snow against the side of the page', () => {
   it.each([20, 35, 60])('slides down when the pointer cuts a heap off %i px from the wall', (cutAt) => {
-    const world = makeWorld({ startDepth: 60, growth: 0 });
+    const world = makeWorld({ startDepth: 60, growth: 0, pickup: 0 });
     const pointer = hand(world);
     for (let push = 0; push < 4; push++) {
       pointer.move(700, 700, 0);
@@ -39,7 +39,7 @@ describe('snow against the side of the page', () => {
   });
 
   it.each([1200, 1800])('rises as fast as a hand at %i px/s pushes it there, not all at once', (speed) => {
-    const world = makeWorld({ growth: 0 });
+    const world = makeWorld({ growth: 0, pickup: 0 });
     world.scene.surfaces[0]!.field!.depth.fill(40);
     const pointer = hand(world);
     let fastest = 0;
@@ -68,7 +68,7 @@ describe('snow against the side of the page', () => {
     const world = makeWorld({}, seed);
     world.setSurfaces([{ id: 1, x, y: 400, width: 300, height: 110, radius: 20, kind: 'surface', active: true }]);
     world.pile(13);
-    world.setSettings({ ...world.settings, growth: 0 });
+    world.setSettings({ ...world.settings, growth: 0, pickup: 0 });
     run(world, 1);
     const pointer = hand(world);
     pointer.move(x + 280, 330, 0);
@@ -96,7 +96,7 @@ describe('snow against the side of the page', () => {
   }
 
   it('never shoots up as a needle when balls burst there', () => {
-    const world = makeWorld({ startDepth: 60, growth: 0 });
+    const world = makeWorld({ startDepth: 60, growth: 0, pickup: 0 });
     let most = 0;
     const before = totalSnow(world);
     let added = 0;

@@ -18,11 +18,6 @@ const LIFT_RATE = 60; // 1/s at which a ball comes up onto the snow it is rolled
 const STEEPEST_CLIMB = 0.6; // px up per px along, about 30 degrees
 const SPIN_FADE = 5; // 1/s at which a lifted ball stops spinning
 const PUSH_SPEED = 600; // px/s, the fastest a shove can send a ball
-// A pushed ball has taken on the pointer's speed once the pointer has come one radius of the ball further: the harder
-// the blow, the harder the push, and the heavier the ball, the longer it takes. A pointer slower than this pushes as
-// hard as one at this speed, or it would not get a ball rolling at all.
-const LEAST_BLOW = 300; // px/s
-const ROLLING_MASS = 1.4; // of its mass: what it takes to set a solid ball rolling and not only moving
 // A slower pointer leans on a stack more softly. At its full push for the seconds that it takes to pass, the joints
 // would bend ever further, and the stack would go over after all.
 const LEANING_SPEED = 60; // px/s
@@ -33,7 +28,7 @@ const SWIPE_SHARE = 0.1; // of the pointer's speed: enough to topple a snowman, 
 export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void {
   const { ball } = grip;
   const goal = reachableGoal(grip, scene, settings);
-  const stiffness = gripStiffness(Math.min(ball.radius, HEAVIEST), settings);
+  const stiffness = ballStiffness(ball, settings);
   const damping = 2 * Math.sqrt(stiffness);
   const divisor = 1 + h * damping + h * h * stiffness; // implicit, so no setting can make it oscillate
   ball.vx = (ball.vx + h * stiffness * (goal.x - ball.x)) / divisor;
@@ -43,6 +38,16 @@ export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: numbe
   if (goal.lifted) ball.vy = Math.min(ball.vy, -lift);
   // Down on a surface or in its snow it rolls under the hand; in the air its spin dies away.
   ball.spin = goal.rolling ? ball.vx / ball.radius : ball.spin * (1 - SPIN_FADE * h);
+}
+
+/** How hard the hand pulls a ball that carries nothing, 1/s². */
+function ballStiffness(ball: Ball, settings: Settings): number {
+  return gripStiffness(Math.min(ball.radius, HEAVIEST), settings);
+}
+
+/** How long a ball trails behind a hand that moves on evenly, s. */
+export function trailTime(ball: Ball, settings: Settings): number {
+  return 2 / Math.sqrt(ballStiffness(ball, settings));
 }
 
 /** How hard the hand pulls, 1/s²: the less, the heavier the ball. */
@@ -98,15 +103,14 @@ export interface Point {
 }
 
 /**
- * A moving pointer shoves the balls it runs into, and never pulls or bounces them. `trail` holds where it was in the
- * steps before, oldest first, and `along` how much of its way since the last of them it has made by now. `onStack`
- * tells how hard a ball of a stack may be pushed, px/s², with the pointer this share of the way into it, and is null
- * for a ball on its own. A stack only leans away from a push and falls to a swipe: a hand has to be able to come near a
+ * A moving pointer leans on the stacks it runs into. A ball on its own is rolled by the hand instead. `trail` holds where it was in the
+ * steps before, oldest first, and `along` how much of its way since the last of them it has made by now. `mostOn`
+ * tells how hard a ball of a stack may be pushed, px/s², with the pointer this share of the way into it. A stack only leans away from a push and falls to a swipe: a hand has to be able to come near a
  * snowman to pick it up.
  */
 export function applyPusher(
-  balls: readonly Ball[],
-  onStack: (ball: Ball, into: number) => number | null,
+  stacked: readonly Ball[],
+  mostOn: (ball: Ball, into: number) => number,
   pusher: Pusher,
   trail: readonly Point[],
   along: number,
@@ -118,8 +122,8 @@ export function applyPusher(
   const before = trail.at(-1) ?? pusher;
   const x = before.x + (pusher.x - before.x) * along;
   const y = before.y + (pusher.y - before.y) * along;
-  const onBall = balls.some((ball) => distanceTo(ball, pusher, pusher) <= ball.radius + pusher.radius);
-  for (const ball of balls) {
+  const onBall = stacked.some((ball) => distanceTo(ball, pusher, pusher) <= ball.radius + pusher.radius);
+  for (const ball of stacked) {
     if (ball.held) continue;
     const dx = ball.x - x;
     const dy = ball.y - y;
@@ -128,18 +132,12 @@ export function applyPusher(
     const touched = distance > 0 && into >= 0;
     const swiped = !onBall && isSwiped(ball, trail, pusher);
     if (!touched && !swiped) continue;
-    const most = onStack(ball, into);
-    const gentle = most === null ? null : most * Math.min(1, speed / LEANING_SPEED);
-    if (touched) shove(ball, dx / distance, dy / distance, vx, vy, (gentle ?? blowOn(ball, speed)) * h);
-    if (swiped && gentle !== null) {
+    const gentle = mostOn(ball, into) * Math.min(1, speed / LEANING_SPEED);
+    if (touched) shove(ball, dx / distance, dy / distance, vx, vy, gentle * h);
+    if (swiped) {
       shove(ball, vx / speed, vy / speed, vx * SWIPE_SHARE, vy * SWIPE_SHARE, PUSH_SPEED);
     }
   }
-}
-
-/** How hard a pointer at this speed pushes a ball on its own, px/s². */
-function blowOn(ball: Ball, speed: number): number {
-  return Math.max(LEAST_BLOW, speed) ** 2 * (ROLLING_MASS / (2 * ball.radius));
 }
 
 /** Speeds the ball up along a direction towards what the pointer asks, by at most `most` px/s. */

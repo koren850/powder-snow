@@ -2,7 +2,7 @@
 import { closestOnRounded } from '../geometry';
 import { GRAVITY, type Ball, type Scene, type Settings, type Surface } from '../model';
 import type { SettledBall } from './ball';
-import { soleOf, SUPPORTING_NORMAL, TOUCHING } from './shape';
+import { isTopHeavy, soleOf, SUPPORTING_NORMAL, TOUCHING } from './shape';
 import { findSnowPoints } from './snow-contacts';
 import { separatingSpeed, type Contact } from './solver';
 
@@ -83,7 +83,7 @@ class ContactList {
   ) {}
 
   canFreeze(a: Ball, b: Ball): boolean {
-    return this.settings.stickiness > 0 && !onFullStack(a, b, this.settings);
+    return this.settings.stickiness > 0 && !mustRollOff(a, b, this.settings);
   }
 
   add(a: Ball, b: Ball | null, material: Material, normalX: number, normalY: number, gap: number, surfaceId: number) {
@@ -107,10 +107,11 @@ class ContactList {
     contact.blow = false;
     contact.spare = false;
     if (b && gap <= TOUCHING) (a as SettledBall).tumbled = (b as SettledBall).tumbled = true;
-    if (onFullStack(a, b, this.settings)) {
-      // Nothing clings on top of the highest stack allowed, or it would stay there only to break.
+    if (mustRollOff(a, b, this.settings)) {
+      // Nothing clings there, or it would stay only to break.
       contact.rollArm = 0;
-      contact.friction = 0;
+      // Off a smaller ball it tumbles: with no friction it would shoot that one out from under itself.
+      if (!isTopHeavy(a.y < b!.y ? a : b!, a.y < b!.y ? b! : a)) contact.friction = 0;
     } else if (this.settings.stickiness > 0 && isBlow(contact)) {
       contact.blow = true;
       (a as SettledBall).dent = DENT_TURN;
@@ -126,10 +127,11 @@ class ContactList {
   }
 }
 
-/** What lands on the highest ball a stack may have has to roll off it, or it would break there. */
-function onFullStack(a: Ball, b: Ball | null, settings: Settings): boolean {
+/** What lands on the highest ball a stack may have, or on one far smaller than itself, has to roll off it. */
+function mustRollOff(a: Ball, b: Ball | null, settings: Settings): boolean {
   if (!b) return false;
-  return (a.y < b.y ? b : a).level >= settings.maxStack;
+  const [upper, lower] = a.y < b.y ? [a, b] : [b, a];
+  return lower.level >= settings.maxStack || isTopHeavy(upper, lower);
 }
 
 /**

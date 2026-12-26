@@ -15,6 +15,9 @@ const SHOULDER = 8; // points (24 px) over which a loaf of frozen snow rounds ov
 const LOAF_TIP = 0.75; // height of its very end as a share of the depth where the rounding begins
 const THIN_END = 5; // px of depth at an end up to which snow follows the rounded corner down,
 const FULL_END = 18; // and from which it covers the corner like a cap instead
+const LEAST_HOLD = 1.2; // px of depth beside a corner for each px of the corner, up to which snow only follows it,
+const FULL_HOLD = 2.1; // and from which the snow is thick enough to reach out over all of it
+const STEEPEST_HOLD = 1.4; // px down per px along, about 55 degrees: snow slides off what is steeper
 const CAP_HANGS = 3; // px below the top edge that such a cap reaches over the corner,
 const CAP_CURLS = 2.5; // and px by which its lower edge curls up again at the very end
 const END_REACH = 10; // columns from a field's end within which a stretch ends at the element's end
@@ -50,17 +53,44 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   // The ground is the bottom of the page, where a waving edge would only show gaps.
   const wave = kind === 'ground' ? 0 : WAVE * noise(seed, x / WAVE_LENGTH);
   const base = field.base[index]!;
+  const curve = base <= OVER_A_CORNER ? base : lowestHold(field, index);
   // A full loaf of frozen snow ends level with the corner; hanging as low as the corner does, its lip would be a knob.
   const inner = Math.min(Math.max(index, LIP_COLUMNS), field.columns - 1 - LIP_COLUMNS);
-  const cap = kind === 'ground' ? 0 : smoothstep(THIN_END, FULL_END, depth);
+  const cap = kind === 'ground' ? 0 : smoothstep(THIN_END, FULL_END, depth) * holdOver(field, index);
   const under =
     field.hold > 0 && kind !== 'ground'
       ? Math.min(base, field.base[inner]!)
-      : base - cap * Math.max(0, base - CAP_HANGS);
+      : curve - cap * Math.max(0, curve - CAP_HANGS);
   // Only snow pressed by a ball is dented; a pushed heap is dense, but nothing has stood on it.
   const dent = field.yields > 0 ? Math.min(field.packed[index]!, field.firm[index]!) * field.give : 0;
   const blunt = field.hold > 0 ? Number(index >= INSIDE && index < field.columns - INSIDE) : cap;
   return { column: index, x, top: base - smoothed, bottom: under + (SEAT + wave) * fade, dent, depth: smoothed, blunt };
+}
+
+/**
+ * How well the snow beside a rounded corner holds up what is over it, 0..1. Snow reaches out over nothing only as far
+ * as it is thick: what is left on a corner by itself, or in the thin edge of a heap, lies on the curve.
+ */
+function holdOver(field: SnowField, index: number): number {
+  const inwards = index < field.columns / 2 ? 1 : -1;
+  let flat = index;
+  while (field.base[flat]! > OVER_A_CORNER && field.base[flat + inwards]! < field.base[flat]!) flat += inwards;
+  if (flat === index) return 1;
+  const corner = (inwards > 0 ? flat : field.columns - 1 - flat) * CELL;
+  return smoothstep(LEAST_HOLD, FULL_HOLD, heightOf(field, flat) / corner);
+}
+
+/** How far down a corner snow can lie at this column: past where it grows too steep, it only hangs over a little. */
+function lowestHold(field: SnowField, index: number): number {
+  const inwards = index < field.columns / 2 ? 1 : -1;
+  let column = index;
+  // The columns that hang past the end have the same drop as the last one over the element.
+  const isOver = (at: number) => at >= LIP_COLUMNS && at < field.columns - LIP_COLUMNS;
+  const drop = (at: number) => field.base[at]! - field.base[at + inwards]!;
+  while (column !== Math.floor(field.columns / 2) && (!isOver(column) || drop(column) > STEEPEST_HOLD * CELL)) {
+    column += inwards;
+  }
+  return field.base[column]!;
 }
 
 /** One list of points for every unbroken stretch of snow, left to right. */

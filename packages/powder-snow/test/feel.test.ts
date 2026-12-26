@@ -97,7 +97,7 @@ describe('ploughing without pressing', () => {
   });
 
   it('leaves no cliffs in deep ground snow', () => {
-    const world = makeWorld({ amount: 0 });
+    const world = makeWorld({ amount: 0, pickup: 0 });
     world.pile(20);
     const mouse = hand(world);
     const y = snowTop(world, GROUND, 150) + 30;

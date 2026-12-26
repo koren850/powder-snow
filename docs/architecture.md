@@ -137,6 +137,8 @@ measuring where `left: 0; top: 0` lands.
 - A `surface` also carries a snow field. A `solid` does not.
 - The ground is a surface too: id 0, top at the content height, as wide as the content. There are always side walls.
   With `ground: false`, whatever leaves the bottom is removed.
+- What lies on a rounded corner is drawn on its curve, down to where that is steeper than 1.4. Only snow beside the
+  corner that is 1.2 (a little) to 2.1 times (fully) as deep as the corner is long reaches out over it like a cap.
 - A field has one column per 3 px, reaching 6 px past each end of an element (the soft lip). The ground ends at the
   sides of the page.
 - Snow is stored relative to its surface, so it moves with the element at no cost.
@@ -375,7 +377,8 @@ and are never put on a tumbling ball.
 
 Two balls get a bond when they touch, one within 32° of straight above the other, with relative speed under 40 px/s for
 0.05 s: wet grains freeze together at once. A pair whose joint has broken under load waits 0.25 s, unless the upper ball
-carries nothing and nothing presses from the side. No bond forms on the highest ball a stack may have. It is one joint
+carries nothing and nothing presses from the side. No bond forms on the highest ball a stack may have, nor under a
+ball more than 1.25 times as wide as the one below: that one tumbles off, as so narrow a foot would give way. It is one joint
 that holds position and angle. Over 0.4 s the upper ball sinks 18 % of its radius into the lower one, so a snowman reads
 as one body and not as beads, and is pressed up to 4° closer to upright. Only the joint's hold moves; the balls follow
 it, each pushed by the other. The rest of a lean stays, so a ball set down askew stays askew, and one whose weight the
@@ -662,20 +665,20 @@ checkbox, switch, tab, menu item, option, slider, text box and the like), also i
 `[data-snow-ignore]`, and on a modal dialog or popover that is not around the snow itself, not even a ball is taken; and a
 pointer over such a dialog does not plough what lies under it.
 
-| Gesture                                             | Result                                                                       |
-| --------------------------------------------------- | ---------------------------------------------------------------------------- |
-| mouse or pen hovers                                 | ploughs what it passes through; pushes balls gently. Never cancels the event |
-| press on a ball                                     | take it (even over a link)                                                   |
-| press on snow that is not on a page control         | start a ball and gather                                                      |
-| press anywhere else                                 | not ours: links, selection and dragging work                                 |
-| move while holding                                  | the ball follows and grows                                                   |
-| hold still                                          | gathers 900 px²/s from both sides, within `radius + 12` px                   |
-| release                                             | the ball keeps its speed                                                     |
-| touch on a ball                                     | take it; cancel `touchstart`                                                 |
-| touch on snow, moving at once, mostly up or down    | the page scrolls                                                             |
-| touch on snow, moving at once, mostly sideways      | plough; cancel `touchmove`                                                   |
-| touch on snow, still for 200 ms                     | gather; later moves are ours                                                 |
-| second finger, `pointercancel`, Escape, window blur | put the ball down with no speed                                              |
+| Gesture                                             | Result                                                                |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| mouse or pen hovers                                 | ploughs, rolls up balls and rolls them along. Never cancels the event |
+| press on a ball                                     | take it (even over a link)                                            |
+| press on snow that is not on a page control         | start a ball and gather                                               |
+| press anywhere else                                 | not ours: links, selection and dragging work                          |
+| move while holding                                  | the ball follows and grows                                            |
+| hold still                                          | gathers 900 px²/s from both sides, within `radius + 12` px            |
+| release                                             | the ball keeps its speed                                              |
+| touch on a ball                                     | take it; cancel `touchstart`                                          |
+| touch on snow, moving at once, mostly up or down    | the page scrolls                                                      |
+| touch on snow, moving at once, mostly sideways      | plough; cancel `touchmove`                                            |
+| touch on snow, still for 200 ms                     | gather; later moves are ours                                          |
+| second finger, `pointercancel`, Escape, window blur | put the ball down with no speed                                       |
 
 - **Plough:** a disc of radius `r = 9 · ploughSize` px swept along the path takes the snow above its lower edge: its own
   height and up to `5 r` of cover. Of deeper cover it takes `5 r · sqrt(5 r / cover)`, ever less, as snow closes over a
@@ -710,11 +713,16 @@ pointer over such a dialog does not plough what lies under it.
   last movement by 0.05 s. A pointer that reappears over 40 px away after 0.25 s ploughs no line to get there.
 - **Carrying a stack:** see section 4.5. Joints take ten times more while their stack stands on the held ball and 25
   times more while it hangs from it, so that a brisk hand does not tear it apart. Let go, they are as weak as before.
-- **Push:** only while moving into the ball, at most 600 px/s, no bounce, and only sideways when the ball is resting on
-  something. The acceleration is `1.4 · v² / (2 · radius)`, with `v` at least 300 px/s: the ball has the pointer's speed
-  once the pointer has come one radius of the ball further, so a harder hit never sends it off more slowly and a heavy
-  ball takes longer to get going. The pointer is followed through the substeps, so that a fast one does not jump over a
-  ball. A stack only leans away from a push, wherever it is touched: the push has, at most, the turning that would lift
+- **Rolling with no button down:** a sideways sweep slower than 450 px/s (evened out over a few steps) that has gone
+  45 px through snow scoops up a ball in front of the pointer. The hand then holds it as in section 4.5, 3 px ahead of
+  the pointer at the pointer's height, so it grows, clears a track and stops with the pointer. It is let go, with no
+  speed, when it lies still after the pointer has rested 0.25 s, and also when the pointer turns back by 6 px, passes it
+  or leaves it by more than `2 r` up or down. A loose ball that the pointer comes against from the side is rolled along
+  the same way, and is never struck, however quick the pointer: one that comes from above, or is on the ball already, is
+  a hand that wants to take it. So is one that has not come 45 px straight sideways first, as when it draws circles
+  round the ball, unless it swipes at over 900 px/s. A press within `4 + r` px of a ball takes it. With `pickup` 0 no ball forms.
+- **Leaning on a stack:** at most 600 px/s, no bounce, and only sideways when the ball is resting on something. The
+  pointer is followed through the substeps, so that a fast one does not jump over a ball. A stack only leans away from a push, wherever it is touched: the push has, at most, the turning that would lift
   one end of its foot. It falls to a swipe: a pointer that enters one of its balls and leaves the other side within 0.1
   s strikes that ball with a tenth of its speed. So a hand can come near a snowman and pick it up.
 - While holding, cancel `selectstart`, `dragstart` and `contextmenu`. After a drag over 4 px, swallow the next `click`,

@@ -52,6 +52,25 @@ describe('the outline of lying snow', () => {
     expect(run!.at(-1)!.bottom).toBeLessThan(RADIUS / 2);
   });
 
+  it.each([20, 32, 50])('lies on a corner of radius %i where it is only a patch or the edge of a heap', (radius) => {
+    for (const beside of [0, 12]) {
+      const made = createField(WIDTH, radius);
+      const from = WIDTH - 1.2 * radius;
+      for (let column = 0; column < made.columns; column++) {
+        const x = made.start + column * 3 + 1.5;
+        made.depth[column] = x > from ? 16 : beside;
+      }
+      const run = snowRuns(made, 1, 'surface').at(-1)!;
+      for (const point of run) {
+        // As far as the curve is gentle enough to hold it, no air shows under the snow.
+        const out = point.x - (WIDTH - radius);
+        if (out <= 0 || out > 0.75 * radius) continue;
+        const curve = radius - Math.sqrt(radius ** 2 - out ** 2);
+        expect(point.bottom, `radius ${radius}, ${out} px out`).toBeGreaterThan(curve - 4);
+      }
+    }
+  });
+
   it('has a lower edge that waves a little, and a flat one on the ground', () => {
     const edge = (kind: 'surface' | 'ground') =>
       snowRuns(

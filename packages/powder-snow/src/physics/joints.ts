@@ -3,7 +3,7 @@ import { wrapAngle } from '../math';
 import type { Ball, Bond, Settings } from '../model';
 import { createBond } from './bonds';
 import type { SettledBall } from './ball';
-import { TOUCHING } from './shape';
+import { isTopHeavy, TOUCHING } from './shape';
 import type { Contact } from './solver';
 
 const FORM_ANGLE = (32 * Math.PI) / 180; // from straight up; further out a ball rolls off instead
@@ -57,7 +57,7 @@ export class Joints {
       if (!b || gap > TOUCHING || a.held || b.held) continue;
       const upper = a.y < b.y ? a : b;
       const lower = a.y < b.y ? b : a;
-      if (lower.level >= maxStack) continue;
+      if (lower.level >= maxStack || isTopHeavy(upper, lower)) continue;
       if (angleFromUp(Math.atan2(upper.y - lower.y, upper.x - lower.x)) > FORM_ANGLE) continue;
       if (Math.hypot(a.vx - b.vx, a.vy - b.vy) >= FORM_SPEED) continue;
 
@@ -75,14 +75,14 @@ export class Joints {
     return bonds.length > joined;
   }
 
-  /** Drops the joints that lean too far, or hold a stack higher than allowed. Returns whether there were any. */
+  /** Drops the joints that lean too far, hold a stack higher than allowed, or carry a ball grown too big for the one below. Returns whether there were any. */
   drop(bonds: Bond[], dt: number, maxStack = Infinity): boolean {
     const joined = bonds.length;
     for (let i = bonds.length - 1; i >= 0; i--) {
       const bond = bonds[i]!;
       if (bond.a.asleep && bond.b.asleep) continue;
-      const tooHigh = !bond.a.held && bond.b.level >= maxStack;
-      if (this.hasLeantTooLong(bond, dt) || tooHigh) bonds.splice(i, 1);
+      const tooMuch = !bond.a.held && (bond.b.level >= maxStack || isTopHeavy(bond.a, bond.b));
+      if (this.hasLeantTooLong(bond, dt) || tooMuch) bonds.splice(i, 1);
     }
     return bonds.length < joined;
   }

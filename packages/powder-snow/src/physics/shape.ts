@@ -5,6 +5,8 @@ export const SUPPORTING_NORMAL = -0.5; // a contact normal pointing at least thi
 export const NESTLE = 0.45; // of its radius a ball sinks into the one it freezes to, so a snowman reads as one body
 export const TOUCHING = 0.6; // px of gap still counted as touching: the 0.25 px allowed overlap and some slack
 
+const TOP_HEAVY = 1.25; // times the radius of the ball below: twice its weight
+
 export const LANDING_SPEED = 100; // px/s down above which a ball knocks a hollow into loose snow
 export const FLATTEN_RATE = 0.35; // share of the radius per second, so a ball is fully settled within half a second
 
@@ -20,6 +22,11 @@ const SINK_PER_RADIUS = 0.04; // bigger balls are heavier, so they press a littl
 /** Whether a hand drags this ball: it then takes along all the snow in its way, so none passes over it. */
 export function isDragged(ball: Ball): boolean {
   return ball.held && Math.hypot(ball.vx, ball.vy) > STANDING;
+}
+
+/** Whether a ball is too big to stand on one this small: snow so narrow would give way under it. */
+export function isTopHeavy(upper: Ball, lower: Ball): boolean {
+  return upper.radius > TOP_HEAVY * lower.radius;
 }
 
 /** Sorts balls lowest first; of two at one height, the older first. */

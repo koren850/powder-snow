@@ -97,7 +97,8 @@ snow.addSnowman({ on: '.card' });
 Run `npx vite` and open the address it prints. You see flakes falling, snow on the card and a little snowman on it.
 
 - **Push it:** move the pointer through the lying snow.
-- **Make a ball:** press and hold in the snow, then drag. The ball grows as it rolls.
+- **Make a ball:** move slowly through the snow, with no button pressed, and a ball rolls up in front of the pointer. Or
+  press and hold in the snow, then drag. The ball grows as it rolls.
 - **Build a snowman:** put a ball on another one, and a third on top.
 
 Without `cover`, the default preset is calm and starts bare: the first snow shows on an element after about 17 seconds,

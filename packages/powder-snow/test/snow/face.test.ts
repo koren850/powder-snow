@@ -8,7 +8,7 @@ const BOX = { id: 1, x: 312, y: 420, width: 656, height: 103, radius: 20, kind: 
 
 /** Looks at the snow field after each step of an even push along a box, once the heap has formed. */
 function push<T>(speed: number, look: (depth: Float64Array, pointerColumn: number, pointerAt: number) => T): T[] {
-  const settings = resolveSettings('claude-style', { amount: 0, growth: 0, startDepth: 24, spray: 0 });
+  const settings = resolveSettings('claude-style', { amount: 0, growth: 0, pickup: 0, startDepth: 24, spray: 0 });
   const world = new World(settings, 1);
   world.view = { x: 0, y: 0, width: 1280, height: 900 };
   world.resize(1280, 900, true);

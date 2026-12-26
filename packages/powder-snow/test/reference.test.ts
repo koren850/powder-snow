@@ -34,8 +34,8 @@ function scene(changes: Partial<Settings> = {}, seed = 1): World {
 }
 
 /** A scene with `depth` px of snow on the box that stays as it is. */
-function snowed(depth: number): World {
-  const world = scene({ startDepth: depth, growth: 0 });
+function snowed(depth: number, changes = {}): World {
+  const world = scene({ startDepth: depth, growth: 0, ...changes });
   run(world, 0.1);
   return world;
 }
@@ -309,7 +309,7 @@ describe('the look', () => {
 
 describe('the pointer', () => {
   it('ploughs without pressing: 6 px above 24 px of snow it clears to the box and heaps about 39 px', () => {
-    const world = snowed(24);
+    const world = snowed(24, { pickup: 0 }); // the pass that was measured rolled up no ball
     const mouse = hand(world);
     mouse.move(BOX.x + 100, BOX.y - 60, 0);
     mouse.move(BOX.x + 100, BOX.y - 6, 0.05);

@@ -58,5 +58,8 @@
     "docs": "vitest run test/settings/docs --update",
     "prepack": "npm run build && node ../../scripts/copy-readme.js",
     "e2e": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "terser": "^5.51.4"
   }
 }

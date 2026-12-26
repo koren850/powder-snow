@@ -17,7 +17,7 @@ First version.
 - Snow slides with speed: a loaded face hangs until something touches it, then starts from rest, runs down and out, and
   stops.
 - Snow that rises above a ball runs over it and buries it. Thin snow hangs over the ends of an element as a soft
-  lip, and deep snow stands there with a full round shoulder.
+  lip, and deep snow stands there with a full round shoulder. What is left on a rounded corner lies on its curve.
 - The ground rolls on in one line under elements. `cover(depth)` starts a page with snow that deep, whatever the preset.
 - Every hill and heap has a bright side and a shaded one, with a crease between them.
 - The pointer pushes a dense wedge of snow that travels with it, and can only carry so much: the rest runs back over it
@@ -30,7 +30,8 @@ First version.
 - Snow pushed over the end of an element, by the pointer or by a ball, falls as clods and crumbs that spread where they
   land.
 - Balls and snowmen sink into deep snow from below, with their arms and scarves, and are gone once it covers them.
-- A harder push sends a ball off faster, and a big ball takes longer to get going.
+- A slow sweep of the pointer rolls snow up into a ball with no button pressed. The ball stays just in front of the
+  pointer and stops when it stops, so it is easy to take. A quick sweep only pushes the snow.
 - A ball that lands on loose snow leaves a hollow with a rim.
 - Snow at the side of the page slides down to a natural slope instead of standing as a spike.
 - Pushing snow, rolling and throwing snowballs, and building snowmen, with mouse, pen and touch.
@@ -39,8 +40,8 @@ First version.
 - Balls stay where they are put: one set on another freezes to it at once, and a dumped pile mostly stays together.
 - A snowman sways, rocks and topples in one piece; its necks bend, crack and shed crumbs, and each face stays on its own
   ball.
-- Any ball stands on any other it can balance on: a big head on a small body stays there, a ball set down askew stays
-  askew, and a stack that cannot stand tips over in one piece.
+- A ball stands on another it can balance on, if it is at most a quarter wider than that one; a bigger one tumbles off.
+  A ball set down askew stays askew, and a stack that cannot stand tips over in one piece.
 - A snowman picked up by any of its balls stays at the pointer, swings and hangs straight, stands again when put down,
   and leans away from a pointer that brushes it, however slowly.
 - Balls are never lost when the page or a box gets narrower, and one ball too many never costs a snowman its base.

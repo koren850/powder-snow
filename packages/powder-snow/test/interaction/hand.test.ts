@@ -27,6 +27,7 @@ function fakeBalls() {
     pusher: null as Pusher | null,
     under: (x: number, y: number, slack: number) =>
       balls.list.find((ball) => Math.hypot(x - ball.x, y - ball.y) <= ball.radius + slack) ?? null,
+    besideOf: () => null, // rolling a ball along is tested in rolling.test.ts
     add(x: number, y: number, area: number) {
       const radius = Math.max(3, Math.sqrt(area / (3 * Math.PI)));
       const ball = { x, y, area, radius, vx: 0, vy: 0, spin: 0 } as Ball;
@@ -64,7 +65,7 @@ function setup(depth = 24, changes = {}) {
     scene: { surfaces: [box], width: 1300, height: 900 },
     wind: new Wind(1),
     grains: createGrains(600),
-    settings: resolveSettings('claude-style', changes),
+    settings: resolveSettings('claude-style', { pickup: 0, ...changes }), // so that no ball forms in a sweep
   };
   const hand = new Hand(context);
   let time = 0;

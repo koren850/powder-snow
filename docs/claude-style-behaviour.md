@@ -53,6 +53,10 @@ Depth along the box, in px, after the page opened:
 ## Pointer
 - Moving over the snow **without pressing** ploughs it. A pass at 6 px above the box cleared the snow down to the box and
   heaped it in front of the pointer (24 px deep snow became a 39 px heap).
+- Moving through the snow without pressing also **makes snowballs**. This was not filmed; it comes from people who play
+  with it. The author of [claude-snowroll](https://github.com/Soheab/claude-snowroll), an extension that tunes the snow,
+  describes it: a ball starts after a short, slow sweep, stays against the pointer and stops when the pointer stops,
+  while a quick swipe only pushes the snow. How slow and how short was not measured.
 - Pressing and holding in snow gathers it into a ball. Moving while pressed makes the ball grow and clears the snow it
   passes, leaving bare box behind it.
 - How big a ball gets: 28 px across after 200 px through 14 px of snow; 40 px after 600 px back and forth through about

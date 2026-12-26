@@ -17,12 +17,21 @@ import { sprayGrains } from '../physics/air/grains';
 import { piecesFor, split, sum, throwRubble, type Thrown } from '../physics/air/rubble';
 import type { Wind } from '../physics/air/wind';
 import type { BallSet } from '../physics/balls';
+import { trailTime } from '../physics/hand-forces';
 import { plough } from '../snow/plough';
 import { endStroke } from '../snow/stroke';
 import { gather, scoop, snowAt, SNOW_REACH } from './snow-grab';
 
 const PLOUGH_RADIUS = 9; // px at ploughSize 1: about the tip of a mouse arrow
 const BALL_REACH = 4; // px of forgiveness around a ball's outline
+// A slow sweep through snow rolls it up into a ball, and a quick one only pushes it.
+const ROLL_PACE = 450; // px/s, the quickest sweep that rolls a ball up
+const SWIPE_PACE = 900; // px/s from which a sweep takes a ball along at once
+const PACE_SHARE = 0.2; // of the difference that the pace takes up in a step: pointer events come unevenly
+const ROLL_START = 45; // px of slow sweeping before a ball forms
+const ROLL_GAP = 3; // px from the pointer to the ball that it rolls
+const TURNED_BACK = 6; // px back after which the hand leaves the ball where it is
+const PARKED_SPEED = 15; // px/s under which a ball that the hand has left is let go
 const STILL_DISTANCE = 3; // px: a resting hand trembles less than this
 const STILL_TIME = 0.1; // s without moving before the hand counts as still
 const PUSH_LINGER = 0.05; // s a push outlasts the last movement: a slow screen sends one sample for several steps
@@ -38,6 +47,14 @@ const LEAST_LIFT = 30;
 const MOST_LIFT = 150; // px/s; higher, and a flick rains snow over the text above
 const UPRIGHT = 0.25; // sideways movement per px up or down, under which a stroke counts as straight down
 const CRUMB_SEED = 1; // any number; a fixed one makes the spray repeat exactly
+
+/** A ball that the pointer rolls before it with no button down. It is held softly: it stops with the hand. */
+interface Rolling {
+  ball: Ball;
+  side: number; // -1 or 1: the way it is rolled
+  furthest: number; // how far that way the pointer has come
+  parking: boolean; // the hand has left it, or passed it: it is brought to rest
+}
 
 /** What the hand, and the gathering of snow, need of the world. */
 export interface HandContext {
@@ -71,6 +88,9 @@ export class Hand {
   private restX = 0; // where the pointer last came to rest, and for how long
   private restY = 0;
   private stillFor = 0;
+  private pace = 0; // px/s sideways, evened out
+  private pushed = 0; // px of slow sweeping through snow, one way
+  private rolling: Rolling | null = null;
   private released: Ball | null = null; // not pushed until the pointer has left it, or a throw would be spoiled
 
   constructor(context: HandContext) {
@@ -78,25 +98,28 @@ export class Hand {
   }
 
   get cursor(): CursorHint {
-    if (this.context.balls.grip) return 'grabbing';
+    if (this.context.balls.grip && !this.rolling) return 'grabbing';
     const pointer = this.pointer;
     return pointer && this.hit(pointer.x, pointer.y) ? 'grab' : 'none';
   }
 
   /** What a press here would take hold of. Within 6 px of snow counts. */
   hit(x: number, y: number): 'ball' | 'snow' | null {
-    if (this.context.balls.under(x, y, BALL_REACH)) return 'ball';
-    return snowAt(this.context.scene, x, y, this.snowReach()) ? 'snow' : null;
+    const { balls } = this.context;
+    if (balls.under(x, y, BALL_REACH)) return 'ball';
+    // Beside a ball a press takes it too, but not from a link or a button.
+    return balls.under(x, y, this.ballReach()) || snowAt(this.context.scene, x, y, this.snowReach()) ? 'snow' : null;
   }
 
   /** False leaves the press to the page. */
   down(sample: PointerSample): boolean {
     const { balls } = this.context;
+    this.stopRolling();
     if (balls.grip) return false;
     this.sweep();
     this.endStrokes(); // what the ball does to the snow, the next push has to find
 
-    const existing = balls.under(sample.x, sample.y, BALL_REACH);
+    const existing = balls.under(sample.x, sample.y, this.ballReach());
     const ball = existing ?? scoop(this.context, sample.x, sample.y, this.snowReach());
     if (!ball) return false;
     // A new ball is held by its centre, so that it comes to the pointer.
@@ -140,6 +163,7 @@ export class Hand {
   up(sample: PointerSample): void {
     this.move(sample);
     const { balls } = this.context;
+    this.stopRolling();
     if (balls.grip) {
       this.released = balls.grip.ball;
       balls.release();
@@ -155,6 +179,7 @@ export class Hand {
   /** Puts a held ball down without a throw. Also called when a hovering pointer leaves. */
   cancel(): void {
     const { balls } = this.context;
+    this.rolling = null;
     if (balls.grip) {
       const { ball } = balls.grip;
       ball.vx = 0;
@@ -168,8 +193,10 @@ export class Hand {
   /** Ploughing and gathering. */
   step(dt: number): void {
     const grip = this.context.balls.grip;
-    if (!grip) {
+    if (this.rolling?.ball !== grip?.ball) this.rolling = null; // it broke
+    if (!grip || this.rolling) {
       this.sinceSwept += dt;
+      this.keepPace(dt);
       // After a rest the snow has changed, and the next push starts on it as it is then.
       if (this.hasSwept && this.sinceSwept > PAUSE) this.rest();
       return this.sweep();
@@ -196,7 +223,7 @@ export class Hand {
 
   private aim(sample: PointerSample): void {
     const grip = this.context.balls.grip;
-    if (!grip) return;
+    if (!grip || this.rolling) return;
     grip.goalX = sample.x - grip.offsetX;
     grip.goalY = sample.y - grip.offsetY;
   }
@@ -211,10 +238,80 @@ export class Hand {
     return hovering ? SNOW_REACH + this.ploughRadius() : SNOW_REACH;
   }
 
+  private ballReach(): number {
+    return BALL_REACH + (this.pointer?.kind === 'touch' ? 0 : this.ploughRadius());
+  }
+
+  /** Measures how quickly, and for how long, the hand has been sweeping one way. */
+  private keepPace(dt: number): void {
+    const step = (this.pointer?.x ?? this.sweptX) - this.sweptX;
+    this.pace += (step / dt - this.pace) * PACE_SHARE;
+    const isSideways = Math.abs(step) >= Math.abs((this.pointer?.y ?? this.sweptY) - this.sweptY);
+    const isSlow = isSideways && step * this.pace >= 0 && Math.abs(this.pace) < ROLL_PACE;
+    this.pushed = isSlow && this.sinceSwept < PAUSE ? this.pushed + Math.abs(step) : 0;
+  }
+
+  /** Takes a ball in front of the pointer along, or rolls one up from the snow there. */
+  private startRolling(pointer: PointerSample): void {
+    const { balls, scene, settings } = this.context;
+    const stepX = pointer.x - this.sweptX;
+    if (this.ploughRadius() <= 0 || Math.abs(stepX) <= Math.abs(pointer.y - this.sweptY)) return;
+    const side = Math.sign(stepX);
+    let ball: Ball | null = balls.besideOf(pointer.x, pointer.y, side, this.ploughRadius());
+    // A hand that circles round a ball, comes down onto it or leaves it is reaching for it, and does not push.
+    const isPushing = this.pushed > ROLL_START || Math.abs(this.pace) > SWIPE_PACE;
+    if (ball && (ball === this.released || !isPushing)) return;
+    const canStart = settings.pickup > 0 && balls.list.length < settings.maxBalls;
+    if (!ball && canStart && this.pushed > ROLL_START) {
+      const x = pointer.x + side * this.ploughRadius();
+      if (x > 0 && x < scene.width && !balls.under(x, pointer.y, BALL_REACH))
+        ball = scoop(this.context, x, pointer.y, SNOW_REACH);
+      if (ball) ball.vx = this.pace; // of the snow that was being pushed
+    }
+    if (!ball) return;
+    balls.grab(ball, ball.x, ball.y);
+    this.rolling = { ball, side, furthest: pointer.x, parking: false };
+    this.pushed = 0;
+    this.roll(this.rolling, pointer);
+  }
+
+  /** Keeps the ball just in front of the pointer, and lets go of it once it lies still or the hand has gone. */
+  private roll(rolling: Rolling, pointer: PointerSample): void {
+    const { ball, side } = rolling;
+    const grip = this.context.balls.grip!;
+    // It may run into a small ball a little: that one trails when the hand is quick.
+    const isPast = (ball.x - pointer.x) * side < Math.min(0, ball.radius - this.ploughRadius());
+    const isAway = Math.abs(pointer.y - ball.y) > ball.radius + 2 * this.ploughRadius();
+    if ((pointer.x - rolling.furthest) * side > 0) rolling.furthest = pointer.x;
+    const hasTurned = (rolling.furthest - pointer.x) * side > TURNED_BACK;
+    if (!rolling.parking && (isPast || isAway || hasTurned)) {
+      rolling.parking = true;
+      grip.goalX = ball.x;
+    }
+    // The outline is nearer its middle at the height of the pointer than at that of the middle.
+    const halfWidth = Math.sqrt(Math.max(0, ball.radius ** 2 - (pointer.y - ball.y) ** 2));
+    // Ahead by as much as a ball trails what it follows, or the pointer would run over it.
+    const lead = this.pace * trailTime(ball, this.context.settings);
+    if (!rolling.parking) grip.goalX = pointer.x + side * (halfWidth + ROLL_GAP) + lead;
+    grip.goalY = ball.y;
+    const isStill = Math.abs(ball.vx) < PARKED_SPEED;
+    if (isStill && (rolling.parking || this.sinceSwept > PAUSE)) this.stopRolling();
+  }
+
+  private stopRolling(): void {
+    if (!this.rolling) return;
+    const { ball } = this.rolling;
+    this.rolling = null;
+    ball.vx = ball.vy = ball.spin = 0;
+    this.context.balls.release();
+    this.released = ball;
+  }
+
   /** Ploughs, pushes and stirs along the way the pointer has come since the last step. */
   private sweep(): void {
     const pointer = this.pointer;
     const { balls, wind } = this.context;
+    if (this.rolling && pointer) this.roll(this.rolling, pointer);
     if (!pointer || (pointer.x === this.sweptX && pointer.y === this.sweptY)) {
       if (this.sinceSwept > PUSH_LINGER) balls.pusher = null;
       return;
@@ -223,13 +320,15 @@ export class Hand {
     this.hasSwept = true;
     balls.pusher = null;
 
-    this.ploughPath(this.sweptX, this.sweptY, pointer.x, pointer.y);
+    if (this.released && !balls.under(pointer.x, pointer.y, this.ploughRadius() + ROLL_GAP)) this.released = null;
+    if (!this.rolling) this.startRolling(pointer);
+    // The ball clears the way itself, and leaves a track.
+    if (!this.rolling) this.ploughPath(this.sweptX, this.sweptY, pointer.x, pointer.y);
     this.sweptX = pointer.x;
     this.sweptY = pointer.y;
     wind.stir(pointer.x, pointer.y, this.velocityX, this.velocityY);
 
-    if (this.released && balls.under(pointer.x, pointer.y, this.ploughRadius()) === this.released) return;
-    this.released = null;
+    if (this.rolling || this.released) return;
     this.pusher.x = pointer.x;
     this.pusher.y = pointer.y;
     this.pusher.vx = this.velocityX;

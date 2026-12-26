@@ -33,6 +33,9 @@ numbers for powder-snow below come from running its simulation with a box of the
 - **A long push leaves a taller heap.** A 100 px pass through 24 px of snow builds a heap about 43 px high (39 px on
   claude.ai); a 280 px pass builds one about 54 px high. Beyond that the pointer can carry no more, and some of the snow
   stays behind it in the track. How claude.ai's snow behaves on so long a push was not measured.
+- **Making a ball without pressing.** Ours starts after 45 px of sweeping slower than 450 px/s. Both numbers are our own:
+  on claude.ai only the behaviour is known, from a description. The 24 px pass above rolled up no ball when it was
+  measured, so its numbers here are those with `pickup` at 0.
 - **A ball rolled through thin snow** ends up larger: 33 to 35 px after 200 px through 14 px of snow, against 28 px in
   the one time it was measured on claude.ai.
 - **Buried balls.** Snow that rises above a ball runs over it and buries it. On claude.ai this was not measured.

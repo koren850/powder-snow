@@ -1,3 +1,4 @@
+import { minify } from 'terser';
 import { defineConfig } from 'tsdown';
 import { internalNames } from './internal-names.js';
 import manifest from './package.json' with { type: 'json' };
@@ -19,13 +20,19 @@ const asciiOnly = {
   },
 };
 
-/** Drops the notes that the compiler leaves for bundlers: nothing bundles this file again. */
-const noBundlerNotes = {
-  name: 'no-bundler-notes',
-  generateBundle(_options: unknown, bundle: Record<string, { code?: string }>) {
+/** A second, slower pass over what the bundler has already made small. It also drops the notes left for bundlers. */
+const smaller = {
+  name: 'smaller',
+  async generateBundle(_options: unknown, bundle: Record<string, { code?: string }>) {
     for (const file of Object.values(bundle)) {
-      // After a word, as in `of new Map()`, the space has to stay.
-      file.code = file.code?.replace(/(\w?)\/\* @__PURE__ \*\/ /g, (_, before: string) => before && `${before} `);
+      if (file.code)
+        file.code = (
+          await minify(file.code, {
+            ecma: 2020,
+            mangle: false,
+            compress: { passes: 3, unsafe_arrows: true, pure_getters: true },
+          })
+        ).code;
     }
   },
 };
@@ -59,7 +66,7 @@ export default defineConfig([
       mangle: true,
       mangleProps: { include: new RegExp(`^(?:${internalNames().join('|')})$`) },
     },
-    plugins: [noPanelInfo, noBundlerNotes, asciiOnly],
+    plugins: [noPanelInfo, smaller, asciiOnly],
     dts: false,
     // The ESM build above has already emptied dist.
     clean: false,

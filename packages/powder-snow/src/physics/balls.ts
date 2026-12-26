@@ -57,6 +57,9 @@ export interface Surroundings {
   ledger: Ledger;
 }
 
+// Of its radius up or down from its middle, how far a pointer pushes a ball: higher up, a hand is reaching for it.
+const SHOULDER = 0.8;
+
 export class BallSet {
   readonly list: SettledBall[] = [];
   readonly bonds: Bond[] = [];
@@ -125,6 +128,16 @@ export class BallSet {
       nearest = outside;
     }
     return found;
+  }
+
+  /** The free ball that a pointer going to this side comes up against, and is not on already. */
+  besideOf(x: number, y: number, side: number, reach: number): SettledBall | null {
+    const ball = this.under(x, y, reach);
+    if (!ball || this.isJoined(ball) || (ball.x - x) * side <= 0) return null;
+    // From above its shoulder the hand is coming to take it.
+    return Math.hypot(ball.x - x, ball.y - y) > ball.radius && Math.abs(y - ball.y) < SHOULDER * ball.radius
+      ? ball
+      : null;
   }
 
   grab(ball: Ball, x: number, y: number): void {
@@ -314,9 +327,9 @@ export class BallSet {
     this.list.forEach(limitSpeed);
     if (this.steady) this.stopSwaying(h);
     if (!this.pusher) return;
-    const onStack = (ball: Ball, into: number) =>
-      this.isJoined(ball) ? into * pushOnStack(ball, this.bonds, settings) : null;
-    applyPusher(this.list, onStack, this.pusher, this.pusherTrail, along, h);
+    const stacked = this.list.filter((ball) => this.isJoined(ball));
+    const mostOn = (ball: Ball, into: number) => into * pushOnStack(ball, this.bonds, settings);
+    applyPusher(stacked, mostOn, this.pusher, this.pusherTrail, along, h);
     this.wakePushed();
   }
 

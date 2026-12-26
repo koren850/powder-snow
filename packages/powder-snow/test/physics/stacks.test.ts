@@ -56,12 +56,10 @@ function build(radii: number[]): { world: World; balls: Ball[]; set: number } {
 
 describe('a stack set down ball by ball', () => {
   it.each([
-    [8, 24],
-    [10, 20],
-    [14, 21],
-    [14, 28],
-    [18, 27],
-    [18, 31.5],
+    [14, 14],
+    [14, 17],
+    [18, 22],
+    [24, 14],
   ])('of a %i px ball under one of %i px is soon asleep and sheds nothing', (low, up) => {
     const { world, balls, set } = build([low, up]);
     expect(world.balls.bonds).toHaveLength(1);
@@ -69,6 +67,24 @@ describe('a stack set down ball by ball', () => {
     expect(snowIn(balls)).toBeGreaterThan(0.999 * set);
     expect(breaks(world)).toHaveLength(0);
   });
+
+  it.each([
+    [8, 24],
+    [10, 20],
+    [14, 21],
+    [18, 27],
+    [18, 31.5],
+  ])(
+    'does not stand with a %i px ball under one of %i px: that one tumbles off, and neither is flung away',
+    (low, up) => {
+      const { world, balls } = build([low, up]);
+      run(world, 2);
+      expect(world.balls.bonds).toHaveLength(0);
+      expect(balls[1]!.level).toBe(1);
+      for (const one of balls) expect(Math.abs(one.x - 640)).toBeLessThan(120);
+      expect(breaks(world)).toHaveLength(0);
+    },
+  );
 
   it.each([4, 7, 12])('of %i equal balls is soon asleep and sheds nothing', (count) => {
     const { world, balls, set } = build(Array.from({ length: count }, () => 14));
