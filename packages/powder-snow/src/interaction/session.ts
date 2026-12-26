@@ -77,7 +77,7 @@ function isAbove(event: Event, { root, zIndex }: Session): boolean {
 
 /** Whether the event is on something that matches, looking up from its target as far as `end`. */
 function isInside(event: Event, selector: string, end?: EventTarget): boolean {
-  return pathInside(event, end).some((element) => element.matches?.(selector));
+  return pathInside(event, end).some((element) => element.matches(selector));
 }
 
 /** What the event is on and all that is around it, up to but without `end`. */
@@ -85,5 +85,6 @@ function pathInside(event: Event, end?: EventTarget): Element[] {
   // Every node on the way up, because `closest` stops at the edge of a shadow root.
   const path = event.composedPath?.() ?? [];
   const last = end ? path.indexOf(end) : -1;
-  return path.slice(0, last < 0 ? undefined : last) as Element[]; // a document or shadow root among them matches nothing
+  // Among them can be the document, the window or a shadow root, which are no elements.
+  return path.slice(0, last < 0 ? undefined : last).filter((node): node is Element => 'matches' in node);
 }
