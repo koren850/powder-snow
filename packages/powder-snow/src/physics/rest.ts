@@ -17,6 +17,7 @@ const CALM_SPEED = 5; // px/s of travel and of rim speed under which a ball sett
 // at several px/s without going anywhere.
 const CALM_REACH = 2; // px of travel, or of turning at the rim, that still counts as staying put
 const SLEEP_AFTER = 0.5; // s of calm
+const WEDGED_AFTER = 2; // s of calm after which a ball that touches only a steep side of snow is held by it
 const STEEP_ENOUGH = 0.5; // cosine of 60° from upright: a ball further to the side leans on, not stands on
 const SNOW_DROP = 0.5; // px the snow under a sleeping ball may sink before it wakes
 const SNOW_HOLD = 0.15; // rolling resistance of a ball asleep on snow, as a share of gravity
@@ -66,17 +67,19 @@ export function findSupport(balls: readonly Ball[], contacts: readonly Contact[]
 
 /**
  * A ball in a groove touches only its two steep sides, and rests on them all the same. So does one stuck between an
- * element and the side of the page, or between two elements.
+ * element and the side of the page, or between two elements. One in a narrow hole in the snow may touch a single side:
+ * only the time that it stays there shows that it is held.
  */
 function findCradled(contacts: readonly Contact[], count: number): void {
   const sides = new Map<Ball, { push: number; surfaceId: number }>(); // which way the first side pushes, and its surface
   for (let i = 0; i < count; i++) {
-    const { a, b, gap, normalX, normalY, surfaceId } = contacts[i]!;
+    const { a, b, gap, normalX, normalY, surfaceId, soft } = contacts[i]!;
     if (b || a.held || a.asleep || a.support >= 0 || gap > TOUCHING) continue;
     if (normalY >= 0 && !isStill(a)) continue; // it is falling past an upright side
     const side = sides.get(a);
-    if (side && side.push * normalX < 0)
-      a.support = Math.max(side.surfaceId, surfaceId); // the page's side is -1
+    const isWedged = soft && normalY < 0 && (a as SettledBall).calmFor > WEDGED_AFTER;
+    if (isWedged || (side && side.push * normalX < 0))
+      a.support = Math.max(side?.surfaceId ?? -1, surfaceId); // the page's side is -1
     else sides.set(a, { push: normalX, surfaceId });
   }
 }

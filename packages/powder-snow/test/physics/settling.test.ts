@@ -100,3 +100,16 @@ it('a ball cradled between two steep sides of a groove rests on them, and on one
   findSupport([one], [side(0.9), side(-0.9)], 2, []);
   expect(one.support).toBe(0);
 });
+
+it('a ball that has long stayed against one steep side of snow is wedged there, and one that just came is not', () => {
+  const world = makeWorld({ growth: 0 });
+  const one = ball(world, 100, 880, 14) as SettledBall;
+  const side = { a: one, b: null, normalX: 0.95, normalY: -0.31, gap: 0, surfaceId: 0, soft: true };
+  const contacts = [side as unknown as Contact];
+  one.calmFor = 1;
+  findSupport([one], contacts, 1, []);
+  expect(one.support).toBe(-1);
+  one.calmFor = 3;
+  findSupport([one], contacts, 1, []);
+  expect(one.support).toBe(0);
+});
