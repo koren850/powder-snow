@@ -17,17 +17,23 @@ const RESPONSE_TIME = 0.6; // s to take up the air's speed: a crumb is heavier t
 const FINE_AREA = 10; // px²; a grain of this size takes RESPONSE_TIME, a finer one follows the air sooner
 const ROUNDING_REST = 1e-6; // px²; what addSnow can leave over from rounding, not from lack of room
 const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and not a spike
+const CLEAR = 0.01; // px off a side that a crumb is put out at: rounded, right at it could be inside again
 const INTO_A_FACE = 6; // px below the top of the snow it meets: it came from the side, not from above
 const WALL_SCATTER = 0.2; // of its speed into a side of the page that a crumb leaves with along it, at most
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
 const STILL_AT_A_FACE = 24; // px in front of a side that the wind blows against, where the air is held up
 const NO_ROOM = 4; // px between an element and the bottom of the page in which no crumb can lie
+const HOP_COUNTS = 0.2; // of a turn: so many hops that a crumb which finds no room among balls has long left a normal heap
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
 const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
+const MOST_TURNS = 5; // times that what stands beside a bare element may turn a crumb back on it, before it is given up
 const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on striking it: snow on snow grips
 const BALL_REBOUND = 0.3; // of the speed into it: a small splash back, far from a bounce
 const STRUCK = 300; // px/s into a ball from which each crumb comes off in its own way, up to twice as fast
-const SLIP_SPEED = 45; // px/s against a ball under which a crumb no longer glances off it
+const SLIP_SPEED = 45; // px/s against a ball under which a crumb no longer glances off it,
+// or this many times the speed that weight and wind give it in a step: pressed against a ball, a crumb is never slower
+// than 1.5 times that, and under a heavy gravity or in a gale it would hang there for ever.
+const SLIP_PUSH = 1.8;
 const SLIP_IN = 1.5; // px inside the outline, past the half px of slack that still counts as outside
 
 /** How snow that leaves the ground breaks up: into crumbs of about `piece` px², at most `most` of them. */
@@ -110,16 +116,19 @@ export function stepGrains(
     const own = kind === GRAIN.spray ? blend : blend * clamp(Math.sqrt(FINE_AREA / grains.area[i]!), 0.25, 2);
     const wind = air.speedAt(x, y);
     const held = scene.surfaces.some((surface) => isHeldUp(surface, x, y, wind));
-    grains.vx[i] = grains.vx[i]! + ((held ? 0 : wind) - grains.vx[i]!) * own;
-    grains.vy[i] = grains.vy[i]! * (1 - own) + fall;
+    const pushX = ((held ? 0 : wind) - grains.vx[i]!) * own;
+    const pushY = fall - grains.vy[i]! * own;
+    grains.vx[i] = grains.vx[i]! + pushX;
+    grains.vy[i] = grains.vy[i]! + pushY;
     grains.x[i] = x + grains.vx[i]! * time;
     grains.y[i] = y + grains.vy[i]! * time;
     keepBetweenWalls(grains, i, scene.width);
-    meetBalls(grains, i, balls, x, y);
+    meetBalls(grains, i, balls, x, y, Math.max(SLIP_SPEED, SLIP_PUSH * Math.hypot(pushX, pushY)));
 
     // One at the side of the page is in the gap beside an element that ends there, and falls through it. Caught by the
     // snow that hangs past that end, it would slide off again for ever.
-    const atSide = grains.x[i]! <= 0 || grains.x[i]! >= scene.width;
+    // The width is rounded as places of crumbs are, or none would ever be at the right side.
+    const atSide = grains.x[i]! <= 0 || grains.x[i]! >= Math.fround(scene.width);
     const lip = atSide ? 0 : LIP;
     const touched = scene.surfaces.find((surface) => touch(grains, i, surface, x, y, lip, settings, full)); // one at most
     // Pushed out of an element with no room under it, a crumb would hop back up into it for ever. It is out of sight.
@@ -128,7 +137,9 @@ export function stepGrains(
     }
     // What goes on past the side of the page has no end there to slide off a solid, or to come out from under it: the
     // crumb goes on out of the world.
-    if (atSide && touched && (touched.kind === 'solid' || grains.y[i]! >= touched.y + touched.height - 1)) {
+    const past = atSide && touched && (touched.kind === 'solid' || grains.y[i]! >= touched.y + touched.height - 1);
+    // Nor is there one between two walls on a bare element, or room where balls fill a narrow page.
+    if (past || (touched && grains.age[i]! > MOST_TURNS)) {
       leaveWorld(grains, i, ledger);
     }
     if (!touched) grains.turn[i] = grains.turn[i]! + spinOf(grains.area[i]!) * time;
@@ -207,13 +218,13 @@ function touch(
   const within = x > surface.x && x < surface.x + surface.width;
   if (surface.kind === 'ground' || !within || y <= face || y >= surface.y + surface.height) return false;
 
-  if (fromX <= surface.x || fromX >= surface.x + surface.width) {
-    grains.x[i] = fromX <= surface.x ? surface.x : surface.x + surface.width; // it flew into a side
+  // Of this one, or of the one before it in a row: it has fallen for two steps at most, the second where it was stopped.
+  const wasOnTop = fromAbove && fromY > face - 1 && grains.vy[i]! < 2.5 * GRAVITY * settings.gravity * STEP;
+  if (!wasOnTop && (fromX <= surface.x || fromX >= surface.x + surface.width)) {
+    grains.x[i] = fromX <= surface.x ? surface.x - CLEAR : surface.x + surface.width + CLEAR; // it flew into a side
     grains.vx[i] = 0;
   } else if (fromAbove) {
-    grains.y[i] = face; // only a solid gets here: it came down where no snow can lie
-    grains.vy[i] = 0;
-    grains.vx[i] = x < surface.x + surface.width / 2 ? -SLIDE_SPEED : SLIDE_SPEED;
+    slideOff(grains, i, surface, face, wasOnTop);
   } else if (fromY >= surface.y + surface.height) {
     grains.y[i] = fromY; // it rose into the underside
     grains.vy[i] = 0;
@@ -230,9 +241,23 @@ function touch(
   return true;
 }
 
+/** Only a solid needs it: crumb `i` is on it, where no snow can lie, and goes to the nearer end. */
+function slideOff(grains: Grains, i: number, surface: Surface, face: number, wasOnTop: boolean): void {
+  const nearer = grains.x[i]! < surface.x + surface.width / 2 ? -1 : 1;
+  const speed = grains.vx[i]!;
+  // Once under way it keeps going: in a row, the nearer end of the next element is the one it has just come over. What a
+  // taller one beside this has stopped turns round.
+  const stopped = wasOnTop && Math.abs(speed) < SLIDE_SPEED / 2;
+  if (stopped) grains.age[i] = grains.age[i]! + 1;
+  const way = stopped ? -nearer : wasOnTop ? Math.sign(speed) : nearer;
+  grains.y[i] = face;
+  grains.vy[i] = 0;
+  grains.vx[i] = way * SLIDE_SPEED;
+}
+
 function outsideOne(surface: Surface, x: number, y: number): { x: number; y: number; below: boolean } {
   const { normalX, normalY, distance } = closestOnRounded(surface, surface.radius, x, y);
-  const out = Math.max(0, -distance);
+  const out = Math.max(0, -distance) + CLEAR;
   return { x: x + normalX * out, y: y + normalY * out, below: normalY > 0 };
 }
 
@@ -240,7 +265,14 @@ function outsideOne(surface: Surface, x: number, y: number): { x: number; y: num
  * Stops crumb `i`, which has just flown from (fromX, fromY), at the outline of a ball it flew into from outside, so
  * that it glances off and slides round. One that started inside, as snow a rolling ball throws up can, flies out.
  */
-function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: number, fromY: number): void {
+function meetBalls(
+  grains: Grains,
+  i: number,
+  balls: readonly Ball[],
+  fromX: number,
+  fromY: number,
+  slipSpeed: number,
+): void {
   for (const ball of balls) {
     // Seen from the ball: one that sways or falls into a crumb meets it as surely as the other way round.
     const startX = fromX - ball.previousX;
@@ -280,7 +312,7 @@ function meetBalls(grains: Grains, i: number, balls: readonly Ball[], fromX: num
     grains.vy[i] = ball.vy + speedY * BALL_DRAG - off * normalY;
     // A crumb this slow would hang balanced on a crown, or in the neck between two balls. It slips past in front
     // instead: put just inside the outline, it is no longer flying in from outside, so this ball lets it fall.
-    if (Math.hypot(grains.vx[i]! - ball.vx, grains.vy[i]! - ball.vy) < SLIP_SPEED) {
+    if (Math.hypot(grains.vx[i]! - ball.vx, grains.vy[i]! - ball.vy) < slipSpeed) {
       grains.x[i] = ball.x + normalX * (radius - SLIP_IN);
       grains.y[i] = ball.y + normalY * (radius - SLIP_IN);
     }
@@ -298,6 +330,7 @@ function land(grains: Grains, i: number, surface: Surface, top: number, steepnes
   grains.area[i] = left < ROUNDING_REST ? 0 : left;
   if (left < ROUNDING_REST) return;
   // Something is in the way of the rest: hop aside and try again elsewhere.
+  grains.age[i] = grains.age[i]! + HOP_COUNTS;
   grains.y[i] = top - 1;
   grains.vy[i] = -HOP_SPEED;
   grains.vx[i] = i % 2 === 0 ? HOP_SPEED : -HOP_SPEED;
@@ -308,7 +341,8 @@ function keepBetweenWalls(grains: Grains, i: number, width: number): void {
   if (x >= 0 && x <= width) return;
   grains.x[i] = x < 0 ? 0 : width;
   // Thrown back, it would circle between the wall and an element beside it. Stopped dead, all that hit the wall would
-  // come down it in step, as one straight line.
-  grains.vy[i] = grains.vy[i]! + WALL_SCATTER * Math.abs(grains.vx[i]!) * (2 * chanceOf(grains.area[i]!) - 1);
+  // come down it in step, as one straight line. Only as it arrives: a gale that holds it there would hold it up too.
+  if (grains.x[i] !== grains.previousX[i])
+    grains.vy[i] = grains.vy[i]! + WALL_SCATTER * Math.abs(grains.vx[i]!) * (2 * chanceOf(grains.area[i]!) - 1);
   grains.vx[i] = 0;
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createBond } from '../../src/physics/bonds';
 import { Joints } from '../../src/physics/joints';
 import { fallAsleep, findSupport } from '../../src/physics/rest';
+import { STEP } from '../../src/model';
 import type { SettledBall } from '../../src/physics/ball';
 import type { Contact } from '../../src/physics/solver';
 import { makeWorld, run } from '../helpers';
@@ -34,6 +35,24 @@ describe('a bouncy ball under heavy gravity', () => {
       expect(one.asleep).toBe(true);
     });
   }
+});
+
+describe('two balls crushed at once', () => {
+  it('are not frozen together as they go', () => {
+    for (let wait = 5; wait < 16; wait++) {
+      const world = makeWorld({ growth: 0, stickiness: 0 });
+      ball(world, 200, 885, 14);
+      ball(world, 200, 885 - 24, 10);
+      // A card comes down over both, and they begin to stick just before they give way.
+      const card = { id: 1, x: 0, y: 600, width: 400, height: 300, radius: 0, active: true };
+      world.setSurfaces([{ ...card, kind: 'solid' }]);
+      run(world, wait * STEP);
+      world.setSettings({ ...world.settings, stickiness: 1 });
+      run(world, 1);
+      expect(world.balls.list).toHaveLength(0);
+      expect(world.balls.bonds).toHaveLength(0);
+    }
+  });
 });
 
 describe('a still ball that only leans on another', () => {
@@ -79,5 +98,18 @@ it('a ball cradled between two steep sides of a groove rests on them, and on one
   findSupport([one], [side(0.9)], 1, []);
   expect(one.support).toBe(-1);
   findSupport([one], [side(0.9), side(-0.9)], 2, []);
+  expect(one.support).toBe(0);
+});
+
+it('a ball that has long stayed against one steep side of snow is wedged there, and one that just came is not', () => {
+  const world = makeWorld({ growth: 0 });
+  const one = ball(world, 100, 880, 14) as SettledBall;
+  const side = { a: one, b: null, normalX: 0.95, normalY: -0.31, gap: 0, surfaceId: 0, soft: true };
+  const contacts = [side as unknown as Contact];
+  one.calmFor = 1;
+  findSupport([one], contacts, 1, []);
+  expect(one.support).toBe(-1);
+  one.calmFor = 3;
+  findSupport([one], contacts, 1, []);
   expect(one.support).toBe(0);
 });

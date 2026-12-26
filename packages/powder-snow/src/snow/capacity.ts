@@ -1,7 +1,7 @@
 /** How deep the snow can get at each column (architecture, section 4.11). */
 import { heightOf } from '../geometry';
 import { noise, smoothstep } from '../math';
-import { CELL, type Settings, type SnowField, type Surface } from '../model';
+import { CELL, type Scene, type Settings, type SnowField, type Surface } from '../model';
 import { columnX, firstColumn, lastColumn, LIP, markChanged } from './field';
 import { FLANK, hangOf, STANDS } from './repose';
 
@@ -35,15 +35,15 @@ const LOAF_FLANK = 4; // more rise per px at an edge at `cling` 1
 export function setCapacity(
   surface: Surface,
   others: readonly Surface[],
-  contentHeight: number,
+  content: Pick<Scene, 'width' | 'height'>,
   seed: number,
   settings: Settings,
 ): void {
   const field = surface.field;
   if (!field) return;
-  field.walled = [isWalled(surface, others, -1), isWalled(surface, others, 1)];
+  field.walled = [isWalled(surface, others, content.width, -1), isWalled(surface, others, content.width, 1)];
   const above = elementsAbove(surface, others, settings);
-  const inputs = inputsOf(surface, above, contentHeight, seed, settings);
+  const inputs = inputsOf(surface, above, content.height, seed, settings);
   if (field.capacityOf === inputs) return;
   field.capacityOf = inputs;
   const rooms = roomsAbove(surface, above);
@@ -59,7 +59,7 @@ export function setCapacity(
     if (surface.kind === 'ground') {
       const swell = 1 + GROUND_SWELL * noise(swellSeed, x / GROUND_SWELL_LENGTH);
       const hill = GROUND_DEPTH * settings.groundDepth * valley(x / surface.width, swellSeed) * swell;
-      open = Math.min(hill, GROUND_SHARE * contentHeight);
+      open = Math.min(hill, GROUND_SHARE * content.height);
     } else {
       const swell = 1 + SURFACE_SWELL * swellAt(swellSeed, x / SURFACE_SWELL_LENGTH);
       open = SURFACE_DEPTH * settings.surfaceDepth * swell;
@@ -94,12 +94,12 @@ function valley(across: number, seed: number): number {
  * Whether snow that tips off this end has nowhere to fall: the side of the page or another element, no lower than this
  * one, is so near that it would land on the lip it came from.
  */
-function isWalled(surface: Surface, others: readonly Surface[], side: -1 | 1): boolean {
+function isWalled(surface: Surface, others: readonly Surface[], contentWidth: number, side: -1 | 1): boolean {
   const end = side < 0 ? surface.x : surface.x + surface.width;
   const falls = end + side * (LIP + CELL); // where a crumb leaves
+  if (falls <= 0 || falls >= contentWidth) return true;
   return others.some((other) => {
-    if (other.id === surface.id || !other.active) return false;
-    if (other.kind === 'ground') return falls <= other.x || falls >= other.x + other.width;
+    if (other.id === surface.id || !other.active || other.kind === 'ground') return false;
     if (other.y > surface.y || other.y + other.height <= surface.y) return false;
     const lip = other.kind === 'surface' ? LIP : 0;
     const near = side < 0 ? other.x + other.width + lip : other.x - lip;
@@ -114,7 +114,7 @@ function isWalled(surface: Surface, others: readonly Surface[], side: -1 | 1): b
  * where the loaf is full. On a thing too narrow for that it is level over the middle, which makes a dome, not a point.
  */
 function shoulder(distance: number, half: number, full: number, flank: number): number {
-  if (full <= 0) return 0;
+  if (full <= 0 || half <= 0) return 0; // a hidden element has no width
   const reach = Math.min(half, (2 * full) / flank);
   const along = Math.min(distance, reach);
   return flank * along * (1 - along / (2 * reach));

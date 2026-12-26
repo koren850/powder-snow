@@ -4,6 +4,9 @@ import { listenToMouse } from './mouse';
 import { isOnControl, isOutOfReach, type Session, type ToWorld } from './session';
 import { listenToTouch } from './touch';
 
+// Heard before the page hears them: it may stop such an event half-way, and a held ball would never be let go.
+const ENDS = /(move|up|end|cancel)$/;
+
 /** `zIndex` is that of the canvas. Returns a function that removes every listener and style change. */
 export function listen(
   root: HTMLElement | Window,
@@ -34,24 +37,29 @@ export function listen(
       cursor.show(hint === 'none' ? '' : hint);
     },
     on(target, type, handler, options) {
-      target.addEventListener(type, handler as EventListener, options);
-      removers.push(() => target.removeEventListener(type, handler as EventListener, options));
+      const how = { ...options, ...(ENDS.test(type) && { capture: true }) };
+      target.addEventListener(type, handler as EventListener, how);
+      removers.push(() => target.removeEventListener(type, handler as EventListener, how));
     },
   };
 
   const stopMouse = listenToMouse(session);
   const stopTouch = listenToTouch(session);
   const view = 'document' in root ? root : root.ownerDocument.defaultView!;
-  const interrupt = (): void => {
-    stopMouse();
+  const putDown = (): void => {
     stopTouch();
     hand.cancel();
     session.showCursor();
     wake();
   };
+  const interrupt = (): void => {
+    stopMouse();
+    putDown();
+  };
   session.on<Event>(view, 'blur', interrupt);
   session.on<KeyboardEvent>(view, 'keydown', (event) => {
-    if (event.key === 'Escape') interrupt();
+    // The mouse button is still down, and its release must not click what is there.
+    if (event.key === 'Escape') putDown();
   });
 
   return () => {

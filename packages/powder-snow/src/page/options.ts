@@ -21,8 +21,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isElement = (value: unknown) => typeof Element !== 'undefined' && value instanceof Element;
 const isSelectorOrElement = (value: unknown) => typeof value === 'string' || isElement(value);
 
+/** The page is searched again and again, so what can be looped over only once, such as `map.values()`, is no list. */
 const isList = (value: unknown): value is Iterable<unknown> =>
-  typeof value === 'object' && value !== null && Symbol.iterator in value;
+  typeof value === 'object' && value !== null && Symbol.iterator in value && !('next' in value);
 
 const CHECKS: Record<OptionKind, (value: unknown) => boolean> = {
   string: (value) => typeof value === 'string',

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createRandom } from '../../src/math';
 import { CELL, STEP, type Settings, type Surface } from '../../src/model';
 import { addSnow } from '../../src/snow/add-and-take';
-import { markChanged } from '../../src/snow/field';
+import { createField, markChanged } from '../../src/snow/field';
 import { flow } from '../../src/snow/flow';
 import { throwGrains } from '../../src/snow/tumble';
 import { slide } from '../../src/snow/settle';
@@ -154,6 +155,24 @@ describe('a slide', () => {
     let last = 0;
     for (let substep = 1; substep <= 2000; substep++) if (flow(field, 1, STEP / 4).moved) last = substep;
     expect(last).toBeLessThan(1000);
+  });
+
+  it.each([
+    [2, 3],
+    [18, 0.05],
+    [47, 0.05],
+  ])('comes to rest on very steep snow, where neighbours could keep each other creeping (heap %i)', (seed, gravity) => {
+    const surface = { ...ground(), width: 120, field: createField(120, 0, 0) };
+    const random = createRandom(seed);
+    const { depth, firm, packed } = surface.field;
+    const pressed = random() < 0.5;
+    for (let i = 0; i < depth.length; i++) {
+      depth[i] = random() * 240 * (random() < 0.3 ? 2 : 1);
+      if (pressed && random() < 0.5) firm[i] = depth[i]! * random();
+      if (random() < 0.5) packed[i] = depth[i]! * random();
+    }
+    markChanged(surface.field);
+    expect(untilAsleep(surface, { steepness: 4, gravity })).toBeLessThan(20);
   });
 
   it('throws nothing with spray at 0, as with reduced motion', () => {

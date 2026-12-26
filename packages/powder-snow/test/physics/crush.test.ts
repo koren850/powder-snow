@@ -109,6 +109,22 @@ describe('snow that gives way', () => {
     expect(thrown(0)).toEqual({ grains: 0, motes: 0 });
   });
 
+  it('raises its puff at the very end of an element too, where no snow hangs over', () => {
+    for (let x = 320 - 6; x < 320 + 4; x++) {
+      const world = makeWorld({ compaction: 1, growth: 0 });
+      const { field } = world.scene.surfaces[1]!;
+      field!.depth.fill(20, 2, 30);
+      world.balls.add(x, 340, areaForRadius(14), 0, 700);
+      let motes = 0;
+      for (let step = 0; step < 8; step++) {
+        world.step();
+        for (const { y } of world.dust) expect(Number.isFinite(y)).toBe(true);
+        motes += world.dust.length;
+      }
+      expect(motes).toBeGreaterThan(0);
+    }
+  });
+
   it('comes to rest after balls have been thrown about in it', () => {
     const { world } = snowed(30);
     const balls = [

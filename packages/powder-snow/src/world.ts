@@ -25,6 +25,7 @@ import { throwRubble, type Thrown } from './physics/air/rubble';
 import { createStreaks, stepStreaks } from './physics/air/streaks';
 import { Wind } from './physics/air/wind';
 import { BallSet } from './physics/balls';
+import { limitSpeed } from './physics/forces';
 import { placeBall, placeSnowman, type Placing } from './physics/placing';
 import { fitGround, fitSurfaces, refreshCapacity, type SurfaceWorld } from './physics/surfaces';
 import { applyStartDepth } from './snow/capacity';
@@ -112,6 +113,7 @@ export class World implements HandContext {
   }
 
   resize(width: number, height: number, ground: boolean): void {
+    if (width <= 0) return; // the target is hidden: all stays as it was until it returns, as on a hidden element
     fitGround(this.surfaceWorld(), width, height, ground);
     this.soften();
   }
@@ -164,8 +166,10 @@ export class World implements HandContext {
 
   addBall(x: number, surfaceId: number | null, radius: number, vx: number, vy: number): boolean {
     const ball = placeBall(this.placing(), x, surfaceId, radius, vx, vy);
-    if (ball) this.ledger.created += ball.area;
-    return ball !== null;
+    if (!ball) return false;
+    limitSpeed(ball); // at once, as it may break where it is put
+    this.ledger.created += ball.area;
+    return true;
   }
 
   addSnowman(x: number, surfaceId: number | null, balls: number, size: number): boolean {

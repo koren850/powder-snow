@@ -94,7 +94,7 @@ function isOpening(surface: Surface, spec: SurfaceSpec, age: number): boolean {
 export function refreshCapacity(world: SurfaceWorld): void {
   const { scene, seed, settings } = world;
   for (const surface of scene.surfaces) {
-    if (surface.field) setCapacity(surface, scene.surfaces, scene.height, seed, settings);
+    if (surface.field) setCapacity(surface, scene.surfaces, scene, seed, settings);
   }
 }
 

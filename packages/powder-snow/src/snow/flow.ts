@@ -32,7 +32,7 @@ const STARTING_DEPTH = 0.1; // px
 // Grains slower than this catch on each other where the face is no steeper than snow rests at, but for so many px of
 // step. Without it a face would crawl for minutes with nothing to see.
 const CATCHING = 5; // px/s
-const EVEN = 0.1; // px
+const EVEN = 0.1; // px, or more on very steep snow, where as much again hardly pulls: neighbours kept each other creeping
 const KNOCKED = 0.9; // of its cohesion that snow just touched still has
 const NONE: BrokenFace[] = [];
 
@@ -193,7 +193,8 @@ function speedUp(field: SnowField, steepness: number, dt: number, space: Workspa
     }
     const friction = stop[pushed > 0 ? edge : edge + 1]! * grip;
     next[edge] = Math.sign(pushed) * clamp(Math.abs(pushed) - friction, 0, TOP_SPEED);
-    const settled = Math.abs(step) - stop[step > 0 ? edge : edge + 1]! * CELL < EVEN;
+    const excess = Math.abs(step) - stop[step > 0 ? edge : edge + 1]! * CELL;
+    const settled = excess < EVEN || (excess / CELL) * grip < 2 * STARTING_GAIN;
     if (settled && Math.abs(next[edge]!) < CATCHING) next[edge] = 0;
     running ||= next[edge] !== 0;
   }

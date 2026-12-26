@@ -22,7 +22,7 @@ export function ground(kind: SurfaceKind = 'ground'): Surface {
 }
 
 export function withCapacity(surface: Surface, changes?: Partial<Settings>, others: Surface[] = []): Surface {
-  setCapacity(surface, others, 900, SEED, settings(changes));
+  setCapacity(surface, others, { width: 1300, height: 900 }, SEED, settings(changes));
   return surface;
 }
 

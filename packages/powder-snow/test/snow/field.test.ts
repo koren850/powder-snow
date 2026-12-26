@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isHollow } from '../../src/geometry';
 import { CELL } from '../../src/model';
 import { addSnow, takeAbove, takeNear } from '../../src/snow/add-and-take';
 import { supportAt } from '../../src/snow/around-balls';
@@ -152,6 +153,17 @@ describe('snow round a ball, when the element changes size', () => {
     expect(Array.from(field.ceiling.slice(90, 102))).toEqual(Array(12).fill(2));
     expect(field.ceiling[89]).toBe(Infinity);
     expect(field.ceiling[102]).toBe(Infinity);
+  });
+
+  it('still tells the air between piled balls from snow', () => {
+    const surface = box();
+    const field = surface.field!;
+    field.depth.fill(20);
+    field.ceiling[60] = 2;
+    field.gap[60] = 12;
+    layoutField(field, surface.width + 200, 20);
+    expect(isHollow(field, 60)).toBe(true);
+    expect(field.gap).toHaveLength(field.columns);
   });
 
   it('fits a sliver without any balls to its full width', () => {

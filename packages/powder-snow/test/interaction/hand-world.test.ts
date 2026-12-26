@@ -90,3 +90,36 @@ describe('letting go', () => {
     expect(ball.vx).toBeLessThan(750);
   });
 });
+
+describe('a pointer that jumps across the page, as on a remote screen', () => {
+  it('shoots no snow through the page', () => {
+    const world = makeWorld({ startDepth: 20, growth: 0 });
+    world.setSurfaces([]);
+    run(world, 2);
+    world.hand.move({ x: 200, y: 892, time: 1, kind: 'mouse' });
+    world.step();
+    world.hand.move({ x: 1000, y: 893, time: 1.001, kind: 'mouse' });
+    let highest = 900;
+    for (let step = 0; step < 60; step++) {
+      world.step();
+      highest = Math.min(highest, ...world.grains.y.subarray(0, world.grains.count));
+    }
+    expect(highest).toBeLessThan(890);
+    expect(highest).toBeGreaterThan(600);
+  });
+
+  it('does not smash the snowman it carries', () => {
+    const world = makeWorld({ growth: 0 });
+    world.resize(1300, 3000, true);
+    world.addSnowman(100, 0, 3, 1);
+    run(world, 1);
+    const [base] = world.balls.list;
+    const mouse = hand(world);
+    mouse.move(base!.x, base!.y, 0);
+    mouse.press();
+    run(world, 0.1);
+    mouse.move(1250, 100, 0);
+    run(world, 1);
+    expect(world.events.filter((event) => event.type === 'break')).toHaveLength(0);
+  });
+});

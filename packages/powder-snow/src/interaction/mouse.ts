@@ -1,6 +1,6 @@
 /** Mouse and pen events, passed on to the hand. */
 import type { PointerKind } from '../model';
-import { isOutOfReach, take, type Position, type Session } from './session';
+import { isOutOfReach, isWithin, take, type Position, type Session } from './session';
 
 const DRAG_DISTANCE = 4; // px: a press that moved further is not meant as a click
 
@@ -18,6 +18,8 @@ export function listenToMouse(session: Session): () => void {
     const kind = event.pointerType as PointerKind;
     if (!take(session, event, event, kind)) return;
     event.preventDefault();
+    // Or a release over an iframe would never be heard. An event made by a script has no pointer to capture.
+    if (event.isTrusted) (event.target as Element).setPointerCapture(event.pointerId);
     hovering = true;
     pressed = { id: event.pointerId, kind, start: event, last: event, dragged: false };
     session.showCursor();
@@ -27,10 +29,12 @@ export function listenToMouse(session: Session): () => void {
     if (event.pointerType === 'touch') return;
     if (pressed) {
       if (event.pointerId !== pressed.id) return;
+      // While another button is down, a pointermove is all that tells of the release of this one.
+      if (!(event.buttons & 1)) return release(event);
       const travelled = Math.hypot(event.clientX - pressed.start.clientX, event.clientY - pressed.start.clientY);
       pressed.dragged ||= travelled > DRAG_DISTANCE;
       pressed.last = event;
-    } else if (isOutOfReach(event, session) || (!('document' in root) && !root.contains(event.target as Node))) {
+    } else if (isOutOfReach(event, session) || !isWithin(event, root)) {
       return leave();
     }
     hovering = true;
@@ -39,14 +43,15 @@ export function listenToMouse(session: Session): () => void {
     session.wake();
   });
 
-  on<PointerEvent>(view, 'pointerup', (event) => {
+  const release = (event: PointerEvent): void => {
     if (!pressed || event.pointerId !== pressed.id) return;
     if (pressed.dragged) swallowNextClick();
     hand.up(session.sample(event, pressed.kind));
     pressed = null;
     session.showCursor(event);
     session.wake();
-  });
+  };
+  on(view, 'pointerup', release);
 
   on<PointerEvent>(view, 'pointercancel', (event) => {
     if (event.pointerType === 'touch' || (pressed && event.pointerId !== pressed.id)) return;
