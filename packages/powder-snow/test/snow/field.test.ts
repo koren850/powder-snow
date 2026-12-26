@@ -3,7 +3,7 @@ import { isHollow } from '../../src/geometry';
 import { CELL } from '../../src/model';
 import { addSnow, takeAbove, takeNear } from '../../src/snow/add-and-take';
 import { supportAt } from '../../src/snow/around-balls';
-import { createField, columnAt, ownHeights, shift, topAt } from '../../src/snow/field';
+import { createField, columnAt, ownHeights, shift, topAt, trim } from '../../src/snow/field';
 import { layoutField } from '../../src/snow/resize';
 import { area, box, cover, depthAt, sharpestCrest, steepestStep } from './surfaces';
 
@@ -18,6 +18,14 @@ describe('a field', () => {
     expect(columnAt(surface, 320 + 656 + 7)).toBe(-1);
     expect(field.base[0]).toBe(20);
     expect(field.base[columnAt(surface, 648)]).toBe(0);
+  });
+
+  it('is never left with less than nothing by a rounding error', () => {
+    const field = box().field!;
+    field.depth[100] = -1e-19;
+    trim(field, 100);
+    expect(field.depth[100]).toBe(0);
+    expect(field.firm[100]).toBe(0);
   });
 
   it('puts the snow top above the element', () => {

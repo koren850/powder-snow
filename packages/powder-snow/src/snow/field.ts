@@ -117,6 +117,8 @@ export function remember(field: SnowField): void {
 
 /** Keeps the parts of a column within it after snow has left its top. */
 export function trim(field: SnowField, column: number): void {
+  // An amount taken as an area comes back from the division a hair larger, and would leave less than nothing.
+  if (field.depth[column]! < 0) field.depth[column] = 0;
   if (field.firm[column]! > field.depth[column]!) field.firm[column] = field.depth[column]!;
   if (field.packed[column]! > field.depth[column]!) field.packed[column] = field.depth[column]!;
   if (field.bonded[column]! > field.depth[column]!) field.bonded[column] = field.depth[column]!;
