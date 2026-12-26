@@ -45,3 +45,46 @@ for (const [what, css, move] of [
     expect(Math.min(...lying)).toBeGreaterThan(128);
   });
 }
+
+test('snow that lies still goes along at once with a box that a transition moves', async ({ page }) => {
+  await openFixture(page);
+  await startSnow(page);
+  await page.waitForTimeout(1500); // by now nothing moves, and the snow is looked at only once a second
+  const lying = await page.evaluate(async () => {
+    const canvas = document.querySelector('canvas')!;
+    const box = document.querySelector<HTMLElement>('#box')!;
+    box.style.transition = 'transform 0.4s';
+    box.style.transform = 'translateY(150px)';
+    const alphas: number[] = [];
+    for (let frame = 0; frame < 40; frame++) {
+      await new Promise(requestAnimationFrame);
+      const at = box.getBoundingClientRect();
+      const x = at.left + at.width / 2;
+      alphas.push(canvas.getContext('2d')!.getImageData(x, at.top - 12, 1, 1).data[3]!);
+    }
+    return alphas;
+  });
+  expect(lying.filter((alpha) => alpha < 128).length).toBeLessThan(6);
+});
+
+test('the snow stops drawing on a still page, and after a box has moved', async ({ page }) => {
+  await openFixture(page);
+  await startSnow(page);
+  const drawnIn = (ms: number) =>
+    page.evaluate(async (time) => {
+      const { clearRect } = CanvasRenderingContext2D.prototype;
+      let drawn = 0;
+      CanvasRenderingContext2D.prototype.clearRect = function (...area) {
+        if (this.canvas.matches('[data-powder-snow]')) drawn++;
+        clearRect.apply(this, area);
+      };
+      await new Promise((resolve) => setTimeout(resolve, time));
+      CanvasRenderingContext2D.prototype.clearRect = clearRect;
+      return drawn;
+    }, ms);
+  await page.waitForTimeout(1000);
+  expect(await drawnIn(1500)).toBeLessThan(10);
+  await page.evaluate(() => (document.querySelector<HTMLElement>('#box')!.style.top = '360px'));
+  await page.waitForTimeout(1500);
+  expect(await drawnIn(1500)).toBeLessThan(10);
+});

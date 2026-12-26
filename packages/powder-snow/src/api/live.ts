@@ -47,8 +47,13 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     const made = createRenderer(stage.canvas);
     if (!made) throw new SnowError('no-canvas', 'this browser cannot draw on a canvas, so leave the snow out here.');
     renderer = made;
-    watcher = watchElements(stage, target, options.surfaces ?? [], options.solids ?? [], (specs) =>
-      world.setSurfaces(specs),
+    watcher = watchElements(
+      stage,
+      target,
+      options.surfaces ?? [],
+      options.solids ?? [],
+      (specs) => world.setSurfaces(specs),
+      () => driver.wake(),
     );
   } catch (error) {
     stage.destroy(); // a failed call leaves the page as it was
@@ -110,7 +115,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
       renderer.draw(world, view, seconds > 0 ? world.advance(seconds) : 1);
       dispatch();
       // A handler of an event may have destroyed the snow.
-      return !destroyed && (!world.resting || renderer.animating);
+      return !destroyed && (!world.resting || renderer.animating || watcher.moving);
     },
     idle: (seconds) => world.rest(seconds * settings.timeScale),
     missed: (seconds) => world.catchUp(seconds * settings.timeScale),

@@ -12,10 +12,13 @@ const QUERY_GAP = 100; // ms at least between two searches of the page
 const FULL_INTERVAL = 500; // ms between reads of every element, to catch what no event announces
 const MOVING_FOR = 500; // ms an element is read every frame after it last moved
 
+const TRANSITIONS = ['transitionstart', 'transitionend'];
+
 export interface ElementWatcher {
   measure(now: number): void; // `now` in ms; calls onChange when something differs
   refresh(): void;
   idOf(element: string | Element): number | null;
+  readonly moving: boolean; // an element moves, or may be about to: look again in the next frame
   destroy(): void;
 }
 
@@ -48,6 +51,7 @@ export function watchElements(
   surfaces: ElementList,
   solids: ElementList,
   onChange: (specs: SurfaceSpec[]) => void,
+  wake: () => void, // called when the page changed, as nobody may be measuring while the snow lies still
 ): ElementWatcher {
   for (const item of [...asList(surfaces), ...asList(solids)]) if (typeof item === 'string') checkSelector(item);
 
@@ -60,16 +64,28 @@ export function watchElements(
   let queriedAt = -Infinity;
   let readAt = -Infinity;
 
+  let stirredAt = -Infinity; // when a transition last began or ended
+
   const markPositions = () => (positionsStale = true);
-  const resizes = new ResizeObserver(markPositions);
+  const onTransition = () => {
+    stirredAt = performance.now();
+    markPositions();
+    wake();
+  };
+  const resizes = new ResizeObserver(() => {
+    markPositions();
+    wake();
+  });
   const mutations = new MutationObserver((records) => {
     // Our own canvas moves every frame, which says nothing about the page.
-    if (records.some((record) => record.target !== stage.canvas)) listStale = true;
+    if (records.every((record) => record.target === stage.canvas)) return;
+    listStale = true;
+    wake();
   });
   mutations.observe(target ?? document.body, { subtree: true, childList: true, attributes: true });
   window.addEventListener('scroll', markPositions, { capture: true, passive: true });
   window.addEventListener('resize', markPositions);
-  window.addEventListener('transitionend', markPositions, true);
+  for (const type of TRANSITIONS) window.addEventListener(type, onTransition, true);
 
   function read(entry: Watched, now: number): void {
     const box = entry.element.getBoundingClientRect();
@@ -134,12 +150,16 @@ export function watchElements(
       const found = typeof element === 'string' ? (target ?? document).querySelector(element) : element;
       return watched.find((entry) => entry.element === found)?.spec.id ?? null;
     },
+    get moving() {
+      const since = performance.now() - MOVING_FOR;
+      return listStale || stirredAt > since || watched.some((entry) => entry.movedAt > since);
+    },
     destroy() {
       resizes.disconnect();
       mutations.disconnect();
       window.removeEventListener('scroll', markPositions, true);
       window.removeEventListener('resize', markPositions);
-      window.removeEventListener('transitionend', markPositions, true);
+      for (const type of TRANSITIONS) window.removeEventListener(type, onTransition, true);
     },
   };
 }

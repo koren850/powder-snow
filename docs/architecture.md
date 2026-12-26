@@ -900,7 +900,8 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   as the way that its speed above that takes it in 0.01 s. No `shadowBlur` or filters, and no per-frame gradients but
   the edge of the snow at a ball's foot on a light page. Surfaces and balls outside the canvas are not drawn, and their
   snow is not painted until they come into it.
-- **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. Off screen or in a hidden
+- **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. A change on the page, a
+  scroll or a transition wakes it, and it stays awake while an element moves. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
 - **Size:** the budget is 60 kB gzipped for the script-tag file, checked in CI. That is about 57 kB today, and the npm
   package in a bundle some 3 kB more. The script-tag file has the names of internal properties shortened
