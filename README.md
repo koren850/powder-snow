@@ -2,11 +2,11 @@
 
 # powder-snow
 
-Snow for any web page: it falls, piles up on your elements, can be pushed around, and rolls into snowballs and
+The Claude snow for any website: it falls, piles up on your elements, can be pushed around, and rolls into snowballs and
 snowmen.
 
-Recreates the holiday snow on claude.ai, designed by Anthropic. Unofficial, not affiliated with or endorsed by
-Anthropic.
+An unofficial recreation of the holiday snow on claude.ai, which was designed by Anthropic. Not affiliated with or
+endorsed by Anthropic.
 
 **[Try it in the playground](https://powder-snow-playground.korenah3.workers.dev)**, with nothing to install.
 
