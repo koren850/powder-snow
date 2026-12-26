@@ -1,4 +1,4 @@
-![Snow lying on three boxes, with a small snowman and a rolled snowball](docs/images/playground.jpg)
+![Three balls are rolled out of the snow on a box and stacked into a snowman](docs/images/clip.gif)
 
 # powder-snow
 
