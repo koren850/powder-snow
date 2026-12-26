@@ -16,7 +16,6 @@ const LUMPS = [
 ] as const;
 const LUMP_OPACITY = 0.08;
 const SHADE_OPACITY = 0.12; // more and a ball looks grey beside the snow it came from
-const LIGHT_OPACITY = 0.2;
 
 export interface Sprite {
   canvas: HTMLCanvasElement;
@@ -36,8 +35,6 @@ export function createBallSprites(theme: Theme): {
   const sprites = new Map<number, Sprite>();
   const dot = createSoftDot(theme.shade);
   const grain = createGrainPattern(createCanvas(1, 1).getContext('2d')!, theme.shade);
-  const highlight = createSoftDot('#ffffff');
-  const layer = createCanvas(1, 1); // scratch space for the shade
 
   /** Light comes from the upper left, whichever way the ball has turned. */
   function shade(context: CanvasRenderingContext2D, radius: number, shading: number): void {
@@ -49,25 +46,13 @@ export function createBallSprites(theme: Theme): {
       -0.1 * radius,
       1.25 * radius,
     );
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(0.55, 'rgba(0,0,0,0.03)');
-    gradient.addColorStop(1, 'rgba(0,0,0,1)');
-    // The gradient is first made of the shade colour on its own canvas, so that any CSS colour works.
-    const size = context.canvas.width;
-    layer.width = size;
-    layer.height = size;
-    const paint = layer.getContext('2d')!;
-    paint.setTransform(context.getTransform());
-    paint.fillStyle = gradient;
-    paint.fillRect(-radius * MARGIN, -radius * MARGIN, 2 * radius * MARGIN, 2 * radius * MARGIN);
-    paint.globalCompositeOperation = 'source-in';
-    paint.fillStyle = theme.shade;
-    paint.fillRect(-radius * MARGIN, -radius * MARGIN, 2 * radius * MARGIN, 2 * radius * MARGIN);
-    context.save();
+    // The shade is always given as #rrggbb, so its opacity can follow.
+    gradient.addColorStop(0, `${theme.shade}00`);
+    gradient.addColorStop(0.55, `${theme.shade}08`);
+    gradient.addColorStop(1, theme.shade);
     context.globalAlpha = Math.min(1, SHADE_OPACITY * shading);
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.drawImage(layer, 0, 0);
-    context.restore();
+    context.fillStyle = gradient;
+    context.fillRect(-radius * MARGIN, -radius * MARGIN, 2 * radius * MARGIN, 2 * radius * MARGIN);
   }
 
   function draw(sprite: Sprite, ball: Ball, angle: number): void {
@@ -97,8 +82,6 @@ export function createBallSprites(theme: Theme): {
 
     context.globalCompositeOperation = 'source-atop';
     shade(context, radius, shading);
-    context.globalAlpha = LIGHT_OPACITY * Math.min(1, shading);
-    context.drawImage(highlight, -0.85 * radius, -0.9 * radius, 1.1 * radius, 1.1 * radius);
     if (theme.rim > 0) {
       context.globalAlpha = theme.rim;
       context.rotate(angle);

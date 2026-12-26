@@ -11,6 +11,7 @@ import type { Fronts } from './snow-front';
 import type { Theme } from './theme';
 import { uprightOf, Wardrobe, type Worn } from './worn';
 
+const OVERLAP = 0.5; // px that a flat foot is drawn into what holds it: edge to edge, a dark line showed between them
 const TILT_SEEN = 0.03; // rad of rocking under which the flat is drawn level
 
 /** Where the ball is between its last two steps. */
@@ -74,7 +75,7 @@ export function createBallPainter(): {
       return;
     }
     // Cutting the picture off below is what makes a resting ball flat.
-    const shown = Math.min(1, (sprite.half + flatLine(ball) * ball.radius) / (2 * sprite.half));
+    const shown = Math.min(1, (sprite.half + flatLine(ball) * ball.radius + OVERLAP) / (2 * sprite.half));
     const size = 2 * sprite.half;
     context.drawImage(
       sprite.canvas,
