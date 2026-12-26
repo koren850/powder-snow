@@ -11,6 +11,7 @@ export type { ElementList };
 const QUERY_GAP = 100; // ms at least between two searches of the page
 const FULL_INTERVAL = 500; // ms between reads of every element, to catch what no event announces
 const MOVING_FOR = 500; // ms an element is read every frame after it last moved
+const STIRRED_FOR = 200; // ms every element is read each frame after a transition began: at first nothing has moved yet
 
 const TRANSITIONS = ['transitionstart', 'transitionend'];
 
@@ -63,7 +64,6 @@ export function watchElements(
   let positionsStale = true;
   let queriedAt = -Infinity;
   let readAt = -Infinity;
-
   let stirredAt = -Infinity; // when a transition last began or ended
 
   const markPositions = () => (positionsStale = true);
@@ -123,7 +123,7 @@ export function watchElements(
       positionsStale = true;
       queriedAt = now;
     }
-    const full = positionsStale || now - readAt >= FULL_INTERVAL;
+    const full = positionsStale || now - stirredAt < STIRRED_FOR || now - readAt >= FULL_INTERVAL;
     if (full) {
       readAt = now;
       positionsStale = false;
@@ -151,8 +151,8 @@ export function watchElements(
       return watched.find((entry) => entry.element === found)?.spec.id ?? null;
     },
     get moving() {
-      const since = performance.now() - MOVING_FOR;
-      return listStale || stirredAt > since || watched.some((entry) => entry.movedAt > since);
+      const now = performance.now();
+      return listStale || now - stirredAt < STIRRED_FOR || watched.some((entry) => now - entry.movedAt < MOVING_FOR);
     },
     destroy() {
       resizes.disconnect();

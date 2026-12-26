@@ -59,6 +59,7 @@ test('snow that lies still goes along at once with a box that a transition moves
     const alphas: number[] = [];
     for (let frame = 0; frame < 40; frame++) {
       await new Promise(requestAnimationFrame);
+      await new Promise((resolve) => setTimeout(resolve)); // the snow may be drawn after this, in the same frame
       const at = box.getBoundingClientRect();
       const ratio = canvas.width / canvas.getBoundingClientRect().width;
       const [x, y] = [at.left + at.width / 2, at.top - 12];
