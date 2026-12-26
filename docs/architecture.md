@@ -92,7 +92,8 @@ instance that takes it (the innermost target). It calls `preventDefault`, and th
 
 ### 3.1 Coordinates and units
 
-- World coordinates are CSS px inside the target's content, x right, y down. Scrolling never moves anything in the
+- World coordinates are CSS px inside the target's content, x right, y down, from its top left corner. A page written
+  from right to left starts scrolled to its right end, so there `scrollX` 0 is not x 0. Scrolling never moves anything in the
   world; it only moves the view.
 - Time is in seconds, speed in px/s, angles in radians (clockwise is positive).
 - Snow amount is an area in px² (a side view). A ball holds its `area`, and `radius = sqrt(area / (3 π))`, never less

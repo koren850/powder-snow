@@ -46,20 +46,27 @@ function createOverlay(zIndex: number): HTMLCanvasElement {
   return canvas;
 }
 
+/** How far the content reaches to the left of where scrolling starts, as on a Hebrew or Arabic page. In its own px. */
+function reachLeft(scroller: Element, host: Element): number {
+  const { direction, writingMode } = getComputedStyle(host);
+  const isLeftward = writingMode.startsWith('horizontal') ? direction === 'rtl' : writingMode.endsWith('rl');
+  return isLeftward ? scroller.scrollWidth - scroller.clientWidth : 0;
+}
+
 /** The part of the content that is on screen, in content coordinates. */
-function visiblePart(target: HTMLElement | null, scale: number): Rect {
+function visiblePart(target: HTMLElement | null, scale: number, leftward: number): Rect {
   // Without a doctype the root element is as tall as the document, and the scrolling element is the window's size.
   const screen = document.scrollingElement ?? document.documentElement;
   const width = screen.clientWidth / scale;
   const height = screen.clientHeight / scale;
-  if (!target) return { x: window.scrollX / scale, y: window.scrollY / scale, width, height };
+  if (!target) return { x: (window.scrollX + leftward) / scale, y: window.scrollY / scale, width, height };
   const box = target.getBoundingClientRect();
   const left = box.left / scale + target.clientLeft;
   const top = box.top / scale + target.clientTop;
   const x = Math.max(0, -left);
   const y = Math.max(0, -top);
   return {
-    x: x + target.scrollLeft,
+    x: x + target.scrollLeft + leftward,
     y: y + target.scrollTop,
     width: Math.max(0, Math.min(target.clientWidth, width - left) - x),
     height: Math.max(0, Math.min(target.clientHeight, height - top) - y),
@@ -91,6 +98,7 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   let content = { width: 0, height: 0 };
   let origin = { x: 0, y: 0 }; // what left and top must be to put the canvas on the content's corner
   let placed = '';
+  let leftward = 0;
   let width = 0; // of the canvas, in CSS px
   let scale = 1;
 
@@ -102,10 +110,10 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   }
 
   function toWorld(clientX: number, clientY: number): { x: number; y: number } {
-    if (!target) return { x: (clientX + window.scrollX) / scale, y: (clientY + window.scrollY) / scale };
+    if (!target) return { x: (clientX + window.scrollX + leftward) / scale, y: (clientY + window.scrollY) / scale };
     const box = target.getBoundingClientRect();
     return {
-      x: (clientX - box.left) / scale - target.clientLeft + target.scrollLeft,
+      x: (clientX - box.left) / scale - target.clientLeft + target.scrollLeft + leftward,
       y: (clientY - box.top) / scale - target.clientTop + target.scrollTop,
     };
   }
@@ -126,13 +134,14 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
       // A target measures itself in its own px; the page is measured in screen px.
       const unit = target ? 1 : scale;
       content = { width: scrollWidth / unit, height: scrollHeight / unit };
+      leftward = reachLeft(target ?? document.scrollingElement ?? scroller, host);
       const corner = toWorld(zero.left, zero.top);
       origin = { x: -corner.x, y: -corner.y };
       return content;
     },
     placeCanvas() {
       if (!canvas.isConnected) host.appendChild(canvas);
-      const view = canvasView(visiblePart(target, scale), content);
+      const view = canvasView(visiblePart(target, scale, leftward), content);
       const next = `${view.x + origin.x}/${view.y + origin.y}/${view.width}/${view.height}`;
       if (next !== placed) {
         placed = next;
