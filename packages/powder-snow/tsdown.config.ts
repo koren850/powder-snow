@@ -23,7 +23,10 @@ const asciiOnly = {
 const noBundlerNotes = {
   name: 'no-bundler-notes',
   generateBundle(_options: unknown, bundle: Record<string, { code?: string }>) {
-    for (const file of Object.values(bundle)) file.code = file.code?.replaceAll('/* @__PURE__ */ ', '');
+    for (const file of Object.values(bundle)) {
+      // After a word, as in `of new Map()`, the space has to stay.
+      file.code = file.code?.replace(/(\w?)\/\* @__PURE__ \*\/ /g, (_, before: string) => before && `${before} `);
+    }
   },
 };
 

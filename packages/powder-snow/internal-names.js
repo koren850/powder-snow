@@ -16,7 +16,7 @@ const PUBLIC = [
   'settings/presets.ts',
   'settings/resolve.ts',
 ];
-const SHORTEST = 4; // letters; a shorter name gains nothing
+const SHORTEST = 2; // letters; a shorter name gains nothing
 const WORD = /[A-Za-z_]\w*/g;
 
 // A string, or else a comment: matched in one go, so that neither is mistaken for the start of the other.

@@ -37,8 +37,9 @@ for (const [what, css, move] of [
         else document.body.scrollTop = 30 * place;
         for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
         const [at, shown] = [box.getBoundingClientRect(), canvas.getBoundingClientRect()];
+        const ratio = canvas.width / shown.width; // 2 in Safari as Playwright sets it up
         const [x, y] = [at.left + at.width / 2 - shown.left, at.top - 8 - shown.top];
-        alphas.push(canvas.getContext('2d')!.getImageData(x, y, 1, 1).data[3]!);
+        alphas.push(canvas.getContext('2d')!.getImageData(x * ratio, y * ratio, 1, 1).data[3]!);
       }
       return alphas;
     }, move);
@@ -59,8 +60,9 @@ test('snow that lies still goes along at once with a box that a transition moves
     for (let frame = 0; frame < 40; frame++) {
       await new Promise(requestAnimationFrame);
       const at = box.getBoundingClientRect();
-      const x = at.left + at.width / 2;
-      alphas.push(canvas.getContext('2d')!.getImageData(x, at.top - 12, 1, 1).data[3]!);
+      const ratio = canvas.width / canvas.getBoundingClientRect().width;
+      const [x, y] = [at.left + at.width / 2, at.top - 12];
+      alphas.push(canvas.getContext('2d')!.getImageData(x * ratio, y * ratio, 1, 1).data[3]!);
     }
     return alphas;
   });
