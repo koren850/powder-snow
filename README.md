@@ -90,7 +90,7 @@ npm install --save-dev vite
 import { createSnow } from 'powder-snow';
 
 const snow = createSnow({ surfaces: '.card' }); // snow piles up on every .card
-snow.cover(30); // start with about 30 px of snow instead of none
+snow.cover(30); // start with about 30 px of snow on the card, and less on the ground
 snow.addSnowman({ on: '.card' });
 ```
 
@@ -238,7 +238,7 @@ console.log(snow.preset, snow.settings.wind);
 snow.addBall({ x: 200, radius: 12, velocity: { x: 150, y: 0 } }); // false when there is no room
 snow.addSnowman({ on: '.card', balls: 3, size: 1.2 }); // `on`: one of your surfaces; works for addBall too
 snow.pile(5); // lying snow as if 5 minutes had passed, up to 120
-snow.cover(30); // or about 30 px deep at once; an element holds some 90 px at most
+snow.cover(30); // or about 30 px on elements at once, and less on the ground; an element holds some 90 px at most
 snow.pause();
 snow.resume();
 snow.refresh(); // re-read the page now, if it changed in a way that was not noticed

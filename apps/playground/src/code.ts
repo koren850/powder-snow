@@ -34,8 +34,16 @@ export function writeCode({ preset, settings, hasSurfaces, hasSolids }: CodeStat
     '',
   ];
   lines.push('const snow = createSnow({');
-  if (hasSurfaces) lines.push('  // Snow lands on these, and balls hit them.', `  surfaces: '.${SURFACE_CLASS}',`);
-  if (hasSolids) lines.push('  // Balls hit these, but no snow gathers.', `  solids: '.${SOLID_CLASS}',`);
+  if (hasSurfaces)
+    lines.push(
+      `  // Give your own boxes class="${SURFACE_CLASS}": snow lands on them, and balls hit them.`,
+      `  surfaces: '.${SURFACE_CLASS}',`,
+    );
+  if (hasSolids)
+    lines.push(
+      `  // Give class="${SOLID_CLASS}" to what balls hit, but where no snow gathers.`,
+      `  solids: '.${SOLID_CLASS}',`,
+    );
   lines.push(`  preset: ${literal(preset)},`);
   const changes = Object.entries(settings);
   if (changes.length > 0) {
