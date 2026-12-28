@@ -11,14 +11,22 @@ function absolute(path, isImage) {
   return `${REPOSITORY}/${isImage ? 'raw' : 'blob'}/main/${clean}`;
 }
 
+function withAbsoluteLinks(text) {
+  return text
+    .replace(
+      /(!?)(\[(?:[^\]]|\](?!\())*\])\((?![a-z]+:|#)([^)\s]+)([^)]*)\)/g,
+      (_, bang, label, path, title) => `${bang}${label}(${absolute(path, bang === '!')}${title})`,
+    )
+    .replace(
+      /\b(src|srcset|href)="(?![a-z]+:|#)([^"]+)"/g,
+      (_, attribute, path) => `${attribute}="${absolute(path, attribute !== 'href')}"`,
+    );
+}
+
+// Examples stay as they are: the paths in them belong to the reader's own page.
 const readme = readFileSync(source, 'utf8')
-  .replace(
-    /(!?)(\[(?:[^\]]|\](?!\())*\])\((?![a-z]+:|#)([^)\s]+)([^)]*)\)/g,
-    (_, bang, text, path, title) => `${bang}${text}(${absolute(path, bang === '!')}${title})`,
-  )
-  .replace(
-    /\b(src|srcset|href)="(?![a-z]+:|#)([^"]+)"/g,
-    (_, attribute, path) => `${attribute}="${absolute(path, attribute !== 'href')}"`,
-  );
+  .split(/(^```[^]*?^```$)/m)
+  .map((part) => (part.startsWith('```') ? part : withAbsoluteLinks(part)))
+  .join('');
 
 writeFileSync(copy, readme);

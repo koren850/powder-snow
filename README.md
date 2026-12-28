@@ -18,34 +18,22 @@ endorsed by Anthropic.
 
 ## Install
 
-powder-snow is not on npm yet. Until it is, build the package from this repository, with Node 24.11 or newer (or 22.18
-or newer in the 22 line):
-
 ```sh
-git clone https://github.com/koren850/powder-snow.git
-cd powder-snow
-npm install
-npm pack --workspace powder-snow
+npm install powder-snow
 ```
 
-That builds the library and writes `powder-snow-0.1.0.tgz` in the folder you are in. Then, in your own project:
-
-```sh
-npm install ../powder-snow/powder-snow-0.1.0.tgz
-```
-
-Change `../powder-snow` if you cloned it somewhere else. From here on it is a normal package: `import` it as below. For a
-page with a plain `<script>` tag, skip this last step and go to [Without a build step](#without-a-build-step).
+It comes with its types and needs nothing else. For a page with a plain `<script>` tag there is nothing to install: go to
+[Without a build step](#without-a-build-step).
 
 ## Your first snow
 
-A whole page from nothing, with [Vite](https://vite.dev). Next to the `powder-snow` folder:
+A whole page from nothing, with [Vite](https://vite.dev):
 
 ```sh
 mkdir snowy-page
 cd snowy-page
 npm init -y
-npm install ../powder-snow/powder-snow-0.1.0.tgz
+npm install powder-snow
 npm install --save-dev vite
 ```
 
@@ -109,9 +97,7 @@ It adds one canvas that lets clicks through. Leave some room above the boxes for
 
 ## Without a build step
 
-The build also makes one file for a plain `<script>` tag. You need Node once, to build it: run the first block of commands
-under [Install](#install), and nothing in your own project. Then copy
-`packages/powder-snow/dist/powder-snow.global.js` next to your page:
+One file for a plain `<script>` tag, here from the [jsDelivr](https://www.jsdelivr.com) CDN:
 
 ```html
 <!doctype html>
@@ -123,7 +109,7 @@ under [Install](#install), and nothing in your own project. Then copy
   </head>
   <body style="background: #262624; color: white">
     <div class="card" style="margin: 200px auto; width: 300px; height: 80px; border: 1px solid">Hello</div>
-    <script src="./powder-snow.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/powder-snow@0.1.0/dist/powder-snow.global.js"></script>
     <script>
       const snow = PowderSnow.createSnow({ surfaces: '.card', settings: { startDepth: 20 } });
     </script>
@@ -131,7 +117,7 @@ under [Install](#install), and nothing in your own project. Then copy
 </html>
 ```
 
-Open the page in a browser; it needs no server. The script sets `window.PowderSnow`, with `createSnow` and
+Open the page in a browser; it needs no server. To host the file yourself, download it from that address. The script sets `window.PowderSnow`, with `createSnow` and
 `PRESET_NAMES`. The examples below work here too: in place of the `import` line, write
 `const { createSnow, PRESET_NAMES } = PowderSnow;`.
 
