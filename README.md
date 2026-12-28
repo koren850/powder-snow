@@ -2,13 +2,16 @@
 
 # powder-snow
 
+[![npm version](https://img.shields.io/npm/v/powder-snow)](https://www.npmjs.com/package/powder-snow)
+
 The Claude snow for any website: it falls, piles up on your elements, can be pushed around, and rolls into snowballs and
 snowmen.
 
 An unofficial recreation of the holiday snow on claude.ai, which was designed by Anthropic. Not affiliated with or
 endorsed by Anthropic.
 
-**[Try it in the playground](https://powder-snow-playground.korenah3.workers.dev)**, with nothing to install.
+**[Try it in the playground](https://powder-snow-playground.korenah3.workers.dev)**, with nothing to install. Or get it
+[from npm](https://www.npmjs.com/package/powder-snow).
 
 **Contents:** [Install](#install) · [Your first snow](#your-first-snow) · [Without a build step](#without-a-build-step) ·
 [What takes part](#choose-what-takes-part) · [Presets](#presets) · [Settings](#settings) ·
