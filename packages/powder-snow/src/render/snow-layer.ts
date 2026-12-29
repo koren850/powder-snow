@@ -38,6 +38,8 @@ interface Picture {
   unlit: boolean; // the light on the slopes is drawn live, as the snow moves fast enough for a painted one to lag
   heights: Float64Array; // of the snow as painted
   shape: SnowShape;
+  still: HTMLCanvasElement; // the snow as it is shown while it lies still, for a plain copy
+  stillOf: number; // the version of the field that shows
   key: string; // what besides the snow decides how it looks
 }
 
@@ -169,6 +171,8 @@ export function createSnowPainter(): {
       unlit,
       heights: columnHeights(field),
       shape,
+      still: pictures.get(surface.id)?.still ?? createCanvas(1, 1),
+      stillOf: NaN,
       key: keyOf(surface, ratio),
     };
   }
@@ -187,16 +191,37 @@ export function createSnowPainter(): {
     };
   }
 
-  function show(context: CanvasRenderingContext2D, { surface, field, moved }: Shown, using: SnowBrush): void {
+  function show(context: CanvasRenderingContext2D, shown: Shown, using: SnowBrush, ratio: number): void {
+    const { surface, field, moved } = shown;
     const picture = pictures.get(surface.id)!;
-    const shape = moved > 0 ? shapeOf(snowRuns(field, surface.id, surface.kind)) : picture.shape;
+    const { x, y, width, height, still } = picture;
     context.save();
     context.translate(surface.x, surface.y);
-    const distance = moved === 0 ? 'none' : moved > REPAINT_FROM ? 'far' : 'little';
-    if (moved > 0 || picture.unlit) paintMovedSnow(context, shape, using, picture, distance);
-    else context.drawImage(picture.canvas, picture.x, picture.y, picture.width, picture.height);
-    strokeRim(context, shape, using.theme);
+    // Snow at rest changes twice a second, as it grows, and is put together only then.
+    const isStill = field === surface.field && !field.awake && !picture.unlit && moved <= REPAINT_FROM;
+    if (isStill && picture.stillOf !== field.version) {
+      picture.stillOf = field.version;
+      still.width = picture.canvas.width;
+      still.height = picture.canvas.height;
+      const own = still.getContext('2d')!;
+      own.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
+      drawLive(own, shown, picture, using);
+    }
+    if (isStill) context.drawImage(still, x, y, width, height);
+    else drawLive(context, shown, picture, using);
     context.restore();
+  }
+
+  function drawLive(
+    context: CanvasRenderingContext2D,
+    { surface, field, moved }: Shown,
+    picture: Picture,
+    using: SnowBrush,
+  ): void {
+    const shape = moved > 0 ? shapeOf(snowRuns(field, surface.id, surface.kind)) : picture.shape;
+    const distance = moved === 0 ? 'none' : moved > REPAINT_FROM ? 'far' : 'little';
+    paintMovedSnow(context, shape, using, picture, distance);
+    strokeRim(context, shape, using.theme);
   }
 
   return {
@@ -219,7 +244,7 @@ export function createSnowPainter(): {
           shown.moved = 0;
         }
         if (!shown.picture) continue;
-        show(context, shown, using);
+        show(context, shown, using, ratio);
         pending ||= isOutdated(shown) || shown.onItsWay;
       }
       for (const id of pictures.keys()) {

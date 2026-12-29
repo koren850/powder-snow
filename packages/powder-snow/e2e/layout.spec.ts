@@ -24,6 +24,58 @@ test('snow stays on its element while the page scrolls', async ({ page }) => {
   expect(after).toBeLessThan(before * 1.1);
 });
 
+test('scrolling does not count as a shift of the layout', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome measures it');
+  await startSnow(page);
+  await page.evaluate(() => {
+    const shifts: number[] = (Object.assign(window, { shifts: [] as number[] }) as { shifts: number[] }).shifts;
+    const add = (list: PerformanceObserverEntryList) => {
+      for (const entry of list.getEntries()) shifts.push((entry as unknown as { value: number }).value);
+    };
+    new PerformanceObserver(add).observe({ type: 'layout-shift' });
+  });
+  await page.mouse.move(500, 350);
+  for (let notch = 0; notch < 5; notch++) {
+    await page.mouse.wheel(0, 60);
+    await frames(page, 8);
+  }
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  expect(await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts)).toEqual([]);
+});
+
+test('a page that changes elsewhere does not keep still snow drawing', async ({ page }) => {
+  await startSnow(page);
+  const drawn = await page.evaluate(async () => {
+    const ticker = document.body.appendChild(document.createElement('div'));
+    ticker.style.cssText = 'position:fixed;bottom:0;right:0;width:10px;height:10px';
+    await new Promise((done) => setTimeout(done, 1500));
+    let count = 0;
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (...area) {
+      if (this.canvas.isConnected) count++;
+      clear.apply(this, area);
+    };
+    const turning = setInterval(() => (ticker.style.transform = `rotate(${performance.now()}deg)`), 10);
+    await new Promise((done) => setTimeout(done, 1500));
+    clearInterval(turning);
+    CanvasRenderingContext2D.prototype.clearRect = clear;
+    return count;
+  });
+  expect(drawn).toBeLessThan(20); // of some 90 frames
+});
+
+test('snow of a removed element falls, also while the page changes', async ({ page }) => {
+  await startSnow(page);
+  const strip = await above(page, '#box');
+  await page.evaluate(async () => {
+    document.body.classList.add('busy');
+    await new Promise((done) => setTimeout(done, 30));
+    document.querySelector('#box')!.remove();
+  });
+  await page.waitForTimeout(250);
+  expect(await snowIn(page, { ...strip, height: strip.height + 400 })).toBeGreaterThan(1000);
+});
+
 test('snow stays on a sticky header', async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.addStyleTag({ content: 'header { margin-top: 60px; top: 60px }' });

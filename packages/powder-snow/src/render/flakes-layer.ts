@@ -41,14 +41,11 @@ export function drawnText(text: string, color: string): HTMLCanvasElement {
   return canvas;
 }
 
-/** The flakes of one group as paths, indexed by their width in steps of WIDTH_STEP. */
-interface Dots {
-  still: Path2D[];
-  blurred: Path2D[]; // the fast ones, as streaks
-}
+/** The flakes of one group as paths, indexed by their width in steps of WIDTH_STEP. Fast ones are streaks. */
+type Dots = Path2D[];
 
 function dotsByGroup(flakes: Flakes, alpha: number): Dots[] {
-  const groups: Dots[] = GROUPS.map(() => ({ still: [], blurred: [] }));
+  const groups: Dots[] = GROUPS.map(() => []);
   const { x, y, vx, vy, size, fullSize, hidden } = flakes;
   for (let index = 0; index < flakes.count; index++) {
     if (hidden[index]) continue;
@@ -56,7 +53,7 @@ function dotsByGroup(flakes: Flakes, alpha: number): Dots[] {
     const group = groups[full < GROUPS[1].from ? 0 : full < GROUPS[2].from ? 1 : 2]!;
     const step = Math.max(1, Math.round(size[index]! / WIDTH_STEP));
     const speed = Math.hypot(vx[index]!, vy[index]!);
-    const path = (group[speed > BLURS_FROM ? 'blurred' : 'still'][step] ??= new Path2D());
+    const path = (group[step] ??= new Path2D());
     const left = drawnAt(x[index]!, vx[index]!, alpha);
     const middle = drawnAt(y[index]!, vy[index]!, alpha);
     path.moveTo(left, middle);
@@ -82,16 +79,12 @@ export function drawDots(
     /** Strokes them all, those of full size `grow` px wider than they are and those still growing in proportion. */
     const strokeDots = (color: string, grow: number) => {
       context.strokeStyle = color;
-      for (const paths of [dots.still, dots.blurred]) {
-        paths.forEach((path, step) => {
-          const size = step * WIDTH_STEP;
-          context.lineWidth = size * settings.flakeSize + grow * Math.min(1, size / from);
-          // The ends of a streak are not looked at, and round ones take a fifth longer to draw.
-          const isRound = paths === dots.still && context.lineWidth >= ROUND_FROM;
-          context.lineCap = isRound ? 'round' : 'square';
-          context.stroke(path);
-        });
-      }
+      dots.forEach((path, step) => {
+        const size = step * WIDTH_STEP;
+        context.lineWidth = size * settings.flakeSize + grow * Math.min(1, size / from);
+        context.lineCap = context.lineWidth >= ROUND_FROM ? 'round' : 'square';
+        context.stroke(path);
+      });
     };
     if (theme.flakeEdge) {
       context.globalAlpha = solid * EDGE_OPACITY;

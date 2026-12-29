@@ -2,7 +2,7 @@
 import type { Flakes, Grains, Settings } from '../model';
 import { drawDots, drawEmoji, drawnText } from './flakes-layer';
 import { drawGrains, drawLumps } from './grains-layer';
-import { createCanvas, createGrainPattern, createSoftDot } from './textures';
+import { createGrainPattern, createSoftDot } from './textures';
 import type { Theme } from './theme';
 
 /** A picture that is slow to make and stamped many times: made again only when what it shows changes. */
@@ -31,7 +31,7 @@ export interface ParticlePainter {
 export function createParticlePainter(): ParticlePainter {
   const textPicture = keptPicture((text, color) => drawnText(text!, color!));
   const shadePicture = keptPicture((color) => createSoftDot(color!));
-  const grainPicture = keptPicture((shade) => createGrainPattern(createCanvas(1, 1).getContext('2d')!, shade!));
+  const grainPicture = keptPicture((shade) => createGrainPattern(shade!));
   return {
     drawLumps(context, grains, theme, alpha) {
       const dot = () => shadePicture(theme.shade);

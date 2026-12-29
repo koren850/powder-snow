@@ -1,4 +1,5 @@
 /** Small pictures that are drawn once and then stamped many times: a soft dot and the grain of snow. */
+import { channelsIn } from '../color';
 import { createRandom } from '../math';
 
 const DOT_SIZE = 64; // px; soft shapes have no detail, so a small picture scales up well
@@ -34,25 +35,27 @@ export function createSoftDot(color: string): HTMLCanvasElement {
   return canvas;
 }
 
-/** A tile of fine dark and light specks. */
+/** A tile of fine dark and light specks. `shade` is given as #rrggbb. */
 export function createGrain(shade: string): HTMLCanvasElement {
   const canvas = createCanvas(GRAIN_SIZE, GRAIN_SIZE);
   const context = canvas.getContext('2d')!;
   const random = createRandom(7);
-  for (let y = 0; y < GRAIN_SIZE; y++) {
-    for (let x = 0; x < GRAIN_SIZE; x++) {
-      if (random() > GRAIN_SHARE) continue;
-      const dark = random() < 0.5;
-      context.fillStyle = dark ? shade : '#ffffff';
-      context.globalAlpha = random() * (dark ? GRAIN_DARK : GRAIN_LIGHT);
-      context.fillRect(x, y, 1, 1);
-    }
+  const image = context.createImageData(GRAIN_SIZE, GRAIN_SIZE); // drawing the specks one by one takes ten times as long
+  const darkSpeck = channelsIn(shade)!;
+  const lightSpeck = [255, 255, 255];
+  for (let at = 0; at < image.data.length; at += 4) {
+    if (random() > GRAIN_SHARE) continue;
+    const dark = random() < 0.5;
+    image.data.set(dark ? darkSpeck : lightSpeck, at);
+    image.data[at + 3] = 255 * random() * (dark ? GRAIN_DARK : GRAIN_LIGHT);
   }
+  context.putImageData(image, 0, 0);
   return canvas;
 }
 
-export function createGrainPattern(context: CanvasRenderingContext2D, shade: string): CanvasPattern {
-  const pattern = context.createPattern(createGrain(shade), 'repeat')!;
+export function createGrainPattern(shade: string): CanvasPattern {
+  const grain = createGrain(shade);
+  const pattern = grain.getContext('2d')!.createPattern(grain, 'repeat')!;
   pattern.setTransform(new DOMMatrix([GRAIN_SCALE, 0, 0, GRAIN_SCALE, 0, 0]));
   return pattern;
 }

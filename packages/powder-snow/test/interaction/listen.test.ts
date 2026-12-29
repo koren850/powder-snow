@@ -264,9 +264,9 @@ describe('touch', () => {
     expect(calls).toEqual(['move 150', 'move 170', 'up 180']);
   });
 
-  it('gathers when a finger rests on snow for 200 ms, and then follows it up and down', () => {
+  it('gathers when a finger rests on snow for 350 ms, and then follows it up and down', () => {
     send(page, 'touchstart', finger(150));
-    vi.advanceTimersByTime(199);
+    vi.advanceTimersByTime(349);
     expect(calls).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(calls).toEqual(['down 150']);

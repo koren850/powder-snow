@@ -204,6 +204,7 @@ function elementsAbove(surface: Surface, others: readonly Surface[], { steepness
     (other) =>
       other.id !== surface.id &&
       other.active &&
+      other.kind !== 'ground' && // in a box that scrolls, elements wait below the ground
       right >= other.x &&
       left <= other.x + other.width &&
       other.y < surface.y + corner - 0.5 &&

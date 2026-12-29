@@ -43,6 +43,24 @@ describe('a slow sweep through snow with no button down', () => {
     expect(ball.x - 750).toBeLessThan(ball.radius + 12);
   });
 
+  it.each([300, 400, 440])(
+    'leaves no balls behind on the way when it sets off and stops gently, up to %i px/s',
+    (pace) => {
+      for (const from of [380, 420, 460, 500]) {
+        const world = still(26);
+        const mouse = hand(world);
+        const seconds = (500 / pace) * 1.875; // so that it is as quick as this in the middle
+        mouse.move(from, TOP - 12, 0);
+        for (let time = FRAME; time <= seconds; time += FRAME) {
+          mouse.move(from + 500 * reach(time / seconds), TOP - 12, FRAME);
+        }
+        run(world, 0.5);
+        expect(world.balls.list).toHaveLength(1);
+        expect(world.balls.list[0]!.x).toBeGreaterThan(from + 440);
+      }
+    },
+  );
+
   it('makes no ball when it is quick, or short, or when `pickup` is 0', () => {
     expect(sweep(1200, 300).world.balls.list).toHaveLength(0);
     expect(sweep(200, 30).world.balls.list).toHaveLength(0);

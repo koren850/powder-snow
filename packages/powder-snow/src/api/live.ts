@@ -66,6 +66,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
   let preset = startPreset;
   let settings = startSettings;
   let destroyed = false;
+  let paused = false;
   let reducedByVisitor = false;
   let dark = false;
   let view: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -104,10 +105,15 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
     world.setSettings(settings);
     world.reducedMotion = reducedByVisitor && settings.reducedMotion === 'respect';
     applyTheme();
-    if (settings.interactive && !unlisten)
-      unlisten = listen(stage.root, world.hand, stage.toWorld, () => driver.wake(), zIndex);
-    if (!settings.interactive && unlisten) {
-      unlisten();
+    applyPointer();
+  }
+
+  /** Paused snow cannot move, so the pointer, and the finger that scrolls the page, are left alone. */
+  function applyPointer(): void {
+    const listens = settings.interactive && !paused;
+    if (listens) unlisten ??= listen(stage.root, world.hand, stage.toWorld, () => driver.wake(), zIndex);
+    else {
+      unlisten?.();
       unlisten = null;
     }
   }
@@ -240,10 +246,16 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
       driver.wake();
     },
     pause() {
-      if (!destroyed) driver.pause();
+      if (destroyed) return;
+      paused = true;
+      applyPointer();
+      driver.pause();
     },
     resume() {
-      if (!destroyed) driver.resume();
+      if (destroyed) return;
+      paused = false;
+      applyPointer();
+      driver.resume();
     },
     destroy() {
       if (destroyed) return;

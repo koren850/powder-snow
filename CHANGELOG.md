@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Scrolling a page with snow no longer counts as a layout shift.
+- The fast flakes of a storm have round ends instead of looking like small rectangles.
+- A small ball no longer slips out of a steady sweep of the pointer and stays behind.
+- `cover(depth)` also covers elements that are scrolled out of sight at the time, once they come into view.
+- The snow of an element that is removed falls as a heap of fine pieces. It no longer turns into a row of dots, or vanishes
+  while the page is busy.
+- Paused snow lets touches through, so the page scrolls. A finger must rest 350 ms on running snow, not 200, before it
+  gathers snow instead of scrolling.
+- Much less work on busy pages: changes elsewhere on the page no longer redraw still or paused snow, and `pile()` and the
+  first frame take less time.
+
 ## 0.1.0 (28 December 2026)
 
 First version.

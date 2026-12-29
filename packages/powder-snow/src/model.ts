@@ -31,6 +31,7 @@ export interface Surface extends Rect {
   kind: SurfaceKind;
   active: boolean;
   field: SnowField | null; // null for a solid
+  owed?: number; // px of snow to cover it with once it is in sight
   openingUntil?: number; // s of world age until which a wider size still belongs to its arrival
 }
 

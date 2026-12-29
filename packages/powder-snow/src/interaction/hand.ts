@@ -279,8 +279,8 @@ export class Hand {
   private roll(rolling: Rolling, pointer: PointerSample): void {
     const { ball, side } = rolling;
     const grip = this.context.balls.grip!;
-    // It may run into a small ball a little: that one trails when the hand is quick.
-    const isPast = (ball.x - pointer.x) * side < Math.min(0, ball.radius - this.ploughRadius());
+    // It may run into the ball a little: one that takes up snow trails a quick hand for a moment.
+    const isPast = (ball.x - pointer.x) * side < -ball.radius;
     const isAway = Math.abs(pointer.y - ball.y) > ball.radius + 2 * this.ploughRadius();
     if ((pointer.x - rolling.furthest) * side > 0) rolling.furthest = pointer.x;
     const hasTurned = (rolling.furthest - pointer.x) * side > TURNED_BACK;

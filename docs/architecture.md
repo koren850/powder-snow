@@ -92,11 +92,14 @@ where they are declared, in `api/types.ts`; error codes in `errors.ts`.
 ### 2.4 Elements
 
 - Selectors are looked up inside the target. Elements passed directly are used as given.
-- One `MutationObserver` marks the lists stale; they are queried again at most every 100 ms.
+- One `MutationObserver` marks the lists stale; they are queried again at most every 100 ms. A changed attribute on an
+  element or around it is looked at in the next frame. Any other change wakes resting snow only if the 100 ms look finds
+  that an element did move, so a ticker elsewhere on the page costs next to nothing.
 - A new match joins with `startDepth` of snow; while it is still opening to its full width, the snow keeps up with it.
-  An element removed from the page drops its snow as crumbs, and balls on it fall.
+  An element removed from the page drops its snow as it lay, in up to about 350 fine pieces, and balls on it fall. Until
+  the next look finds it gone, its snow stays where it was.
 - A hidden element (`display: none`, zero size, or scrolled out of a box that clips it) is inactive. Its snow and the
-  balls resting on it wait, hidden and frozen, until it returns. Removed while hidden, it takes them along.
+  balls resting on it wait, hidden and frozen, until it returns. A `cover()` it missed is laid when it does. Removed while hidden, it takes them along.
 - An ancestor clips only what it holds: not an `absolute` or `fixed` element whose containing block is further out.
 - An element in both lists is a surface. The target and its ancestors are ignored.
 - If the page empties the target, the canvas is added again.
@@ -128,7 +131,8 @@ Its styles are `!important`, so that page rules for `canvas` cannot move or pain
 target the scale, read off the canvas in every frame, keeps it in place. So does its corner, which a body that scrolls
 or slides aside for a menu takes along. Pixel ratio is capped at 2, and follows a
 changing scale at most every 200 ms. Content size is read with the canvas shrunk to zero, and the canvas is placed by
-measuring where `left: 0; top: 0` lands.
+measuring where `left: 0; top: 0` lands. It is moved by a transform in whole device pixels: moved by `left` and `top`, every
+scrolled frame would count as a layout shift of the page.
 
 ### 3.3 Surfaces
 
@@ -677,7 +681,7 @@ pointer over such a dialog does not plough what lies under it.
 | touch on a ball                                     | take it; cancel `touchstart`                                          |
 | touch on snow, moving at once, mostly up or down    | the page scrolls                                                      |
 | touch on snow, moving at once, mostly sideways      | plough; cancel `touchmove`                                            |
-| touch on snow, still for 200 ms                     | gather; later moves are ours                                          |
+| touch on snow, still for 350 ms                     | gather; later moves are ours                                          |
 | second finger, `pointercancel`, Escape, window blur | put the ball down with no speed                                       |
 
 - **Plough:** a disc of radius `r = 9 · ploughSize` px swept along the path takes the snow above its lower edge: its own
@@ -725,6 +729,7 @@ pointer over such a dialog does not plough what lies under it.
   pointer is followed through the substeps, so that a fast one does not jump over a ball. A stack only leans away from a push, wherever it is touched: the push has, at most, the turning that would lift
   one end of its foot. It falls to a swipe: a pointer that enters one of its balls and leaves the other side within 0.1
   s strikes that ball with a tenth of its speed. So a hand can come near a snowman and pick it up.
+- Paused snow does not listen to the pointer at all, so that a touch on it scrolls the page.
 - While holding, cancel `selectstart`, `dragstart` and `contextmenu`. After a drag over 4 px, swallow the next `click`,
   so a throw across a link does not follow it.
 - A press captures the pointer, and the moves and ends of a press are heard before the page can stop them, so a ball is
@@ -922,13 +927,14 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   current outline and colours it with the old picture, so edges move at the display rate and only the soft folds and
   grain lag. The light on the slopes is painted into the picture; only while snow moves more than 3 px between repaints
   (a plough, a hit) is it left out and drawn live: a map of one texel per column by 4 px, stretched over the snow, about
-  0.2 ms of script for a ground 1440 px wide. Snow that lies still is one copy of its picture. The soft edge on a light
+  0.2 ms of script for a ground 1440 px wide. Snow that lies still is one copy of a picture that has its
+  outline and rim too. The soft edge on a light
   page is in no picture: it is stroked in every frame, or it would blink with each repaint. The grain is laid only over
   the rows that hold snow, as colouring air costs as much as colouring snow. Ball sprites are rebuilt when the radius
   changes by 0.5 px. The grain texture is built once per theme. Element positions are read only when something may have
   moved.
 - **Drawing:** flakes are strokes too short to see with caps on their ends, square on small ones and round on larger;
-  all of one opacity group and like width are one path. One faster than 100 px/s is a streak with square ends, as long
+  all of one opacity group and like width are one path. One faster than 100 px/s is a streak with the same ends, as long
   as the way that its speed above that takes it in 0.01 s. No `shadowBlur` or filters, and no per-frame gradients but
   the edge of the snow at a ball's foot on a light page. Surfaces and balls outside the canvas are not drawn, and their
   snow is not painted until they come into it.

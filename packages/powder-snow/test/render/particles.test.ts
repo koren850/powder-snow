@@ -49,7 +49,7 @@ describe('particles', () => {
       get: (_, name) => {
         if (name === 'createPattern') return () => grain;
         if (name === 'fill') return () => void fills.push(style);
-        return () => ({ addColorStop: () => {} });
+        return () => ({ addColorStop: () => {}, data: new Uint8ClampedArray(4) });
       },
       set: (_, name, value) => {
         if (name === 'fillStyle') style = value;

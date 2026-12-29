@@ -31,6 +31,7 @@ export function createDriver(element: HTMLElement, driven: Driven): Driver {
   let sleeping = false;
   let destroyed = false;
   let hiddenSince: number | null = null;
+  let still = 0; // the animation frame asked for while paused, 0 for none
 
   const loop = createLoop((seconds) => {
     const moving = driven.frame(seconds);
@@ -38,12 +39,17 @@ export function createDriver(element: HTMLElement, driven: Driven): Driver {
     return moving;
   });
 
+  function drawStill(): void {
+    still = 0;
+    if (paused && visible && !destroyed) driven.frame(0);
+  }
+
   /** While paused a change is still shown: one frame in which no time passes. Out of sight it waits for the return. */
   function wake(): void {
     if (destroyed) return;
     sleeping = false;
     if (!visible) return;
-    if (paused) driven.frame(0);
+    if (paused) still ||= requestAnimationFrame(drawStill);
     else loop.wake();
   }
 
