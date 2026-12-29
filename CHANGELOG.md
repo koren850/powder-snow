@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (29 December 2026)
 
 - Scrolling a page with snow no longer counts as a layout shift.
 - The fast flakes of a storm have round ends instead of looking like small rectangles.

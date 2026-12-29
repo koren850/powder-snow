@@ -112,7 +112,7 @@ One file for a plain `<script>` tag, here from the [jsDelivr](https://www.jsdeli
   </head>
   <body style="background: #262624; color: white">
     <div class="card" style="margin: 200px auto; width: 300px; height: 80px; border: 1px solid">Hello</div>
-    <script src="https://cdn.jsdelivr.net/npm/powder-snow@0.1.0/dist/powder-snow.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/powder-snow@0.1.1/dist/powder-snow.global.js"></script>
     <script>
       const snow = PowderSnow.createSnow({ surfaces: '.card', settings: { startDepth: 20 } });
     </script>
