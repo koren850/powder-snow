@@ -1,7 +1,8 @@
 /** The settings panel: the basic settings at first, every setting on request, and it can be put away. */
-import { SETTINGS, type Group, type Settings } from 'powder-snow/settings';
+import { PRESET_HELP, SETTINGS, type Group, type Settings } from 'powder-snow/settings';
 import { createControl } from './control';
 import { byId, create } from './dom';
+import { announce } from './status';
 import type { Store } from './store';
 
 export const NARROW_SCREEN = '(max-width: 760px)'; // the same width as in style.css
@@ -35,9 +36,21 @@ function matchTabOrder(panelFirst: boolean): void {
   if (actions.contains(focused)) focused.focus();
 }
 
+/** Puts the sliders back to the chosen preset. The boxes and the balls stay, unlike with "Start over". */
+function setUpReset(store: Store): void {
+  const reset = byId<HTMLButtonElement>('reset-settings');
+  reset.addEventListener('click', () => {
+    byId('panel-toggle').focus(); // a disabled button cannot keep the focus
+    store.usePreset(store.snow.preset);
+    announce(`Settings are back to ${PRESET_HELP[store.snow.preset].label}.`);
+  });
+  store.subscribe(() => (reset.disabled = Object.keys(store.changes()).length === 0));
+}
+
 export function setUpPanel(store: Store): void {
   const settings = byId('settings');
   settings.append(...buildGroups(store));
+  setUpReset(store);
 
   const all = byId<HTMLButtonElement>('all-settings');
   const showAll = (open: boolean) => {

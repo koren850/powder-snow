@@ -61,6 +61,27 @@ test('Start over brings back the preset, the boxes and their roles', async ({ pa
   await expect(page.getByRole('button', { name: /Claude-style/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('Reset puts the settings back to the chosen preset and leaves the boxes', async ({ page }) => {
+  await open(page, '#preset=blizzard');
+  const reset = page.getByRole('button', { name: 'Reset settings' });
+  const value = page.locator('.control:has(#setting-amount) output');
+  const start = await value.textContent();
+  await expect(reset).toBeDisabled();
+
+  await page.locator('#box-card .move-handle').press('ArrowLeft');
+  const moved = await boxes(page);
+  await page.locator('#setting-amount').fill('0');
+  await expect(value).not.toHaveText(start!);
+  await reset.press('Enter');
+
+  await expect(value).toHaveText(start!);
+  await expect(reset).toBeDisabled();
+  await expect(page.locator('.control.changed')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Blizzard/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(await boxes(page)).toEqual(moved);
+  expect(await focused(page)).toBe('panel-toggle');
+});
+
 test('a share link leaves the address once the snow is changed', async ({ page }) => {
   await open(page, '#preset=moon');
   expect(new URL(page.url()).hash).toBe('#preset=moon');
