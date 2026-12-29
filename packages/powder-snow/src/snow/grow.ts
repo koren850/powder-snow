@@ -59,7 +59,7 @@ export function grow(surface: Surface, dt: number, age: number, settings: Settin
  */
 export function coverWith(surface: Surface, depth: number, settings: Settings): number {
   const field = surface.field;
-  if (!field) return 0;
+  if (!field || depth <= 0) return 0;
   const deepest =
     surface.kind === 'ground' ? GROUND_DEPTH * settings.groundDepth : SURFACE_DEPTH * settings.surfaceDepth;
   const goal = surface.kind === 'ground' ? GROUND_COVER * depth : depth;

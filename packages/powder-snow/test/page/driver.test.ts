@@ -114,8 +114,10 @@ describe('when frames happen', () => {
     driven.frame.mockClear();
     nextFrame();
     expect(driven.frame).not.toHaveBeenCalled();
-    driver.wake();
-    expect(driven.frame).toHaveBeenCalledWith(0);
+    // A page that changes many times between two frames costs no more than one drawing.
+    for (let change = 0; change < 5; change++) driver.wake();
+    nextFrame();
+    expect(driven.frame.mock.calls).toEqual([[0]]);
   });
 
   it('draws nothing out of sight, and what changed there on return, paused or not', () => {
@@ -127,6 +129,7 @@ describe('when frames happen', () => {
     nextFrame();
     expect(driven.frame).not.toHaveBeenCalled();
     setHidden(false);
+    nextFrame();
     expect(driven.frame).toHaveBeenCalledWith(0);
   });
 

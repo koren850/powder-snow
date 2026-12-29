@@ -33,6 +33,22 @@ test('an upward swipe over snow scrolls the page', async ({ page, browserName })
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
 });
 
+test('a finger that rests on paused snow, or on its ball, still scrolls the page', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'real swipes need the Chrome protocol');
+  const strip = await above(page, '#box');
+  const session = await page.context().newCDPSession(page);
+  await page.evaluate(() => {
+    window.snow.addBall({ on: '#box', radius: 20 });
+    window.snow.pause();
+  });
+  const from = { x: strip.x + strip.width / 2, y: strip.y + 24 };
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+  await page.waitForTimeout(500);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await swipe(page, session, [from.x, from.y], [from.x, from.y - 200]);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
+});
+
 test('a sideways swipe over snow ploughs it and does not scroll', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'real swipes need the Chrome protocol');
   const strip = await above(page, '#box');

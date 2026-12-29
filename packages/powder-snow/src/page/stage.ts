@@ -24,18 +24,24 @@ const ROUNDING = 0.04; // px a browser may round a width by, which is no change 
 const OVERLAY_STYLE = [
   'position:absolute;margin:0;padding:0;border:0;border-radius:0;outline:0;box-shadow:none;background:none',
   'min-width:0;min-height:0;max-width:none;max-height:none;opacity:1;filter:none;mix-blend-mode:normal',
-  'transform:none;translate:none;rotate:none;scale:none;transition:none;animation:none;pointer-events:none',
+  'translate:none;rotate:none;scale:none;transition:none;animation:none;pointer-events:none',
 ]
   .join(';')
   .split(';')
   .map((declaration) => `${declaration}!important`)
   .join(';');
 
-/** Moves and sizes the canvas, as firmly as the rest of its style. */
-function placeAt(canvas: HTMLCanvasElement, { x, y, width, height }: Rect): void {
-  for (const [name, value] of Object.entries({ left: x, top: y, width, height })) {
+/**
+ * Moves and sizes the canvas, as firmly as the rest of its style. Moved with `left` and `top`, it would count as a shift
+ * of the page's layout in every scrolled frame, and spoil the page's CLS score. They only take what is less than a pixel
+ * of the screen, which has `dots` of them per px: the browser rounds that off, where a transform would blur the snow.
+ */
+function placeAt(canvas: HTMLCanvasElement, { x, y, width, height }: Rect, dots = 1): void {
+  const [right, down] = [Math.round(x * dots) / dots, Math.round(y * dots) / dots];
+  for (const [name, value] of Object.entries({ left: x - right, top: y - down, width, height })) {
     canvas.style.setProperty(name, `${value}px`, 'important');
   }
+  canvas.style.setProperty('transform', `translate(${right}px,${down}px)`, 'important');
 }
 
 function createOverlay(zIndex: number): HTMLCanvasElement {
@@ -97,7 +103,7 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   window.addEventListener('afterprint', show);
 
   let content = { width: 0, height: 0 };
-  let origin = { x: 0, y: 0 }; // what left and top must be to put the canvas on the content's corner
+  let origin = { x: 0, y: 0 }; // where the canvas must be moved to put the canvas on the content's corner
   let placed = '';
   let shown = { x: 0, y: 0 }; // the corner of the content that the canvas was put on
   let leftward = 0;
@@ -158,7 +164,8 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
         placed = next;
         width = view.width;
         shown = view;
-        placeAt(canvas, { x: view.x + origin.x, y: view.y + origin.y, width, height: view.height });
+        const place = { x: view.x + origin.x, y: view.y + origin.y, width, height: view.height };
+        placeAt(canvas, place, (window.devicePixelRatio || 1) * scale);
       }
       return view;
     },

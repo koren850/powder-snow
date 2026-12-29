@@ -50,12 +50,11 @@ const CLOCK_TOLERANCE = 0.002;
 const HEAD_START = STEP - 1e-6;
 const SLIDE_EVERY = 2; // steps; for drifting, and for checking the ends for snow that falls off
 const GROW_EVERY = 30; // steps; growth is far too slow to need more
-const PILE_STEP = 5; // s per step when snow is piled ahead of time
-const CATCH_UP_STEP = 30; // s, for time spent out of sight: a page with many elements must not freeze on return
+const PILE_STEP = 30; // s per step when much time passes at once: a page with many elements must not freeze
 export const LONGEST_PILE = 120; // minutes that `pile` adds at most
 const FALLING = { piece: 8, most: 6, lift: 20, slowest: 0.5, fastest: 1 }; // snow that slides or blows over an edge
 
-export class World implements HandContext {
+export class World implements HandContext, SurfaceWorld, Placing {
   settings: Settings;
   readonly scene: Scene = { surfaces: [], width: 0, height: 0 }; // the ground is scene.surfaces[0] when on
   readonly balls: BallSet;
@@ -70,8 +69,8 @@ export class World implements HandContext {
   view: Rect = { x: 0, y: 0, width: 0, height: 0 };
   age = 0; // simulated seconds, drives growth
 
-  private readonly seed: number;
-  private readonly random: () => number;
+  readonly seed: number;
+  readonly random: () => number;
   private readonly streakRandom: () => number; // its own, so that what is only seen changes nothing else
   private chosen: Settings; // as given; `settings` is what is in force
   private motionReduced = false;
@@ -103,7 +102,7 @@ export class World implements HandContext {
     const deeper = settings.startDepth > this.chosen.startDepth;
     this.chosen = settings;
     this.applySettings();
-    refreshCapacity(this.surfaceWorld());
+    refreshCapacity(this);
     this.balls.wakeAll();
     for (const surface of this.scene.surfaces) {
       if (!surface.field) continue;
@@ -114,13 +113,13 @@ export class World implements HandContext {
 
   resize(width: number, height: number, ground: boolean): void {
     if (width <= 0) return; // the target is hidden: all stays as it was until it returns, as on a hidden element
-    fitGround(this.surfaceWorld(), width, height, ground);
+    fitGround(this, width, height, ground);
     this.soften();
   }
 
   /** Adds, moves and removes surfaces, matched by id. */
   setSurfaces(specs: readonly SurfaceSpec[]): void {
-    fitSurfaces(this.surfaceWorld(), specs);
+    fitSurfaces(this, specs);
     this.soften();
   }
 
@@ -165,7 +164,7 @@ export class World implements HandContext {
   }
 
   addBall(x: number, surfaceId: number | null, radius: number, vx: number, vy: number): boolean {
-    const ball = placeBall(this.placing(), x, surfaceId, radius, vx, vy);
+    const ball = placeBall(this, x, surfaceId, radius, vx, vy);
     if (!ball) return false;
     limitSpeed(ball); // at once, as it may break where it is put
     this.ledger.created += ball.area;
@@ -173,7 +172,7 @@ export class World implements HandContext {
   }
 
   addSnowman(x: number, surfaceId: number | null, balls: number, size: number): boolean {
-    const area = placeSnowman(this.placing(), x, surfaceId, balls, size);
+    const area = placeSnowman(this, x, surfaceId, balls, size);
     this.ledger.created += area;
     return area > 0;
   }
@@ -196,17 +195,13 @@ export class World implements HandContext {
 
   /** Lying snow as if this much time had passed. */
   pile(minutes: number): void {
-    this.letPass(clamp(minutes, 0, LONGEST_PILE) * 60, PILE_STEP);
+    this.catchUp(minutes * 60);
   }
 
-  /** The same for time that passed unseen, a little less exact and several times faster. */
+  /** The same for time that passed unseen, in seconds. */
   catchUp(seconds: number): void {
-    this.letPass(clamp(seconds, 0, LONGEST_PILE * 60), CATCH_UP_STEP);
-  }
-
-  private letPass(seconds: number, step: number): void {
-    for (let done = 0; done < seconds; done += step) {
-      const dt = Math.min(step, seconds - done);
+    for (let left = clamp(seconds, 0, LONGEST_PILE * 60); left > 0; left -= PILE_STEP) {
+      const dt = Math.min(PILE_STEP, left);
       this.age += dt;
       for (const surface of this.scene.surfaces) {
         if (!surface.active) continue;
@@ -221,6 +216,7 @@ export class World implements HandContext {
   cover(depth: number): void {
     for (const surface of this.scene.surfaces) {
       if (surface.active) this.ledger.created += coverWith(surface, depth, this.settings);
+      else surface.owed = depth;
     }
     this.balls.wakeAll();
   }
@@ -228,8 +224,10 @@ export class World implements HandContext {
   /** Removes lying snow, balls and crumbs. */
   clear(): void {
     this.hand.cancel();
-    for (const { id, field } of this.scene.surfaces) {
+    for (const surface of this.scene.surfaces) {
+      const { id, field } = surface;
       this.balls.show(id); // so that those waiting out of sight go too
+      surface.owed = 0;
       if (!field) continue;
       this.ledger.lost += totalArea(field);
       emptyField(field);
@@ -257,7 +255,7 @@ export class World implements HandContext {
   }
 
   /** Loose snow leaving a field becomes a spray of small crumbs. */
-  private readonly spill: Spill = (x, y, area, vx, lump) => {
+  readonly spill: Spill = (x, y, area, vx, lump) => {
     // With spray off, as for a visitor who asks for less motion, a broken block goes as plain crumbs.
     if (lump && this.settings.spray > 0) emitGrain(this.grains, x, y, vx, 0, area, GRAIN.lump);
     else sprayGrains(this.grains, this.random, x, y, area, vx, FALLING);
@@ -318,16 +316,6 @@ export class World implements HandContext {
   private growOn(surface: Surface, dt: number): void {
     this.ledger.created += grow(surface, dt, this.age, this.settings);
     creep(surface, dt);
-  }
-
-  private surfaceWorld(): SurfaceWorld {
-    const { scene, balls, settings, ledger, seed, age, spill } = this;
-    return { scene, balls, settings, ledger, seed, age, spill };
-  }
-
-  private placing(): Placing {
-    const { scene, balls, settings } = this;
-    return { scene, balls, settings, viewTop: this.view.y };
   }
 }
 

@@ -1,16 +1,31 @@
 /** Keeping the world's obstacles in step with what was measured, without losing their snow (architecture, 3.4). */
 import { roundedTop } from '../geometry';
-import { CELL, type Ledger, type Scene, type Settings, type Spill, type Surface, type SurfaceSpec } from '../model';
+import {
+  CELL,
+  GRAIN,
+  type Grains,
+  type Ledger,
+  type Scene,
+  type Settings,
+  type Spill,
+  type Surface,
+  type SurfaceSpec,
+} from '../model';
 import { applyStartDepth, setCapacity } from '../snow/capacity';
 import { createField, totalArea } from '../snow/field';
+import { coverWith } from '../snow/grow';
 import { layoutField } from '../snow/resize';
+import { emitGrain } from './air/grain-store';
 import type { BallSet } from './balls';
 import { surfaceById } from './under-ball';
 
 const GROUND_ID = 0;
 const GROUND_THICKNESS = 1000; // px below the content; thick enough that nothing gets past it
 const OPENING_TIME = 1.5; // s an element may take over each step of opening; at rest the page is read once a second
-const DROPPED_COLUMNS = 4; // columns that fall together as one crumb when an element goes
+const DROPPED_COLUMNS = 4; // columns whose snow falls together when an element goes
+const DROPPED_PIECE = 40; // px² of snow in a piece of it, on average, or more
+const MOST_DROPPED = 350; // pieces from one element, about
+const LOOSENS = 40; // px/s by which one piece can fall faster than another from the start
 
 export interface SurfaceWorld {
   scene: Scene;
@@ -20,6 +35,8 @@ export interface SurfaceWorld {
   seed: number;
   age: number; // s
   spill: Spill;
+  grains: Grains;
+  random: () => number;
 }
 
 /** Adds, resizes or removes the ground to fit the content. */
@@ -61,10 +78,12 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
   }
 
   const opening: Surface[] = [];
+  const shown: Surface[] = [];
   for (const spec of specs) {
     const surface = surfaceById(scene, spec.id);
     if (surface) {
       if (isOpening(surface, spec, world.age)) opening.push(surface);
+      if (spec.active && !surface.active) shown.push(surface);
       moveSurface(world, surface, spec);
     } else {
       const field = spec.kind === 'surface' ? createField(spec.width, spec.radius) : null;
@@ -78,6 +97,9 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
   for (const surface of opening) {
     world.ledger.created += applyStartDepth(surface, world.settings);
     surface.openingUntil = world.age + OPENING_TIME;
+  }
+  for (const surface of [...opening, ...shown]) {
+    world.ledger.created += coverWith(surface, surface.owed ?? 0, world.settings);
   }
 }
 
@@ -102,6 +124,7 @@ function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): 
   // A hidden element keeps its last shape, its snow and the balls on it until it returns.
   if (!spec.active) {
     if (surface.active) {
+      surface.owed = 0;
       world.balls.hide(surface.id);
       world.balls.wakeAll();
     }
@@ -139,10 +162,12 @@ function removeSurface(world: SurfaceWorld, surface: Surface): void {
   }
 }
 
-/** Lets a field's snow fall as crumbs. */
+/** Lets a field's snow fall as it lay, in pieces from all over its height that are drawn as large as they are. */
 function dropField(world: SurfaceWorld, surface: Surface): void {
   const field = surface.field;
   if (!field) return;
+  const { random } = world;
+  const piece = Math.max(DROPPED_PIECE, totalArea(field) / MOST_DROPPED);
   for (let first = 0; first < field.columns; first += DROPPED_COLUMNS) {
     let area = 0;
     for (let column = first; column < Math.min(field.columns, first + DROPPED_COLUMNS); column++) {
@@ -150,7 +175,14 @@ function dropField(world: SurfaceWorld, surface: Surface): void {
     }
     if (area <= 0) continue;
     const x = surface.x + field.start + (first + DROPPED_COLUMNS / 2) * CELL;
-    world.spill(x, surface.y + roundedTop(surface.width, surface.radius, x - surface.x), area, 0);
+    const bottom = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
+    const width = DROPPED_COLUMNS * CELL;
+    for (let left = area; left > 0;) {
+      const taken = Math.min(left, piece * (0.5 + random()));
+      const y = bottom - (random() * area) / width;
+      emitGrain(world.grains, x + (random() - 0.5) * width, y, 0, LOOSENS * random(), taken, GRAIN.fine);
+      left -= taken;
+    }
   }
   if (field.flux > 0) world.spill(surface.x + surface.width / 2, surface.y, field.flux, 0);
   surface.field = null;

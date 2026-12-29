@@ -1,7 +1,7 @@
 /** The whole world: it stays sane under any play, repeats exactly, and loses no snow. */
 import { describe, expect, it } from 'vitest';
 import { createRandom } from '../src/math';
-import { STEP, type SurfaceSpec } from '../src/model';
+import { GRAIN, STEP, type SurfaceSpec } from '../src/model';
 import { SETTINGS } from '../src/settings/definitions';
 import { PRESET_NAMES } from '../src/settings/presets';
 import { resolveSettings } from '../src/settings/resolve';
@@ -218,6 +218,16 @@ describe('the world', () => {
     expectSane(world);
   });
 
+  it('lets it fall as the heap that it was, and not as a thin line', () => {
+    const world = makeWorld({ startDepth: 30, growth: 0 });
+    world.setSurfaces([]);
+    const { count, y, area, kind } = world.grains;
+    expect(Math.max(...y.subarray(0, count)) - Math.min(...y.subarray(0, count))).toBeGreaterThan(12);
+    expect(kind.subarray(0, count).every((of) => of === GRAIN.fine)).toBe(true); // drawn as large as they are
+    expect(Math.max(...area.subarray(0, count))).toBeLessThan(160);
+    expectSane(world);
+  });
+
   it('keeps the snow of a hidden element until it returns', () => {
     const world = makeWorld({ startDepth: 20, growth: 0 });
     const before = totalSnow(world);
@@ -328,6 +338,29 @@ describe('an element out of sight', () => {
     expectSane(world);
   });
 
+  it('is covered when it comes into sight, once', () => {
+    const world = makeWorld({ growth: 0 });
+    const lying = () => totalArea(world.scene.surfaces[1]!.field!);
+    const show = (active: boolean) => world.setSurfaces([{ ...BOX, active }]);
+    show(false);
+    world.cover(30);
+    expect(lying()).toBe(0);
+    show(true);
+    expect(lying()).toBeGreaterThan(30 * BOX.width * 0.7);
+    world.clear();
+    show(false);
+    show(true);
+    expect(lying()).toBe(0);
+    expectSane(world);
+  });
+
+  it('has room for snow while it waits below the ground, in a box that scrolls', () => {
+    const world = makeWorld({ growth: 0 });
+    world.setSurfaces([{ ...BOX, y: 1200 }]);
+    world.cover(30);
+    expect(totalArea(world.scene.surfaces[1]!.field!)).toBeGreaterThan(30 * BOX.width * 0.7);
+  });
+
   it('leaves the stack in the hand alone, and lets a ball in the air fall', () => {
     const world = withSnowman();
     const [bottom] = world.balls.list;
@@ -373,6 +406,7 @@ describe('an element that opens from nothing', () => {
 
   function open(seconds: number, world = makeWorld({ startDepth: 20, growth: 0 })): World {
     world.setSurfaces([]);
+    world.clear(); // or the snow of the box that was there falls on it too
     const frames = seconds * 60;
     for (let frame = 0; frame <= frames; frame++) {
       world.setSurfaces([at((BOX.width * frame) / frames)]);

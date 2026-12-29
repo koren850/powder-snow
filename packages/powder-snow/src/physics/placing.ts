@@ -1,7 +1,7 @@
 /** Finding room for a new ball or snowman, and putting it there. */
 import { areaForRadius, closestOnRounded, MIN_BALL_RADIUS, roundedTop } from '../geometry';
 import { clamp } from '../math';
-import type { Ball, Scene, Settings, Surface } from '../model';
+import type { Ball, Rect, Scene, Settings, Surface } from '../model';
 import { supportAt } from '../snow/around-balls';
 import { columnAt } from '../snow/field';
 import type { BallSet } from './balls';
@@ -22,7 +22,7 @@ export interface Placing {
   scene: Scene;
   balls: BallSet;
   settings: Settings;
-  viewTop: number;
+  view: Rect; // what shows of the page
 }
 
 /** Puts a ball just above whatever is below `x`. Returns it, or null when there is no room. */
@@ -99,7 +99,7 @@ function surfaceBelow(place: Placing, x: number): Surface | null {
   let found: Surface | null = null;
   for (const surface of place.scene.surfaces) {
     if (!surface.active || x < surface.x || x > surface.x + surface.width) continue;
-    if (surface.y > place.viewTop && (!found || surface.y < found.y)) found = surface;
+    if (surface.y > place.view.y && (!found || surface.y < found.y)) found = surface;
   }
   return found ?? place.scene.surfaces.find((surface) => surface.kind === 'ground') ?? null;
 }

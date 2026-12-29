@@ -9,6 +9,7 @@ import type { Stage } from './stage';
 export type { ElementList };
 
 const QUERY_GAP = 100; // ms at least between two searches of the page
+const WALK_GAP = 1000; // ms between looks at what is around each element, while only other parts of the page change
 const FULL_INTERVAL = 500; // ms between reads of every element, to catch what no event announces
 const MOVING_FOR = 500; // ms an element is read every frame after it last moved
 const STIRRED_FOR = 200; // ms every element is read each frame after a transition began: at first nothing has moved yet
@@ -62,7 +63,10 @@ export function watchElements(
   let reported: SurfaceSpec[] = [];
   let listStale = true;
   let positionsStale = true;
+  let nearStale = true; // what is around the elements may have changed too, which takes long to look up
   let queriedAt = -Infinity;
+  let walkedAt = -Infinity;
+  let later: ReturnType<typeof setTimeout> | undefined;
   let readAt = -Infinity;
   let stirredAt = -Infinity; // when a transition last began or ended
 
@@ -80,7 +84,20 @@ export function watchElements(
     // Our own canvas moves every frame, which says nothing about the page.
     if (records.every((record) => record.target === stage.canvas)) return;
     listStale = true;
-    wake();
+    const isNear = ({ target: changed }: MutationRecord) => watched.some(({ element }) => changed.contains(element));
+    if (records.some((record) => record.type === 'attributes' && isNear(record))) {
+      nearStale = positionsStale = true;
+      wake();
+    }
+    // A ticker or an animation elsewhere must not keep still snow drawing: it is woken if an element did change.
+    later ??= setTimeout(() => {
+      later = undefined;
+      const before = reported;
+      positionsStale = true;
+      queriedAt = -Infinity;
+      measure(performance.now());
+      if (reported !== before) wake();
+    }, QUERY_GAP);
   });
   mutations.observe(target ?? document.body, { subtree: true, childList: true, attributes: true });
   window.addEventListener('scroll', markPositions, { capture: true, passive: true });
@@ -88,6 +105,8 @@ export function watchElements(
   for (const type of TRANSITIONS) window.addEventListener(type, onTransition, true);
 
   function read(entry: Watched, now: number): void {
+    // One that has left the page is found missing by the next search. Until then its snow stays where it was.
+    if (!entry.element.isConnected) return;
     const box = entry.element.getBoundingClientRect();
     const style = getComputedStyle(entry.element);
     const { x, y } = stage.toWorld(box.left, box.top);
@@ -98,27 +117,33 @@ export function watchElements(
     const active = width > 0 && height > 0 && isSeen(entry.element, style) && shown;
     const old = entry.spec;
     if (old.width > 0 && (old.x !== x || old.y !== y || old.width !== width)) entry.movedAt = now;
-    entry.spec = { id: old.id, kind: old.kind, x, y, width, height, radius, active };
+    // Where a hidden element would be changes with every scrolled px, and matters to nobody.
+    entry.spec = active || old.active ? { ...old, x, y, width, height, radius, active } : old;
   }
 
-  function query(): void {
+  function query(now: number): void {
     const known = new Map(watched.map((entry) => [entry.element, entry]));
+    const walks = nearStale || now - walkedAt >= WALK_GAP;
+    if (walks) walkedAt = now;
+    nearStale = false;
     watched = [...findElements(target, surfaces, solids)].map(([element, kind]) => {
       let id = ids.get(element);
       if (id === undefined) ids.set(element, (id = nextId++));
       const old = known.get(element);
+      if (!old) resizes.observe(element);
+      known.delete(element);
+      if (old?.kind === kind && !walks) return old;
       const spec = old?.spec ?? { id, kind, x: 0, y: 0, width: 0, height: 0, radius: 0, active: false };
       const clippers = clippersOf(element, target ?? document.body);
       const movedAt = old?.movedAt ?? -Infinity;
       return { element, kind, movedAt, clippers, pinned: isPinned(element), spec: { ...spec, kind } };
     });
-    resizes.disconnect();
-    for (const entry of watched) resizes.observe(entry.element);
+    for (const gone of known.keys()) resizes.unobserve(gone);
   }
 
   function measure(now: number): void {
     if (listStale && now - queriedAt >= QUERY_GAP) {
-      query();
+      query(now);
       listStale = false;
       positionsStale = true;
       queriedAt = now;
@@ -141,8 +166,7 @@ export function watchElements(
   return {
     measure,
     refresh() {
-      listStale = true;
-      positionsStale = true;
+      listStale = nearStale = true;
       queriedAt = -Infinity;
     },
     idOf(element) {
@@ -152,9 +176,10 @@ export function watchElements(
     },
     get moving() {
       const now = performance.now();
-      return listStale || now - stirredAt < STIRRED_FOR || watched.some((entry) => now - entry.movedAt < MOVING_FOR);
+      return now - stirredAt < STIRRED_FOR || watched.some((entry) => now - entry.movedAt < MOVING_FOR);
     },
     destroy() {
+      clearTimeout(later);
       resizes.disconnect();
       mutations.disconnect();
       window.removeEventListener('scroll', markPositions, true);

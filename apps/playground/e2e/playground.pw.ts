@@ -352,8 +352,10 @@ test('Add snowman says which setting is in the way', async ({ page }) => {
 test('a box moved with the keys while paused takes its snow along', async ({ page }) => {
   await page.goto('/');
   await page.click('#pause');
+  // Read in the next frame, as paused snow is drawn once per frame.
   const snowOver = () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
       const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-powder-snow]')!;
       const [box, on] = [document.querySelector('#box-card')!.getBoundingClientRect(), canvas.getBoundingClientRect()];
       const ratio = canvas.width / on.width;

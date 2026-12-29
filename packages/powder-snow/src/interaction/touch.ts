@@ -2,7 +2,7 @@
 import { isOnControl, isOutOfReach, take, type Position, type Session } from './session';
 
 const TOUCH_SLOP = 8; // px: a finger that has moved less than this is still
-const TOUCH_HOLD_MS = 200; // ms a finger rests on snow before it gathers, so that scrolling stays easy
+const TOUCH_HOLD_MS = 350; // ms a finger rests on snow before it gathers, so that scrolling stays easy
 
 /**
  * Fingers. A finger on snow may mean scrolling, so it is `waiting` until it moves (sideways ploughs, up and down

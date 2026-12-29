@@ -34,7 +34,7 @@ export function createBallSprites(theme: Theme): {
 } {
   const sprites = new Map<number, Sprite>();
   const dot = createSoftDot(theme.shade);
-  const grain = createGrainPattern(createCanvas(1, 1).getContext('2d')!, theme.shade);
+  const grain = createGrainPattern(theme.shade);
 
   /** Light comes from the upper left, whichever way the ball has turned. */
   function shade(context: CanvasRenderingContext2D, radius: number, shading: number): void {
