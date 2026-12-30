@@ -117,8 +117,12 @@ function nextInTurn(seen: readonly Shown[]): Shown | undefined {
 }
 
 /** The creases a little after the picture was painted; however late it is, no more than one repaint further. */
-function crestsNow({ crests, paintedAt }: Picture, wanted: readonly Crest[]): Crest[] {
-  return easeCrests(crests, wanted, Math.min(CALM_INTERVAL, performance.now() - paintedAt));
+function crestsNow(
+  { crests, paintedAt }: Picture,
+  runs: SnowShape['runs'],
+  wanted: readonly Crest[] = runs.flatMap(crestsOf),
+): Crest[] {
+  return easeCrests(crests, wanted, runs, Math.min(CALM_INTERVAL, performance.now() - paintedAt));
 }
 
 export function createSnowPainter(): {
@@ -168,7 +172,7 @@ export function createSnowPainter(): {
     const shape = shapeOf(runs);
     const unlit = field.awake && using.shading > 0 && moved > LIGHT_HOLDS;
     const wanted = runs.flatMap(crestsOf);
-    const crests = picture ? crestsNow(picture, wanted) : wanted;
+    const crests = picture ? crestsNow(picture, runs, wanted) : wanted;
     paintSnow(context, shape, using, unlit, crests);
     return {
       canvas,
@@ -231,7 +235,7 @@ export function createSnowPainter(): {
   ): void {
     const shape = moved > 0 ? shapeOf(snowRuns(field, surface.id, surface.kind)) : picture.shape;
     const distance = moved === 0 ? 'none' : moved > REPAINT_FROM ? 'far' : 'little';
-    const crests = picture.unlit ? crestsNow(picture, shape.runs.flatMap(crestsOf)) : [];
+    const crests = picture.unlit ? crestsNow(picture, shape.runs) : [];
     paintMovedSnow(context, shape, using, picture, distance, crests);
     strokeRim(context, shape, using.theme);
   }

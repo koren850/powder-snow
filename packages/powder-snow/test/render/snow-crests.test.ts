@@ -37,13 +37,13 @@ describe('the creases of lying snow', () => {
   });
 
   it('fade out and in when they change at once, and settle', () => {
-    const crest = (x: number): Crest => ({ x, top: 0, depth: 40, windward: 90, strength: 1 });
+    const crest = (x: number): Crest => ({ x, top: 60, depth: 40, windward: 90, strength: 1 });
     const wanted = [crest(400)];
-    let shown = [crest(200)];
+    let shown = [crest(201)];
     let last = 1;
     for (let i = 0; i < 40; i++) {
-      shown = easeCrests(shown, wanted, 100);
-      const left = shown.find(({ x }) => x === 200)?.strength ?? 0;
+      shown = easeCrests(shown, wanted, [stretch(() => 40)], 100);
+      const left = shown.find(({ x }) => x === 201)?.strength ?? 0;
       expect(left).toBeLessThanOrEqual(last);
       expect(last - left).toBeLessThan(0.2);
       last = left;
@@ -52,7 +52,14 @@ describe('the creases of lying snow', () => {
   });
 
   it('move along with their hill without fading', () => {
-    const crest = (x: number): Crest => ({ x, top: 0, depth: 40, windward: 90, strength: 1 });
-    expect(easeCrests([crest(200)], [crest(203)], 100)).toEqual([crest(203)]);
+    const crest = (x: number): Crest => ({ x, top: 60, depth: 40, windward: 90, strength: 1 });
+    expect(easeCrests([crest(200)], [crest(203)], [], 100)).toEqual([crest(203)]);
+  });
+
+  it('stay on the snow while they fade, however much has fallen since', () => {
+    const old: Crest = { x: 201, top: 60, depth: 40, windward: 90, strength: 1 };
+    const [left] = easeCrests([old], [], [stretch(() => 65)], 100);
+    expect(left).toMatchObject({ x: 201, top: 35, depth: 65 });
+    expect(easeCrests([old], [], [], 100)).toEqual([]); // the snow is gone
   });
 });

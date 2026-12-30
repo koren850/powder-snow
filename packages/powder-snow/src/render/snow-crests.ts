@@ -51,10 +51,16 @@ export function crestsOf(run: readonly SnowPoint[]): Crest[] {
 }
 
 /**
- * The creases to show `ms` after `shown` was, on their way to `wanted`. The top of a broad hill can pass from one place
- * to another at once; its crease then fades out here and in there, as the whole lee of the hill would blink otherwise.
+ * The creases to show `ms` after `shown` was, on their way to `wanted`. The top of a broad hill
+ * can pass from one place to another at once; its crease then fades out here and in there, as the whole lee of the hill
+ * would blink otherwise. A crease that fades out stays on the snow: much can have fallen while the page was hidden.
  */
-export function easeCrests(shown: readonly Crest[], wanted: readonly Crest[], ms: number): Crest[] {
+export function easeCrests(
+  shown: readonly Crest[],
+  wanted: readonly Crest[],
+  runs: readonly (readonly SnowPoint[])[],
+  ms: number,
+): Crest[] {
   const like = (crest: Crest, others: readonly Crest[]) =>
     others.find(({ x, windward }) => Math.hypot(x - crest.x, windward - crest.windward) < SAME_HILL);
   const left = Math.exp(-ms / EASING); // of the way that was still to go
@@ -65,7 +71,10 @@ export function easeCrests(shown: readonly Crest[], wanted: readonly Crest[], ms
     }),
     ...shown
       .filter((crest) => crest.strength > UNSEEN && !like(crest, wanted))
-      .map((crest) => ({ ...crest, strength: crest.strength * left })),
+      .flatMap((crest) => {
+        const at = runs.flat().find(({ x }) => x === crest.x);
+        return at ? [{ ...crest, top: at.top, depth: at.bottom - at.top, strength: crest.strength * left }] : [];
+      }),
   ];
 }
 
