@@ -1,5 +1,5 @@
 /** The outline of a ball: slightly irregular, and flattened underneath once it has settled. */
-import type { Ball } from '../model';
+import { HALF_WIDTH, type Ball } from '../model';
 
 const OUTLINE_POINTS = 40;
 
@@ -25,8 +25,11 @@ export function traceBall(path: Path2D, seed: number, radius: number): void {
 
 /**
  * How far below its centre the ball is cut off, as a share of its radius; 2 means not at all. The physics keeps how
- * flat a ball has settled, so that the drawing ends exactly where the ball touches what holds it.
+ * flat a ball has settled, so that the drawing ends exactly where the ball touches what holds it. A stack that tips
+ * goes up on one end of its flat: the ball is then cut level with that end, so that it looks round above the ground.
  */
 export function flatLine(ball: Ball): number {
-  return ball.flat > 0 ? 1 - ball.flat : 2;
+  if (!(ball.flat > 0)) return 2;
+  const tilt = Math.abs(ball.flatTurn);
+  return (1 - ball.flat) * Math.cos(tilt) + HALF_WIDTH * Math.sin(tilt);
 }

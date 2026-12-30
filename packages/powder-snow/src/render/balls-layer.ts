@@ -12,7 +12,6 @@ import type { Theme } from './theme';
 import { uprightOf, Wardrobe, type Worn } from './worn';
 
 const OVERLAP = 0.5; // px that a flat foot is drawn into what holds it: edge to edge, a dark line showed between them
-const TILT_SEEN = 0.03; // rad of rocking under which the flat is drawn level
 
 /** Where the ball is between its last two steps. */
 function between(ball: Ball, alpha: number): { x: number; y: number; angle: number } {
@@ -59,21 +58,6 @@ export function createBallPainter(): {
   ): void {
     const { x, y, angle } = between(ball, alpha);
     const sprite = sprites!.spriteFor(ball, angle, ratio, settings.shading);
-    // A stack that rocks takes the flat under it along: the cut turns about the ball's middle.
-    const tilted = Math.abs(ball.flatTurn) > TILT_SEEN && ball.flat > 0;
-    if (tilted) {
-      context.save();
-      context.translate(x, y);
-      context.rotate(ball.flatTurn);
-      const below = flatLine(ball) * ball.radius;
-      const clip = new Path2D();
-      clip.rect(-sprite.half, -sprite.half, 2 * sprite.half, sprite.half + below);
-      context.clip(clip);
-      context.rotate(-ball.flatTurn);
-      context.drawImage(sprite.canvas, -sprite.half, -sprite.half, 2 * sprite.half, 2 * sprite.half);
-      context.restore();
-      return;
-    }
     // Cutting the picture off below is what makes a resting ball flat.
     const shown = Math.min(1, (sprite.half + flatLine(ball) * ball.radius + OVERLAP) / (2 * sprite.half));
     const size = 2 * sprite.half;

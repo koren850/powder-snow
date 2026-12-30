@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Lying snow no longer blinks brighter when the top of a hill moves: the crease behind it fades out and in.
+- The bottom ball of a snowman that falls over stays round, and no longer shows its flat underside as a straight cut.
+- Snow that holds together, as in `wet-snow` and `realistic`, rounds over to its ends without a small ledge.
+- Grains that leap off a slide no longer leave a narrow bite in the slope.
+
 ## 0.1.1 (29 December 2026)
 
 - Scrolling a page with snow no longer counts as a layout shift.

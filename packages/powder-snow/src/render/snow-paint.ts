@@ -1,4 +1,5 @@
 /** Paints one stretch of lying snow: the fill, its shade and fine grain. No outlines. */
+import type { Crest } from './snow-crests';
 import type { SnowPoint } from './snow-shape';
 import { GRAIN_TILE } from './textures';
 import type { Theme } from './theme';
@@ -80,7 +81,8 @@ export interface SnowBrush {
   theme: Theme;
   grain: HTMLCanvasElement; // a tile of it
   shading: number; // the setting
-  light: (context: CanvasRenderingContext2D, runs: readonly SnowPoint[][]) => void; // what the shape itself shades
+  // What the shape itself shades.
+  light: (context: CanvasRenderingContext2D, runs: readonly SnowPoint[][], crests: readonly Crest[]) => void;
 }
 
 /** The stretches of snow on one surface, and their outlines ready to draw. */
@@ -121,6 +123,7 @@ export function paintMovedSnow(
   brush: SnowBrush,
   picture: { canvas: CanvasImageSource; x: number; y: number; width: number; height: number; unlit: boolean },
   moved: 'none' | 'little' | 'far',
+  crests: readonly Crest[],
 ): void {
   const whole = outlines.length === 1 ? outlines[0]! : new Path2D();
   if (outlines.length > 1) for (const path of outlines) whole.addPath(path);
@@ -136,7 +139,7 @@ export function paintMovedSnow(
   if (picture.unlit) {
     // The clip is enough to keep the light on the snow, and without a graphics chip this mode is much cheaper.
     context.globalCompositeOperation = 'source-over';
-    brush.light(context, runs);
+    brush.light(context, runs, crests);
   }
   context.restore();
 }
@@ -204,6 +207,7 @@ export function paintSnow(
   { runs, outlines }: SnowShape,
   brush: SnowBrush,
   unlit: boolean,
+  crests: readonly Crest[],
 ): void {
   const { theme, shading } = brush;
   context.fillStyle = theme.snow;
@@ -226,7 +230,7 @@ export function paintSnow(
     }
   }
   for (const run of runs) drawDents(context, run, shading);
-  if (!unlit) brush.light(context, runs);
+  if (!unlit) brush.light(context, runs, crests);
   context.globalAlpha = Math.min(1, shading);
   stampGrain(context, runs, brush.grain);
   context.restore();

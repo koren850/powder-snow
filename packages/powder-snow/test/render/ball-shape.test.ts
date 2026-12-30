@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Ball } from '../../src/model';
 import { flatLine, outlineScale } from '../../src/render/ball-shape';
 
-const ball = (flat: number) => ({ flat }) as unknown as Ball;
+const ball = (flat: number, flatTurn = 0) => ({ flat, flatTurn }) as unknown as Ball;
 
 describe('the shape of a ball', () => {
   it('is slightly irregular, never more than 5 % from round', () => {
@@ -20,5 +20,14 @@ describe('the shape of a ball', () => {
     // Beyond the irregular outline, so nothing is cut.
     expect(flatLine(ball(0))).toBeGreaterThan(1.05);
     expect(flatLine({} as Ball)).toBeGreaterThan(1.05);
+  });
+
+  it('is cut level with the ground, and hardly at all, while a stack tips over on the end of its flat', () => {
+    // The end of the flat is half a radius out and 0.86 down; turned about the centre, this is how low it is.
+    for (const turn of [0.1, 0.3, 0.6, 1]) {
+      expect(flatLine(ball(0.14, turn))).toBeCloseTo(0.86 * Math.cos(turn) + 0.5 * Math.sin(turn));
+      expect(flatLine(ball(0.14, -turn))).toBeCloseTo(flatLine(ball(0.14, turn)));
+    }
+    expect(flatLine(ball(0.14, 0.52))).toBeGreaterThan(0.98);
   });
 });

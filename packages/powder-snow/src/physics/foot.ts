@@ -6,14 +6,13 @@
  */
 import { roundedTop } from '../geometry';
 import { clamp } from '../math';
-import { CELL, GRAVITY, type Ball, type Bond, type Scene, type Settings, type Surface } from '../model';
+import { CELL, GRAVITY, HALF_WIDTH, type Ball, type Bond, type Scene, type Settings, type Surface } from '../model';
 import { supportAt } from '../snow/around-balls';
 import type { SettledBall } from './ball';
 import { FLATTEN_RATE, sinkOf, soleOf } from './shape';
 import { carriedBy, joinedWith, weigh } from './stack';
 import { surfaceById } from './under-ball';
 
-const HALF_WIDTH = 0.5; // of the radius: the flat that a loaded ball settles to (rest.ts) is this wide each way
 // How many times stiffer the two points are against tipping than the weight above them is in tipping. Snow holding a
 // snowman is that much to spare, and it makes one of the default size rock a little over twice a second.
 const STIFFNESS_MARGIN = 7;

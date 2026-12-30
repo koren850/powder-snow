@@ -52,6 +52,7 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   const fade = Math.min(1, depth / FULL_WAVE_DEPTH);
   // The ground is the bottom of the page, where a waving edge would only show gaps.
   const wave = kind === 'ground' ? 0 : WAVE * noise(seed, x / WAVE_LENGTH);
+  const sag = (SEAT + wave) * fade;
   const base = field.base[index]!;
   const curve = base <= OVER_A_CORNER ? base : lowestHold(field, index);
   // A full loaf of frozen snow ends level with the corner; hanging as low as the corner does, its lip would be a knob.
@@ -64,7 +65,7 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   // Only snow pressed by a ball is dented; a pushed heap is dense, but nothing has stood on it.
   const dent = field.yields > 0 ? Math.min(field.packed[index]!, field.firm[index]!) * field.give : 0;
   const blunt = field.hold > 0 ? Number(index >= INSIDE && index < field.columns - INSIDE) : cap;
-  return { column: index, x, top: base - smoothed, bottom: under + (SEAT + wave) * fade, dent, depth: smoothed, blunt };
+  return { column: index, x, top: base - smoothed, bottom: under + sag, dent, depth: smoothed + sag, blunt };
 }
 
 /**

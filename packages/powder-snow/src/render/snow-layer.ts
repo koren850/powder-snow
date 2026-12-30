@@ -5,7 +5,7 @@
  */
 import { columnHeights, heightOf, isHollow, ownHeight } from '../geometry';
 import type { Settings, SnowField, Surface } from '../model';
-import { drawCrests } from './snow-crests';
+import { crestsOf, drawCrests, easeCrests, type Crest } from './snow-crests';
 import { createSnowLight } from './snow-light';
 import { paintMovedSnow, paintSnow, shapeOf, strokeRim, type SnowBrush, type SnowShape } from './snow-paint';
 import { frontsOf, type Fronts } from './snow-front';
@@ -36,6 +36,8 @@ interface Picture {
   height: number;
   paintedAt: number; // ms
   unlit: boolean; // the light on the slopes is drawn live, as the snow moves fast enough for a painted one to lag
+  crests: readonly Crest[]; // the creases as painted,
+  easing: boolean; // which are still on their way to where the hills have them
   heights: Float64Array; // of the snow as painted
   shape: SnowShape;
   still: HTMLCanvasElement; // the snow as it is shown while it lies still, for a plain copy
@@ -92,7 +94,7 @@ function keyOf({ width, radius, field }: Surface, ratio: number): string {
 
 /** Whether the picture must be painted again, now or later. */
 function isOutdated({ field, picture, moved }: Shown): boolean {
-  return moved > REPAINT_FROM || (picture!.unlit && !field.awake);
+  return moved > REPAINT_FROM || picture!.easing || (picture!.unlit && !field.awake);
 }
 
 function isDue(shown: Shown): boolean {
@@ -112,6 +114,11 @@ function nextInTurn(seen: readonly Shown[]): Shown | undefined {
     if (!next || shown.picture.paintedAt < next.picture!.paintedAt) next = shown;
   }
   return next;
+}
+
+/** The creases a little after the picture was painted; however late it is, no more than one repaint further. */
+function crestsNow({ crests, paintedAt }: Picture, wanted: readonly Crest[]): Crest[] {
+  return easeCrests(crests, wanted, Math.min(CALM_INTERVAL, performance.now() - paintedAt));
 }
 
 export function createSnowPainter(): {
@@ -138,15 +145,15 @@ export function createSnowPainter(): {
       theme,
       shading,
       grain: createGrain(theme.shade),
-      light(context, runs) {
+      light(context, runs, crests) {
         lightSlopes(context, runs);
-        drawCrests(context, runs, theme, shading);
+        drawCrests(context, crests, theme, shading);
       },
     };
     return brush;
   }
 
-  function paint({ surface, field, moved }: Shown, using: SnowBrush, ratio: number): Picture | undefined {
+  function paint({ surface, field, moved, picture }: Shown, using: SnowBrush, ratio: number): Picture | undefined {
     const runs = snowRuns(field, surface.id, surface.kind);
     const bounds = boundsOf(runs);
     if (!bounds) return undefined;
@@ -160,7 +167,9 @@ export function createSnowPainter(): {
     context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
     const shape = shapeOf(runs);
     const unlit = field.awake && using.shading > 0 && moved > LIGHT_HOLDS;
-    paintSnow(context, shape, using, unlit);
+    const wanted = runs.flatMap(crestsOf);
+    const crests = picture ? crestsNow(picture, wanted) : wanted;
+    paintSnow(context, shape, using, unlit, crests);
     return {
       canvas,
       x,
@@ -169,6 +178,8 @@ export function createSnowPainter(): {
       height: canvas.height / ratio,
       paintedAt: performance.now(),
       unlit,
+      crests,
+      easing: crests.some(({ strength }, i) => strength !== wanted[i]?.strength),
       heights: columnHeights(field),
       shape,
       still: pictures.get(surface.id)?.still ?? createCanvas(1, 1),
@@ -220,7 +231,8 @@ export function createSnowPainter(): {
   ): void {
     const shape = moved > 0 ? shapeOf(snowRuns(field, surface.id, surface.kind)) : picture.shape;
     const distance = moved === 0 ? 'none' : moved > REPAINT_FROM ? 'far' : 'little';
-    paintMovedSnow(context, shape, using, picture, distance);
+    const crests = picture.unlit ? crestsNow(picture, shape.runs.flatMap(crestsOf)) : [];
+    paintMovedSnow(context, shape, using, picture, distance, crests);
     strokeRim(context, shape, using.theme);
   }
 

@@ -2,6 +2,7 @@
 import type { Settings } from './settings/definitions';
 
 export const CELL = 3; // px per snow column: fine enough for a footprint, cheap enough for a wide page
+export const HALF_WIDTH = 0.5; // of the radius: the flat that a loaded ball settles to (rest.ts) is this wide each way
 export const STEP = 1 / 60; // seconds per simulation step, the same on every screen
 export const GRAVITY = 1500; // px/s² at gravity 1; a dropped ball was measured at 1490
 export const SHAKEN = 1e-3; // px/s in `SnowField.flow`: something has just touched this resting edge
