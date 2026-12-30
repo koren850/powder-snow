@@ -158,9 +158,12 @@ and moving elements, those with a running animation too, are read every frame. A
 
 - **Move:** every ball resting on that surface, and every ball resting or bonded on those, moves by the same amount. Its
   speed does not change. Surfaces have no speed in the physics, so a layout jump never flings or breaks anything.
-- **A side that comes at a ball** pushes it along, a stack in one piece, and leaves it at most 200 px/s
-  (`physics/shove.ts`). An element of the window, `fixed` or `sticky`, instead passes over the balls of a page that
-  scrolls: they are behind it until they are clear of it, or a sticky header would knock down every snowman.
+- **An element that comes at a ball**, or a ball that is carried at one, meet once all of a reading of the page has
+  moved, so that nothing meets on a page that scrolls (`physics/shove.ts`). What counts is how the two have moved
+  against each other, however far. A side pushes the ball along, a stack in one piece and what is in its way too, and
+  leaves it at most 200 px/s. A top takes it up onto its snow. An underside passes over a ball that lies on another
+  element: the ball, and all that is frozen to it, is behind it until the whole stack is clear of it. An element of the window, `fixed` or `sticky`, passes over all
+  the balls of a page that scrolls in the same way, or a sticky header would knock down every snowman.
 - **Any other overlap after a move:** the ball is eased out at no more than 120 px/s and cannot break from it.
 - **Width change:** the snow that balls lie in keeps its place, counted from the left end as the balls are, and only
   what is right of it is resampled by fraction of width. The total area is unchanged: the snow gets deeper or thinner
@@ -744,7 +747,9 @@ pointer over such a dialog does not plough what lies under it.
   or leaves it by more than `2 r` up or down. A loose ball that the pointer comes against from the side is rolled along
   the same way, and is never struck, however quick the pointer: one that comes from above, or is on the ball already, is
   a hand that wants to take it. So is one that has not come 45 px straight sideways first, as when it draws circles
-  round the ball, unless it swipes at over 900 px/s. A press within `4 + r` px of a ball takes it. With `pickup` 0 no ball forms.
+  round the ball, unless it swipes at over 900 px/s. One that
+  is past the ball before it was ever beside it knocks it aside at 55 px/s. A press within `4 + r` px of a ball takes
+  it. With `pickup` 0 no ball forms.
 - **Leaning on a stack:** at most 600 px/s, no bounce, and only sideways when the ball is resting on something. The
   pointer is followed through the substeps, so that a fast one does not jump over a ball. A stack only leans away from a push, wherever it is touched: the push has, at most, the turning that would lift
   one end of its foot. It falls to a swipe: a pointer that enters one of its balls and leaves the other side within 0.1

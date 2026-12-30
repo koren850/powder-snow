@@ -20,12 +20,14 @@ const LANDING_SPREAD = 6; // px to each side, so a crumb leaves a low patch and 
 const CLEAR = 0.01; // px off a side that a crumb is put out at: rounded, right at it could be inside again
 const INTO_A_FACE = 6; // px below the top of the snow it meets: it came from the side, not from above
 const WALL_SCATTER = 0.2; // of its speed into a side of the page that a crumb leaves with along it, at most
+const SIDE_REBOUND = 0.2; // of its speed into the side of an element that a crumb comes off it with, at most
 const ROUND_A_BALL = 45; // px to each side, past what the largest ball covers
 const STILL_AT_A_FACE = 24; // px in front of a side that the wind blows against, where the air is held up
+const SLIDE_SPREAD = 0.45; // of SLIDE_SPEED, by which some crumbs slide more slowly
 const NO_ROOM = 4; // px between an element and the bottom of the page in which no crumb can lie
 const HOP_COUNTS = 0.2; // of a turn: so many hops that a crumb which finds no room among balls has long left a normal heap
 const HOP_SPEED = 60; // px/s upwards when a crumb finds no room where it came down
-const SLIDE_SPEED = 60; // px/s; crumbs slide off things that hold no snow
+const SLIDE_SPEED = 100; // px/s; crumbs slide off things that hold no snow at this or less
 const MOST_TURNS = 5; // times that what stands beside a bare element may turn a crumb back on it, before it is given up
 const BALL_DRAG = 0.6; // share of its speed along a ball that a crumb keeps on striking it: snow on snow grips
 const BALL_REBOUND = 0.3; // of the speed into it: a small splash back, far from a bounce
@@ -228,7 +230,8 @@ function touch(
   const wasOnTop = fromAbove && fromY > face - 1 && grains.vy[i]! < 2.5 * GRAVITY * settings.gravity * STEP;
   if (!wasOnTop && (fromX <= surface.x || fromX >= surface.x + surface.width)) {
     grains.x[i] = fromX <= surface.x ? surface.x - CLEAR : surface.x + surface.width + CLEAR; // it flew into a side
-    grains.vx[i] = 0;
+    // Stopped dead, all that struck it would come down it as one straight line.
+    grains.vx[i] = -SIDE_REBOUND * grains.vx[i]! * chanceOf(grains.area[i]!);
   } else if (fromAbove) {
     slideOff(grains, i, surface, face, wasOnTop);
   } else if (fromY >= surface.y + surface.height) {
@@ -258,7 +261,8 @@ function slideOff(grains: Grains, i: number, surface: Surface, face: number, was
   const way = stopped ? -nearer : wasOnTop ? Math.sign(speed) : nearer;
   grains.y[i] = face;
   grains.vy[i] = 0;
-  grains.vx[i] = way * SLIDE_SPEED;
+  // Each at a pace of its own, or they would drop off the end one after another down the same line.
+  grains.vx[i] = way * SLIDE_SPEED * (1 - SLIDE_SPREAD * chanceOf(grains.area[i]!));
 }
 
 function outsideOne(surface: Surface, x: number, y: number): { x: number; y: number; below: boolean } {

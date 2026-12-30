@@ -25,12 +25,13 @@ import { crushSnow } from './crush';
 import { dragFoot, prepareFoot, pushOnStack, solveFoot, updateFeet } from './foot';
 import { stampBalls } from './footprint';
 import { applyGravityAndAir, limitSpeed } from './forces';
-import { applyGrip, applyPusher, type Point } from './hand-forces';
+import { applyGrip, applyPusher, strike, type Point } from './hand-forces';
 import { Joints } from './joints';
 import { keepInside } from './keep-inside';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
 import { byHeight } from './shape';
+import { comeOut } from './shove';
 import { findSqueezed } from './squeezed';
 import { joinedWith } from './stack';
 import { Touching } from './touching';
@@ -170,15 +171,17 @@ export class BallSet {
     this.crumbleAway(ball, null, reason, events);
   }
 
-  /** Moves everything resting on a surface along with it, without giving it any speed. */
-  carry(surfaceId: number, dx: number, dy: number): void {
-    for (const ball of this.restingOn(surfaceId)) {
+  /** Moves everything resting on a surface along with it, without giving it any speed, and returns it. */
+  carry(surfaceId: number, dx: number, dy: number): ReadonlySet<Ball> {
+    const resting = this.restingOn(surfaceId);
+    for (const ball of resting) {
       ball.x += dx;
       ball.y += dy;
       ball.previousX += dx;
       ball.previousY += dy;
       (ball as SettledBall).restLine += dy;
     }
+    return resting;
   }
 
   /**
@@ -254,6 +257,7 @@ export class BallSet {
     const { scene, air, settings, events } = around;
     if (this.mayBeOutside) keepInside(this.list, this.bonds, scene.width);
     this.mayBeOutside = false;
+    comeOut(this.list, this.bonds, scene.surfaces);
     if (settings.stickiness <= 0) this.letGo();
     wakeDisturbed(this.list, scene, air, settings);
     for (const ball of this.list) {
@@ -330,6 +334,8 @@ export class BallSet {
     const stacked = this.list.filter((ball) => this.isJoined(ball));
     const mostOn = (ball: Ball, into: number) => into * pushOnStack(ball, this.bonds, settings);
     applyPusher(stacked, mostOn, this.pusher, this.pusherTrail, along, h);
+    const alone = this.list.filter((ball) => !stacked.includes(ball));
+    strike(alone, this.pusher, this.pusherTrail);
     this.wakePushed();
   }
 

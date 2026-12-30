@@ -23,6 +23,12 @@
 - A rolling ball is no longer drawn with a slice missing beside a buried one, resting snow no longer twitches as it
   grows, and no bare line shows under the ground of an element that ends in the middle of a pixel.
 - Snowmen that are added while the snow is paused have their faces at once. Loose balls have none where nothing sticks.
+- A box that is dragged over another no longer buries the balls that lie there in its snow: it takes them up. One that
+  carries balls takes them along behind the other, where they used to hang in it and burst, and a snowman stays whole.
+- A box that comes at several balls pushes them side by side, and no longer presses them into one another.
+- A swipe that is past a ball in one step knocks it aside a little. It used to go right through it.
+- A ball beside the end of an element is no longer drawn cut in half.
+- Crumbs that strike the side of an element, or slide off a bare one, scatter and no longer fall in a straight line.
 - A press on snow leaves a text field that had the focus, as a press on the page does.
 
 ## 0.1.1 (29 December 2026)

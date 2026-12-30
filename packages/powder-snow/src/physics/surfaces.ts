@@ -3,8 +3,10 @@ import { roundedTop } from '../geometry';
 import {
   CELL,
   GRAIN,
+  type Ball,
   type Grains,
   type Ledger,
+  type Rect,
   type Scene,
   type Settings,
   type Spill,
@@ -18,7 +20,7 @@ import { layoutField } from '../snow/resize';
 import { sink } from '../snow/sink';
 import { emitGrain } from './air/grain-store';
 import type { BallSet } from './balls';
-import { shove, slipBehind } from './shove';
+import { meetElement, slipBehind } from './shove';
 import { surfaceById } from './under-ball';
 
 const GROUND_ID = 0;
@@ -84,13 +86,14 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
   const opening: Surface[] = [];
   const shown: Surface[] = [];
   const resized: Surface[] = [];
+  const moves: Moves = { before: new Map(), carried: new Map() };
   for (const spec of specs) {
     const surface = surfaceById(scene, spec.id);
     if (surface) {
       if (isOpening(surface, spec, world.age)) opening.push(surface);
       if (spec.active && !surface.active) shown.push(surface);
       if (spec.width !== surface.width) resized.push(surface);
-      moveSurface(world, surface, spec);
+      moveSurface(world, surface, spec, moves);
     } else {
       const field = spec.kind === 'surface' ? createField(spec.width, spec.radius) : null;
       const fresh: Surface = { ...spec, field };
@@ -99,6 +102,7 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
       if (fresh.active) world.balls.wakeAll(); // it may have appeared over some
     }
   }
+  meetMoved(world, moves);
   refreshCapacity(world);
   for (const surface of resized) world.ledger.lost += sink(surface, Infinity);
   for (const surface of opening) {
@@ -128,7 +132,35 @@ export function refreshCapacity(world: SurfaceWorld): void {
   }
 }
 
-function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): void {
+/** What one reading of the page has moved. */
+interface Moves {
+  before: Map<Surface, Rect>; // where each element that moved or changed its size was
+  carried: Map<Ball, Surface>; // the element that has taken a ball along
+}
+
+/**
+ * Lets the balls meet the elements that have come at them, or at which they were carried. Only once all have moved: on
+ * a page that scrolls, everything moves and nothing meets.
+ */
+function meetMoved({ balls, scene }: SurfaceWorld, { before, carried }: Moves): void {
+  if (before.size === 0) return;
+  for (const carrier of [undefined, ...new Set(carried.values())]) {
+    const from = carrier && before.get(carrier);
+    const dx = from ? carrier.x - from.x : 0;
+    const dy = from ? carrier.y - from.y : 0;
+    const group = balls.list.filter((ball) => carried.get(ball) === carrier);
+    for (const surface of group.length > 0 ? scene.surfaces : []) {
+      if (!surface.active || surface.kind === 'ground') continue;
+      const { x, y, width, height } = before.get(surface) ?? surface;
+      const seen = { x: x + dx, y: y + dy, width, height };
+      if (seen.x === surface.x && seen.y === surface.y && width === surface.width && height === surface.height)
+        continue;
+      meetElement(surface, seen, group, balls.list, balls.bonds, scene);
+    }
+  }
+}
+
+function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec, moves: Moves): void {
   // A hidden element keeps its last shape, its snow and the balls on it until it returns.
   if (!spec.active) {
     if (surface.active) {
@@ -142,7 +174,11 @@ function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): 
   world.balls.show(surface.id);
   const moved = spec.x !== surface.x || spec.y !== surface.y;
   const resized = spec.width !== surface.width || spec.radius !== surface.radius;
-  if (moved) world.balls.carry(surface.id, spec.x - surface.x, spec.y - surface.y);
+  if (moved) {
+    for (const ball of world.balls.carry(surface.id, spec.x - surface.x, spec.y - surface.y)) {
+      moves.carried.set(ball, surface);
+    }
+  }
   if (moved || resized || spec.height !== surface.height || !surface.active) world.balls.wakeAll();
 
   if (surface.field && spec.kind === 'solid') dropField(world, surface);
@@ -150,8 +186,7 @@ function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): 
   const before = { ...surface };
   Object.assign(surface, { x, y, width, height, radius, kind, active });
   if (moved && spec.pinned) slipBehind(surface, world.balls.list);
-  else if (before.active && (moved || resized))
-    shove(surface, before, world.balls.list, world.balls.bonds, world.scene);
+  else if (before.active && (moved || resized)) moves.before.set(surface, before);
   if (kind === 'surface' && !surface.field) surface.field = createField(width, radius);
   else if (resized && surface.field) {
     const times = layoutField(surface.field, width, radius);

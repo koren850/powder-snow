@@ -17,7 +17,7 @@ import { sprayGrains } from '../physics/air/grains';
 import { piecesFor, split, sum, throwRubble, type Thrown } from '../physics/air/rubble';
 import type { Wind } from '../physics/air/wind';
 import type { BallSet } from '../physics/balls';
-import { trailTime } from '../physics/hand-forces';
+import { SWIPE_PACE, trailTime } from '../physics/hand-forces';
 import { plough } from '../snow/plough';
 import { endStroke } from '../snow/stroke';
 import { gather, scoop, snowAt, SNOW_REACH } from './snow-grab';
@@ -26,7 +26,6 @@ const PLOUGH_RADIUS = 9; // px at ploughSize 1: about the tip of a mouse arrow
 const BALL_REACH = 4; // px of forgiveness around a ball's outline
 // A slow sweep through snow rolls it up into a ball, and a quick one only pushes it.
 const ROLL_PACE = 450; // px/s, the quickest sweep that rolls a ball up
-const SWIPE_PACE = 900; // px/s from which a sweep takes a ball along at once
 const PACE_SHARE = 0.2; // of the difference that the pace takes up in a step: pointer events come unevenly
 const ROLL_START = 45; // px of slow sweeping before a ball forms
 const ROLL_GAP = 3; // px from the pointer to the ball that it rolls

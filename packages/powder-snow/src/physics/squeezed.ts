@@ -2,7 +2,6 @@
 import { closestOnRounded } from '../geometry';
 import type { Scene } from '../model';
 import type { SettledBall } from './ball';
-import { isBehind } from './shove';
 
 const DEEP = { px: 3, share: 0.3 }; // of its radius, that a ball is inside an element before it counts as caught
 const GIVES_AFTER = 0.25; // s; one that is only pushed aside is out sooner
@@ -25,7 +24,7 @@ function isCaught(ball: SettledBall, scene: Scene): boolean {
   const { x, y, radius } = ball;
   const deep = Math.max(DEEP.px, DEEP.share * radius);
   return scene.surfaces.some((surface) => {
-    if (!surface.active || isBehind(ball, surface)) return false;
+    if (!surface.active || ball.behind === surface.id) return false;
     if (surface.kind === 'ground') return y > surface.y; // pressed into the bottom of the page
     // Most elements are nowhere near, which is cheap to tell.
     if (x + radius < surface.x || x - radius > surface.x + surface.width) return false;

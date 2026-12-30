@@ -3,7 +3,6 @@ import { closestOnRounded } from '../geometry';
 import { GRAVITY, type Ball, type Scene, type Settings, type Surface } from '../model';
 import type { SettledBall } from './ball';
 import { isTopHeavy, soleOf, SUPPORTING_NORMAL, TOUCHING } from './shape';
-import { isBehind } from './shove';
 import { findSnowPoints } from './snow-contacts';
 import { separatingSpeed, type Contact } from './solver';
 
@@ -182,7 +181,7 @@ function isResting(ball: Ball): boolean {
 
 function findWorldContacts(ball: Ball, scene: Scene, list: ContactList): void {
   for (const surface of scene.surfaces) {
-    if (!surface.active || !isNear(ball, surface) || isBehind(ball as SettledBall, surface)) continue;
+    if (!surface.active || !isNear(ball, surface) || (ball as SettledBall).behind === surface.id) continue;
     // A held ball takes the snow inside it instead, so nothing soft fights the hand.
     const isPastEnd = ball.x < surface.x || ball.x > surface.x + surface.width;
     if (!ball.held) {

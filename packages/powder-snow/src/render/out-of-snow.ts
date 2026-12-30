@@ -68,11 +68,16 @@ function openAbove(ball: Ball, surface: Surface, heights: Float64Array): Path2D 
   for (let column = first; column <= last; column++) edges.push(edgeOf(surface, heights, column));
   for (let i = 1; i < edges.length; i++) edges[i] = Math.max(edges[i]!, edges[i - 1]! - STEEPEST);
   for (let i = edges.length - 2; i >= 0; i--) edges[i] = Math.max(edges[i]!, edges[i + 1]! - STEEPEST);
-  open.lineTo(ball.x - reach, edges[0]!);
+  // Past the ends of the snow nothing is in front of the ball.
+  const left = surface.x + field.start;
+  const right = left + field.columns * CELL;
+  open.lineTo(ball.x - reach, left > ball.x - reach ? ball.y + reach : edges[0]!);
+  if (left > ball.x - reach) open.lineTo(left, ball.y + reach);
   edges.forEach((edge, index) =>
     open.lineTo(surface.x + field.start + (first + index + 0.5) * CELL, Math.min(ball.y + reach, edge)),
   );
-  open.lineTo(ball.x + reach, edges.at(-1)!);
+  if (right < ball.x + reach) open.lineTo(right, ball.y + reach);
+  open.lineTo(ball.x + reach, right < ball.x + reach ? ball.y + reach : edges.at(-1)!);
   open.lineTo(ball.x + reach, ball.y - reach);
   return open;
 }

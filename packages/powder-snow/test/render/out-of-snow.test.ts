@@ -68,3 +68,17 @@ it('cuts no steep slit into a ball beside a cliff of snow', () => {
   const cut = outline.filter(([x]) => Math.abs(x - SMALL.x) < 2.5 * SMALL.radius).slice(2, -2);
   for (let i = 1; i < cut.length; i++) expect(Math.abs(cut[i]![1] - cut[i - 1]![1])).toBeLessThanOrEqual(8.01);
 });
+
+it('cuts nothing off a ball beside the end of an element, where there is no snow before it', () => {
+  const ball = createBall(1, 306, 500, areaForRadius(14), 0, 0, 0.5);
+  const field = createField(300, 40);
+  field.depth.fill(4);
+  field.ceiling.fill(0, -6);
+  const element = { x: 0, y: 470, width: 300, height: 80, radius: 40 };
+  const surface: Surface = { ...element, id: 1, kind: 'surface', active: true, field };
+  outOfSnow(ball, frontsOf([surface]));
+  const beside = outline.filter(([x]) => x > 300 + 6 && x < ball.x + ball.radius);
+  const under = outline.filter(([x, y]) => x >= ball.x + ball.radius && y > ball.y);
+  expect(beside.every(([, y]) => y > ball.y + ball.radius)).toBe(true);
+  expect(under.every(([, y]) => y > ball.y + ball.radius)).toBe(true);
+});
