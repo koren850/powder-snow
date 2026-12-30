@@ -30,7 +30,7 @@ export function pushAlong(
 ): Map<Ball, number> {
   const moved = new Map<Ball, number>();
   for (const ball of still) moved.set(ball, 0);
-  if (balls.every((ball) => past(ball) <= 0)) return moved;
+  if (moved.size === 0 && balls.every((ball) => past(ball) <= 0)) return moved;
   const hindmost = (stack: readonly Ball[]) => Math.min(...stack.map((ball) => way * ball[axis] - ball.radius));
   for (const stack of findStacks(balls, bonds).sort((one, other) => hindmost(one) - hindmost(other))) {
     const room =

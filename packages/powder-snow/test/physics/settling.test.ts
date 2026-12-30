@@ -43,8 +43,8 @@ describe('two balls crushed at once', () => {
       const world = makeWorld({ growth: 0, stickiness: 0 });
       ball(world, 200, 885, 14);
       ball(world, 200, 885 - 24, 10);
-      // A card comes down over both, and they begin to stick just before they give way.
-      const card = { id: 1, x: 0, y: 600, width: 400, height: 300, radius: 0, active: true };
+      // A card appears over both, and they begin to stick just before they give way.
+      const card = { id: 9, x: 0, y: 600, width: 400, height: 300, radius: 0, active: true };
       world.setSurfaces([{ ...card, kind: 'solid' }]);
       run(world, wait * STEP);
       world.setSettings({ ...world.settings, stickiness: 1 });

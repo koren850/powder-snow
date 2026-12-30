@@ -150,6 +150,63 @@ describe('a box that comes at several balls', () => {
   });
 });
 
+describe('balls with nowhere to go', () => {
+  /** The nearest that two balls come while the box is dragged. */
+  function closestDuring(world: World, box: SurfaceSpec, x: number, steps: number): number {
+    let least = Infinity;
+    const from = box.x;
+    for (let step = 1; step <= steps; step++) {
+      drag(world, [box], box, from + ((x - from) * step) / steps, box.y, STEP);
+      least = Math.min(least, closest(world));
+    }
+    return least;
+  }
+
+  it.each([1, 3])('are passed over by a box that presses %i of them against the side of the page', (count) => {
+    const box = { ...SLAB, x: 100, y: 780 };
+    const world = twoBoxes(box);
+    const { width } = world.scene;
+    if (count === 1) world.addSnowman(width - 60, 0, 3, 1);
+    else for (let i = 0; i < count; i++) world.addBall(width - 50 - 34 * i, 0, 14, 0, 0);
+    run(world, 2);
+    const before = world.balls.list.length;
+    expect(closestDuring(world, box, width - box.width, 12)).toBeGreaterThan(0.6);
+    run(world, 1);
+    expect(world.balls.list).toHaveLength(before);
+  });
+
+  it('are pushed along by a ball that a box carries at them', () => {
+    const box = { ...LOWER };
+    const world = twoBoxes(box);
+    put(world, 680, box);
+    run(world, 2);
+    const carried = world.balls.list[0]!;
+    world.addSnowman(900, 0, 3, 1);
+    const stack = world.balls.list.slice(1);
+    const base = Math.max(...stack.map((ball) => ball.y));
+    for (const ball of stack) {
+      ball.y += carried.y - base;
+      ball.previousY = ball.y;
+    }
+    world.setSurfaces([{ ...box, x: 510 }]);
+    expect(closest(world)).toBeGreaterThan(0.6); // before any step could part them
+    expect(world.balls.bonds).toHaveLength(2);
+  });
+
+  it('stay whole when the page gets narrow and is laid out anew', () => {
+    const world = twoBoxes({ ...SLAB });
+    world.addSnowman(1100, 0, 3, 1);
+    run(world, 2);
+    const { height } = world.scene;
+    world.resize(364, height, true);
+    world.setSurfaces([{ ...SLAB, x: 30, width: 320, radius: 48, height: 96, y: height - 147 }]);
+    run(world, 3);
+    expect(world.balls.list).toHaveLength(3);
+    expect(world.balls.bonds).toHaveLength(2);
+    expect(closest(world)).toBeGreaterThan(0.6);
+  });
+});
+
 describe('a quick swipe', () => {
   it.each([1500, 2500, 4000])('knocks a ball on its own aside at %d px/s, but not out of reach', (speed) => {
     const world = makeWorld({ startDepth: 0, growth: 0 });

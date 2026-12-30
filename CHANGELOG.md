@@ -26,6 +26,8 @@
 - A box that is dragged over another no longer buries the balls that lie there in its snow: it takes them up. One that
   carries balls takes them along behind the other, where they used to hang in it and burst, and a snowman stays whole.
 - A box that comes at several balls pushes them side by side, and no longer presses them into one another.
+- A box that has balls against the side of the page passes over them, and a snowman keeps its head when a window that
+  gets narrow puts a box where it stands. Both used to be pressed together or broken.
 - A swipe that is past a ball in one step knocks it aside a little. It used to go right through it.
 - A ball beside the end of an element is no longer drawn cut in half.
 - Crumbs that strike the side of an element, or slide off a bare one, scatter and no longer fall in a straight line.

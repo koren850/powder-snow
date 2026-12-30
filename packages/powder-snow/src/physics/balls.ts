@@ -31,7 +31,7 @@ import { keepInside } from './keep-inside';
 import { enforceLimits, SnowmanWatch } from './limits';
 import { fallAsleep, findLinks, findSupport, settle, wake, wakeDisturbed, type Link } from './rest';
 import { byHeight } from './shape';
-import { comeOut } from './shove';
+import { comeOut, slipUnder } from './shove';
 import { findSqueezed } from './squeezed';
 import { joinedWith } from './stack';
 import { Touching } from './touching';
@@ -255,7 +255,10 @@ export class BallSet {
   step(dt: number, around: Surroundings): void {
     this.around = around;
     const { scene, air, settings, events } = around;
-    if (this.mayBeOutside) keepInside(this.list, this.bonds, scene.width);
+    if (this.mayBeOutside) {
+      keepInside(this.list, this.bonds, scene.width);
+      slipUnder(scene.surfaces, this.list);
+    }
     this.mayBeOutside = false;
     comeOut(this.list, this.bonds, scene.surfaces);
     if (settings.stickiness <= 0) this.letGo();

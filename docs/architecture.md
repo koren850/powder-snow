@@ -164,6 +164,9 @@ and moving elements, those with a running animation too, are read every frame. A
   leaves it at most 200 px/s. A top takes it up onto its snow. An underside passes over a ball that lies on another
   element: the ball, and all that is frozen to it, is behind it until the whole stack is clear of it. An element of the window, `fixed` or `sticky`, passes over all
   the balls of a page that scrolls in the same way, or a sticky header would knock down every snowman.
+- **Where there is no way on:** an element also passes over balls that it would press against the side of the page. When
+  the page gets a new size and all is laid out anew, nothing is pushed: elements pass over the balls they land on. What
+  an element carries pushes along the loose balls that it comes at.
 - **Any other overlap after a move:** the ball is eased out at no more than 120 px/s and cannot break from it.
 - **Width change:** the snow that balls lie in keeps its place, counted from the left end as the balls are, and only
   what is right of it is resampled by fraction of width. The total area is unchanged: the snow gets deeper or thinner
@@ -968,7 +971,7 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. A change on the page, a
   scroll or a transition wakes it, and it stays awake while an element moves. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
-- **Size:** the budget is 62 kB gzipped for the script-tag file, checked in CI. It is just under that today, and the npm
+- **Size:** the budget is 62.5 kB gzipped for the script-tag file, checked in CI. It is just under that today, and the npm
   package in a bundle some 3 kB more. Comments do not count. The script-tag file has the names of internal properties
   shortened (`internal-names.js`); `E2E_FILE=script-tag npm run e2e` runs the browser tests against it. Help texts
   live only in `powder-snow/settings`, as does what else only a settings panel reads: groups, steps and units.

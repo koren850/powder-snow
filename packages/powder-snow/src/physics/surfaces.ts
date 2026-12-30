@@ -20,6 +20,7 @@ import { layoutField } from '../snow/resize';
 import { sink } from '../snow/sink';
 import { emitGrain } from './air/grain-store';
 import type { BallSet } from './balls';
+import { pushAlong } from './keep-inside';
 import { meetElement, slipBehind } from './shove';
 import { surfaceById } from './under-ball';
 
@@ -143,20 +144,27 @@ interface Moves {
  * a page that scrolls, everything moves and nothing meets.
  */
 function meetMoved({ balls, scene }: SurfaceWorld, { before, carried }: Moves): void {
-  if (before.size === 0) return;
+  // When the whole page is laid out anew, elements jump over balls instead (`slipUnder` in shove.ts).
+  if (before.size === 0 || balls.mayBeOutside) return;
+  const { list, bonds } = balls;
   for (const carrier of [undefined, ...new Set(carried.values())]) {
     const from = carrier && before.get(carrier);
     const dx = from ? carrier.x - from.x : 0;
     const dy = from ? carrier.y - from.y : 0;
-    const group = balls.list.filter((ball) => carried.get(ball) === carrier);
+    const group = list.filter((ball) => carried.get(ball) === carrier);
     for (const surface of group.length > 0 ? scene.surfaces : []) {
       if (!surface.active || surface.kind === 'ground') continue;
       const { x, y, width, height } = before.get(surface) ?? surface;
       const seen = { x: x + dx, y: y + dy, width, height };
       if (seen.x === surface.x && seen.y === surface.y && width === surface.width && height === surface.height)
         continue;
-      meetElement(surface, seen, group, balls.list, balls.bonds, scene);
+      meetElement(surface, seen, group, list, bonds, scene);
     }
+    if (!from) continue;
+    // What it carries pushes the balls that it comes at.
+    const others = list.filter((ball) => !carried.has(ball) && !ball.held);
+    const isLevel = Math.abs(dx) > Math.abs(dy);
+    pushAlong(others, bonds, isLevel ? 'x' : 'y', (isLevel ? dx : dy) < 0 ? -1 : 1, () => 0, scene.width, group);
   }
 }
 

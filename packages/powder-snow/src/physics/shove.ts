@@ -34,10 +34,22 @@ export function meetElement(
     isLevel(ball) && ball.x >= before.x + before.width ? x + width + ball.radius - ball.x : 0;
   const toLeft = (ball: Ball) => (isLevel(ball) && ball.x <= before.x ? ball.x + ball.radius - x : 0);
   for (const [way, past] of [[1, toRight] as const, [-1, toLeft] as const]) {
-    for (const [ball, by] of pushAlong(free, bonds, 'x', way, past, scene.width)) {
+    const pushed = pushAlong(free, bonds, 'x', way, past, scene.width);
+    for (const [ball, by] of pushed) {
       const speed = Math.min(FASTEST, by / STEP);
       if (ball.vx * way < speed) ball.vx = way * speed;
     }
+    // The side of the page holds some up, and they those that follow, which would all be squeezed: it passes over them.
+    const heldUp = joinedWith(
+      [...pushed.keys()].filter((ball) => (way > 0 ? scene.width - ball.x : ball.x) < ball.radius + 0.1),
+      bonds,
+    );
+    const following = free.filter((ball) => !heldUp.has(ball));
+    pushAlong(following, bonds, 'x', -way as 1 | -1, () => 0, scene.width, heldUp);
+    slipBehind(
+      surface,
+      free.filter((ball) => past(ball) > ball.radius / 4),
+    );
   }
   const isWithin = (ball: Ball) => meets.has(ball) && ball.x > x && ball.x < x + width;
   const riding = joinedWith(
@@ -58,6 +70,18 @@ export function meetElement(
 /** Puts every ball that an element of the window, such as a sticky header, comes over behind it until it is clear. */
 export function slipBehind(surface: Surface, balls: readonly SettledBall[]): void {
   for (const ball of balls) if (isOnto(ball, surface)) ball.behind = surface.id;
+}
+
+/** Puts all balls behind the elements that have come to lie over them, but for what they rest on. */
+export function slipUnder(surfaces: readonly Surface[], balls: readonly SettledBall[]): void {
+  for (const surface of surfaces) {
+    if (surface.active && surface.kind !== 'ground') {
+      slipBehind(
+        surface,
+        balls.filter((ball) => ball.support !== surface.id && !ball.held),
+      );
+    }
+  }
 }
 
 /**
