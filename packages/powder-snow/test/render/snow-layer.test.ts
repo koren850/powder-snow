@@ -12,7 +12,7 @@ const FRAME = 1000 / 60;
 /** A canvas context that records which calls were made and ignores what they draw. */
 function fakeContext(calls: string[]): CanvasRenderingContext2D {
   const known: Record<string | symbol, unknown> = {
-    getTransform: () => ({ a: 1 }),
+    getTransform: () => ({ a: 1, e: 0, f: 0 }),
     createPattern: () => ({ setTransform: () => {} }),
     createRadialGradient: () => ({ addColorStop: () => {} }),
     createLinearGradient: () => ({ addColorStop: () => {} }),
@@ -220,6 +220,25 @@ describe('the painter of lying snow', () => {
     expect(lit()).toBe(0);
     expect(painter.pending).toBe(false);
   });
+});
+
+it('puts its picture on whole pixels of the screen, wherever the element is', () => {
+  const [painter, context] = [createSnowPainter(), page()];
+  const at: number[] = [];
+  const real = context.canvas;
+  const canvas = new Proxy(real, {
+    get(target, name) {
+      if (name === 'getTransform') return () => ({ a: 2, e: 0.5, f: 0.25 });
+      if (name !== 'drawImage') return Reflect.get(target, name);
+      return (_: unknown, x: number, y: number) => at.push(x * 2, y * 2);
+    },
+  });
+  const surface = { ...box(1), x: 10.3, y: 100.7 };
+  frame(painter, { ...context, canvas }, [surface]);
+  const [x, y] = at as [number, number];
+  const offGrid = (value: number) => Math.abs(value - Math.round(value));
+  expect(offGrid(x + 2 * 10.3 + 0.5) < 1e-6 || offGrid(x + 0.5) < 1e-6).toBe(true);
+  expect(offGrid(y + 2 * 100.7 + 0.25) < 1e-6 || offGrid(y + 0.25) < 1e-6).toBe(true);
 });
 
 it('draws snow that has just run over a ball on its way from the foot of the ball to its top', () => {

@@ -327,7 +327,7 @@ Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 | ---------------------- | ------------------------------------- |
 | Calm snow, one surface | about 1.2 ms per frame                |
 | 60 balls in a blizzard | about 3.2 ms per frame (budget: 4 ms) |
-| Download, gzipped      | script tag 60 kB, bundled about 65 kB |
+| Download, gzipped      | script tag 61 kB, bundled about 66 kB |
 | Run-time dependencies  | none                                  |
 
 It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a

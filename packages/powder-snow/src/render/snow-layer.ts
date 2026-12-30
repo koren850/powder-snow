@@ -157,16 +157,22 @@ export function createSnowPainter(): {
     return brush;
   }
 
-  function paint({ surface, field, moved, picture }: Shown, using: SnowBrush, ratio: number): Picture | undefined {
+  function paint(
+    { surface, field, moved, picture }: Shown,
+    using: SnowBrush,
+    { a: ratio, e, f }: DOMMatrix,
+  ): Picture | undefined {
     const runs = snowRuns(field, surface.id, surface.kind);
     const bounds = boundsOf(runs);
     if (!bounds) return undefined;
-    const x = Math.floor(bounds.left) - PADDING;
-    const y = Math.floor(bounds.top) - PADDING;
+    // Its corner is a corner of a pixel of the screen, or its edge would blur, and twitch at each change.
+    const snap = (at: number, from: number) => (Math.floor(at * ratio + from) - from) / ratio;
+    const x = snap(bounds.left - PADDING, surface.x * ratio + e);
+    const y = snap(bounds.top - PADDING, surface.y * ratio + f);
     const canvas = pictures.get(surface.id)?.canvas ?? createCanvas(1, 1);
     // Setting a size also wipes the canvas.
-    canvas.width = Math.ceil((Math.ceil(bounds.right) + PADDING - x) * ratio);
-    canvas.height = Math.ceil((Math.ceil(bounds.bottom) + PADDING - y) * ratio);
+    canvas.width = Math.ceil((bounds.right + PADDING - x) * ratio);
+    canvas.height = Math.ceil((bounds.bottom + PADDING - y) * ratio);
     const context = canvas.getContext('2d')!;
     context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
     const shape = shapeOf(runs);
@@ -243,7 +249,8 @@ export function createSnowPainter(): {
   return {
     draw(context, surfaces, theme, settings, alpha = 1, fronts = frontsOf(surfaces)) {
       const using = brushFor(theme, settings.shading);
-      const ratio = context.getTransform().a;
+      const transform = context.getTransform();
+      const ratio = transform.a;
       const seen = surfaces
         .filter(({ field, active }) => field && active)
         .map((surface) => look(surface, fronts.get(surface), alpha, ratio));
@@ -253,7 +260,7 @@ export function createSnowPainter(): {
         const { surface, field, picture } = shown;
         // Without a picture that fits there is nothing to show, so it is painted at once.
         if (!picture || (isDue(shown) && (!field.awake || shown === turn))) {
-          const painted = paint(shown, using, ratio);
+          const painted = paint(shown, using, transform);
           if (painted) pictures.set(surface.id, painted);
           else pictures.delete(surface.id);
           shown.picture = painted;

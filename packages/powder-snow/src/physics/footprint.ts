@@ -78,7 +78,9 @@ function takeUp(ball: Ball, surface: Surface, settings: Settings, h: number): Pu
     ? Math.min(room, area)
     : growthOf(ball, area * keptShare(ball, ploughed / area, settings), settings);
   const rest = area - kept;
-  if (!ball.held) resist(ball, ploughed, rest);
+  // What springs back returns part of the work, and what slides runs over most of the snow.
+  const work = (1 - settings.bounce) * Math.min(1, settings.friction);
+  if (!ball.held) resist(ball, work * ploughed, work * rest);
   // A crumb too small to push stays with the ball: thrown away each time, it would add up.
   const isFull = area > room;
   const worthPushing = rest > (isFull ? 0 : WORTH_PUSHING);

@@ -191,7 +191,13 @@ function touch(
 ): boolean {
   const x = grains.x[i]!;
   const y = grains.y[i]!;
-  const beside = surface.kind !== 'ground' && (x <= surface.x - lip || x >= surface.x + surface.width + lip);
+  // One that slides in from a neighbour misses the snow that hangs past the end between the two. That would fall back
+  // onto the neighbour with it, for ever.
+  const speed = grains.vx[i]!;
+  const slidesIn = Math.abs(speed) <= SLIDE_SPEED && Math.abs(speed) > SLIDE_SPEED / 2;
+  const leftLip = slidesIn && speed > 0 ? 0 : lip;
+  const rightLip = slidesIn && speed < 0 ? 0 : lip;
+  const beside = surface.kind !== 'ground' && (x <= surface.x - leftLip || x >= surface.x + surface.width + rightLip);
   if (!surface.active || beside) return false;
   const face = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
   const fromAbove = fromY <= face + 1;

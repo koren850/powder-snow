@@ -4,7 +4,7 @@
  * equals many short ones. An end or an element above limits that depth, but only as the snow comes near.
  */
 import { heightOf } from '../geometry';
-import { CELL, type Settings, type Surface } from '../model';
+import { CELL, type Settings, type SnowField, type Surface } from '../model';
 import { GROUND_DEPTH, lying, openDepth, SURFACE_DEPTH } from './capacity';
 import { isCovered } from './around-balls';
 import { markChanged } from './field';
@@ -18,6 +18,7 @@ const GROUND_RATE = 0.129 / 190; // share of the cap per second when bare
 const GROUND_SLOWING = 0.25; // the ground keeps gaining almost steadily
 const GROUND_COVER = 0.4; // of the depth on elements that `coverWith` lays on the ground: a first layer
 const MOST_COVER = 0.95; // of what a pile can hold in the end
+const BOWL = 1; // px that set snow may rise per px away from the top of a ball, so that it is not left in a shaft
 const STORM_BOOST = 2; // a full storm snows three times as hard
 
 /** `age` is the world's age at the end of this interval of `dt` seconds. Returns the area created. */
@@ -33,6 +34,7 @@ export function grow(surface: Surface, dt: number, age: number, settings: Settin
   const progress = seconds * rate * settings.growth * (1 + STORM_BOOST * settings.storm);
   if (progress <= 0) return 0;
 
+  const most = field.hold > 0 ? roundBalls(field) : null;
   let created = 0;
   for (let column = 0; column < field.columns; column++) {
     const cap = field.cap[column]!;
@@ -44,13 +46,26 @@ export function grow(surface: Surface, dt: number, age: number, settings: Settin
     if (missing <= 0) continue;
     const power = Math.max(0, missing ** (1 - slowing) + (slowing - 1) * progress);
     const grown = lying(field, column, open * (1 - power ** (1 / (1 - slowing))));
-    const added = (isCovered(field, column) ? grown : Math.min(grown, field.ceiling[column]!)) - depth;
+    const goal = isCovered(field, column) ? grown : Math.min(grown, field.ceiling[column]!);
+    const added = Math.min(goal, most?.[column] ?? Infinity) - depth;
     if (added <= 0) continue;
     field.depth[column]! += added;
     created += added * CELL;
   }
   if (created > 0) markChanged(field);
   return created;
+}
+
+/** How high set snow may grow in each column. Loose snow slides down to a ball by itself; this would stand round it. */
+function roundBalls({ columns, ceiling, roof }: SnowField): Float64Array {
+  const most = Float64Array.from(ceiling, (under, column) =>
+    under === Infinity ? Infinity : Math.max(under, roof[column]!),
+  );
+  const step = BOWL * CELL;
+  for (let column = 1; column < columns; column++) most[column] = Math.min(most[column]!, most[column - 1]! + step);
+  for (let column = columns - 2; column >= 0; column--)
+    most[column] = Math.min(most[column]!, most[column + 1]! + step);
+  return most;
 }
 
 /**

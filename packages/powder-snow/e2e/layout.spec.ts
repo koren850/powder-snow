@@ -235,3 +235,54 @@ test('snow stays on its element while the target changes scale', async ({ page }
   });
   expect(Math.min(...covered)).toBeGreaterThan(128);
 });
+
+test('a sticky header that is solid passes over a snowman as the page scrolls', async ({ page }) => {
+  await page.evaluate(() => {
+    const header = document.body.appendChild(document.createElement('div'));
+    header.id = 'header';
+    header.style.cssText = 'position:fixed;top:0;left:0;right:0;height:60px';
+  });
+  await startSnow(page, { ...STILL, solids: '#header' });
+  await page.evaluate(() => {
+    const broken: string[] = [];
+    Object.assign(window, { broken });
+    window.snow.on('break', ({ reason }) => broken.push(reason));
+    window.snow.addSnowman({ on: '#box' });
+  });
+  await frames(page, 30);
+  const top = await page.locator('#box').evaluate((box) => box.getBoundingClientRect().top);
+  for (let y = 0; y < top + 40; y += 20) {
+    await page.evaluate((to) => window.scrollTo(0, to), y);
+    await frames(page, 2);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await frames(page, 30);
+  expect(await page.evaluate(() => (window as unknown as { broken: string[] }).broken)).toEqual([]);
+});
+
+test('snow keeps up with an element that an animation moves', async ({ page }) => {
+  await startSnow(page);
+  const farthest = await page.evaluate(async () => {
+    const box = document.querySelector<HTMLElement>('#box')!;
+    const slide = [{ transform: 'none' }, { transform: 'translateY(120px)' }];
+    box.animate(slide, { duration: 1500, iterations: Infinity, direction: 'alternate' });
+    window.snow.refresh();
+    let most = 0;
+    for (let frame = 0; frame < 60; frame++) {
+      await new Promise(requestAnimationFrame);
+      if (frame < 5) continue;
+      await new Promise((drawn) => queueMicrotask(() => drawn(null)));
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-powder-snow]')!;
+      const area = canvas.getBoundingClientRect();
+      const target = box.getBoundingClientRect();
+      const ratio = canvas.width / area.width;
+      const x = Math.round((target.left + target.width / 2 - area.left) * ratio);
+      const { data } = canvas.getContext('2d')!.getImageData(x, 0, 1, canvas.height);
+      let last = 0;
+      for (let y = 0; y < canvas.height; y++) if (data[4 * y + 3]! > 200) last = y;
+      most = Math.max(most, Math.abs(last / ratio + area.top - target.top));
+    }
+    return most;
+  });
+  expect(farthest).toBeLessThan(12); // it is drawn within a frame or two of where the element is
+});

@@ -24,6 +24,7 @@ export interface SurfaceSpec extends Rect {
   radius: number; // corner radius
   kind: 'surface' | 'solid';
   active: boolean; // false while the element is hidden
+  pinned?: boolean; // it keeps its place in the window while the page scrolls under it
 }
 
 export interface Surface extends Rect {

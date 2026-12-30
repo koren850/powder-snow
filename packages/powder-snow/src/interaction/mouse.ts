@@ -18,6 +18,8 @@ export function listenToMouse(session: Session): () => void {
     const kind = event.pointerType as PointerKind;
     if (!take(session, event, event, kind)) return;
     event.preventDefault();
+    // Which also keeps the browser from taking the focus out of a field, as a press beside it does.
+    (view.document.activeElement as HTMLElement | null)?.blur?.();
     // Or a release over an iframe would never be heard. An event made by a script has no pointer to capture.
     if (event.isTrusted) (event.target as Element).setPointerCapture(event.pointerId);
     hovering = true;

@@ -20,6 +20,7 @@ const FULL_HOLD = 2.1; // and from which the snow is thick enough to reach out o
 const STEEPEST_HOLD = 1.4; // px down per px along, about 55 degrees: snow slides off what is steeper
 const CAP_HANGS = 3; // px below the top edge that such a cap reaches over the corner,
 const CAP_CURLS = 2.5; // and px by which its lower edge curls up again at the very end
+const MOST_CURLED = 0.2; // of the thickness that the end has
 const END_REACH = 10; // columns from a field's end within which a stretch ends at the element's end
 const LIP_COLUMNS = 2; // that hang past each end of an element (snow/field.ts)
 const LEAST_TIP = 0.5; // of its thickness a column before that the very end keeps
@@ -131,7 +132,10 @@ function runBetween(field: SnowField, first: number, last: number, seed: number,
   const shown = run.filter(({ column }) => column >= 1 && column <= field.columns - 2);
   if (first < LIP_COLUMNS) goOnDown(shown, 0, 1);
   if (last >= field.columns - LIP_COLUMNS) goOnDown(shown, shown.length - 1, -1);
-  for (const end of new Set([shown[0], shown[shown.length - 1]])) if (end) end.bottom -= CAP_CURLS * (end.blunt ?? 0);
+  for (const end of new Set([shown[0], shown[shown.length - 1]])) {
+    // No further than leaves a round end: a thin one would point outwards as a whisker.
+    if (end) end.bottom -= Math.min(CAP_CURLS * (end.blunt ?? 0), MOST_CURLED * Math.max(0, end.bottom - end.top));
+  }
   return shown;
 }
 

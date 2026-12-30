@@ -6,6 +6,24 @@
 - The bottom ball of a snowman that falls over stays round, and no longer shows its flat underside as a straight cut.
 - Snow that holds together, as in `wet-snow` and `realistic`, rounds over to its ends without a small ledge.
 - Grains that leap off a slide no longer leave a narrow bite in the slope.
+- Snow heaped up by breaking balls, or by a page that got narrow, sinks to about the height that snow can gather. It no
+  longer builds walls, and long snowfall in `realistic` levels off.
+- An element of the window, such as a sticky header given in `solids`, passes over snowmen as the page scrolls. It no
+  longer destroys them.
+- Snow and balls keep up with elements that a CSS or script animation moves.
+- An element that moves into a ball pushes it along and no longer breaks it.
+- A ball or snowman falls once the element under it no longer reaches it. It no longer stays in the air beside the end.
+- A snowman that was squeezed no longer hops, and one that is added stands on level ground and in view where it can.
+- An element that is taken out of `surfaces` and put back does not get its starting snow again.
+- Whether a ball breaks depends on its fall alone and no longer looks random in `heavy` and `realistic`.
+- The settings `compaction` and `bounce` work over their whole range on snow, and quick sweeps roll balls in slow motion.
+- Stronger storms strip more snow. After a storm the sky no longer empties from the top.
+- Snow that holds together slopes down to balls that stand in it, instead of leaving them in shafts.
+- Heaps of loose balls come to rest, and crumbs no longer trickle between two close elements for ever.
+- A rolling ball is no longer drawn with a slice missing beside a buried one, resting snow no longer twitches as it
+  grows, and no bare line shows under the ground of an element that ends in the middle of a pixel.
+- Snowmen that are added while the snow is paused have their faces at once. Loose balls have none where nothing sticks.
+- A press on snow leaves a text field that had the focus, as a press on the page does.
 
 ## 0.1.1 (29 December 2026)
 

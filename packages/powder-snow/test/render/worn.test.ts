@@ -51,6 +51,13 @@ describe('faces and arms', () => {
     expect(wardrobe.changing).toBe(false);
   });
 
+  it('are there at once on a snowman that is set up while the snow stands still', () => {
+    const stack = [ball(1, 100, 1), { ...ball(2, 72, 2), calmFor: 0 }];
+    const bonds = [{ a: stack[1], b: stack[0], age: 1 }] as Bond[];
+    const [face] = faces(new Wardrobe().dress(findSnowmen(stack, bonds), stack, bonds, 0));
+    expect(face!.opacity).toBe(1);
+  });
+
   it('are not put on a ball that is tumbling', () => {
     const wardrobe = new Wardrobe();
     const flying = [ball(4, 100, 1), { ...ball(5, 72, 2), vx: 100 }];

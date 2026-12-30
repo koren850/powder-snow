@@ -22,6 +22,7 @@ const FAR_SHARE = 0.3; // of the sizes, from the smallest, that fall behind elem
 const FAR_SIZE = SMALLEST + FAR_SHARE * (LARGEST - SMALLEST);
 const ARRIVAL = 1.2; // s in which a flake that joins when the weather thickens grows from nothing, as if it came nearer
 const MOST_JOINING = 0.04; // of the flakes there are, in one step, so that a storm thickens and does not switch on
+const REPLACED = 0.5; // of the flakes that leave, as it thins out again: the rest of what the weather wants is there
 const EDGE = 8; // px beyond the view, so a flake never pops in or out at the edge
 const wind = { x: 0, y: 0 }; // filled anew for every flake, so that stepping allocates nothing
 
@@ -84,8 +85,9 @@ export function stepFlakes(
     const nextY = fromY + speedY * dt;
     const far = full < FAR_SIZE;
     const landed = lands(reachable, fromX, fromY, nextX, nextY, moving, far);
-    // When the weather has thinned, those too many are not replaced as they land or leave.
-    if (flakes.count > wanted && (landed || !within(view, nextX, nextY))) {
+    // When the weather has thinned, fewer come than land or leave. If none came, the sky would empty from the top.
+    const leaves = landed || !within(view, nextX, nextY);
+    if (leaves && flakes.count > wanted && random() * flakes.count >= REPLACED * wanted) {
       remove(flakes, i);
       continue;
     }

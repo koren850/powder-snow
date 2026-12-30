@@ -21,7 +21,8 @@ const DRIFTING_WIND = 40; // px/s of average wind below which no lying snow move
 const THRESHOLD = 45; // px/s of wind below which lying snow of steepness 1 stays put
 const CAPACITY = 240; // px²/s carried when the wind is REFERENCE above the threshold
 const REFERENCE = 200; // px/s; capacity grows with the cube of the wind above the threshold
-const MAX_CAPACITY = 900; // px²/s, so a storm cannot strip a surface at once
+const MAX_CAPACITY = 900; // px²/s in the open, so a storm cannot strip a surface at once,
+const CREST_CAPACITY = 2.5; // and at most this many times as much over what sticks out
 const LAG = 36; // px for the flux to catch up, which keeps ripples shorter than this from growing
 const CREST_REACH = 8; // columns each side (24 px) that decide whether a column sticks out
 const CREST_WIND = 0.6; // how much windier a crest is
@@ -74,7 +75,7 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
   if (blowing) {
     const upwind = downwind === 1 ? 0 : field.columns - 1;
     const speed = Math.abs(air.speedAt(columnX(surface, upwind), columnTop(surface, upwind)));
-    inflow = capacityOf(speed, limit, settings);
+    inflow = capacityOf(speed, 1, limit, settings);
     ledger.created += inflow * dt;
     if (ground) {
       ledger.lost += field.flux; // left over from a calm
@@ -112,7 +113,7 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
     }
     // The snow on an element is itself a hill that the air has to climb, fastest from the middle on.
     const raised = ground ? 0 : ((HILL_WIND * depth) / half) * Math.min(1, (step * CELL) / half);
-    let capacity = capacityOf(speed * crestAt(depth, near[column]!, wide[column]!, raised), limit, settings);
+    let capacity = capacityOf(speed, crestAt(depth, near[column]!, wide[column]!, raised), limit, settings);
     if (blowing) {
       const still = TRAPPED * smoothstep(SEPARATION_SLACK, SEPARATION_DEPTH, separation - top);
       wake = Math.max(still, wake - CELL / WAKE_LENGTH);
@@ -141,9 +142,10 @@ export function drift(surface: Surface, dt: number, air: Air, settings: Settings
   if (largest > VISIBLE) markChanged(field);
 }
 
-/** The flux, px²/s, that wind of this speed holds. */
-function capacityOf(wind: number, limit: number, settings: Settings): number {
-  return Math.min(MAX_CAPACITY, CAPACITY * (Math.max(0, wind - limit) / REFERENCE) ** 3) * settings.drift;
+/** The flux, px²/s, that wind of this speed holds where it blows `crest` times as fast. */
+function capacityOf(wind: number, crest: number, limit: number, settings: Settings): number {
+  const most = MAX_CAPACITY * clamp(crest ** 3, 1, CREST_CAPACITY);
+  return Math.min(most, CAPACITY * (Math.max(0, wind * crest - limit) / REFERENCE) ** 3) * settings.drift;
 }
 
 /** How much stronger the wind is on what sticks out, and weaker in a hollow. `raised` is the share a whole pile adds. */

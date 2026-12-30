@@ -12,7 +12,7 @@ import { soleOf } from './shape';
 import { bearingAt, bedOf, type Bed } from './snow-contacts';
 import { isOver } from './under-ball';
 
-// How deep a ball lying still sinks, px: SINK + SINK_PER_RADIUS * radius. Chosen so that a 14 px ball, about 20 cm
+// How deep a ball lying still sinks where `compaction` is 1, px: SINK + SINK_PER_RADIUS * radius. Chosen so that a 14 px ball, about 20 cm
 // across at 150 px to the metre, dents fresh snow by a couple of centimetres.
 const SINK = 0.7;
 const SINK_PER_RADIUS = 0.06;
@@ -116,14 +116,14 @@ interface Aim {
   bed: Bed;
 }
 
-/** How far a ball lying still packs the snow under it, px. */
-function restingDepth(ball: Ball): number {
-  return SINK + SINK_PER_RADIUS * ball.radius;
+/** How far a ball lying still packs the snow under it, px: the further, the softer the snow. */
+function restingDepth(ball: Ball, surface: Surface): number {
+  return 2 * surface.field!.yields * (SINK + SINK_PER_RADIUS * ball.radius);
 }
 
 /** A falling ball presses ahead of itself; a lying one settles to its depth and then only packs what it rolls into. */
 function aimOf(ball: Ball, surface: Surface, settings: Settings, h: number): Aim {
-  const sunk = packedUnder(ball, surface) / restingDepth(ball);
+  const sunk = packedUnder(ball, surface) / restingDepth(ball, surface);
   const floor = supportAt(surface, nearestColumn(surface, ball.x), 0);
   const lying = ball.vy <= LANDING * settings.gravity;
   const bed = bedOf(ball);
@@ -160,7 +160,7 @@ function penetration(ball: Ball, surface: Surface, column: number, x: number, ai
   // ball, that snow would be a ramp it has to climb for ever. `drag` takes what this costs.
   const rise = aim.floor - top;
   const ahead = across * ball.vx > AHEAD && Math.abs(across) < ROLLER * ball.radius;
-  if (aim.lying && ahead && rise > 0 && rise <= restingDepth(ball)) return rise;
+  if (aim.lying && ahead && rise > 0 && rise <= restingDepth(ball, surface)) return rise;
   if (overlap <= aim.least) return 0;
   // Loose snow higher than that is a bank, which a ball ploughs through (footprint.ts): packed to its shape, it
   // would be a firm ramp that throws the ball back.

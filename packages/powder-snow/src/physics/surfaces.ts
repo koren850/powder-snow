@@ -15,8 +15,10 @@ import { applyStartDepth, setCapacity } from '../snow/capacity';
 import { createField, totalArea } from '../snow/field';
 import { coverWith } from '../snow/grow';
 import { layoutField } from '../snow/resize';
+import { sink } from '../snow/sink';
 import { emitGrain } from './air/grain-store';
 import type { BallSet } from './balls';
+import { shove, slipBehind } from './shove';
 import { surfaceById } from './under-ball';
 
 const GROUND_ID = 0;
@@ -37,6 +39,7 @@ export interface SurfaceWorld {
   spill: Spill;
   grains: Grains;
   random: () => number;
+  met: Set<number>; // the ids of elements that have had their starting snow
 }
 
 /** Adds, resizes or removes the ground to fit the content. */
@@ -67,6 +70,7 @@ export function fitGround(world: SurfaceWorld, width: number, height: number, gr
   }
   balls.mayBeOutside = true;
   refreshCapacity(world);
+  if (ground) world.ledger.lost += sink(surfaceById(scene, GROUND_ID)!, Infinity);
 }
 
 /** Adds, moves and removes elements, matched by id. */
@@ -79,22 +83,26 @@ export function fitSurfaces(world: SurfaceWorld, specs: readonly SurfaceSpec[]):
 
   const opening: Surface[] = [];
   const shown: Surface[] = [];
+  const resized: Surface[] = [];
   for (const spec of specs) {
     const surface = surfaceById(scene, spec.id);
     if (surface) {
       if (isOpening(surface, spec, world.age)) opening.push(surface);
       if (spec.active && !surface.active) shown.push(surface);
+      if (spec.width !== surface.width) resized.push(surface);
       moveSurface(world, surface, spec);
     } else {
       const field = spec.kind === 'surface' ? createField(spec.width, spec.radius) : null;
       const fresh: Surface = { ...spec, field };
       scene.surfaces.push(fresh);
-      opening.push(fresh);
+      if (!world.met.has(spec.id)) opening.push(fresh); // one that comes back gathers snow like any other
       if (fresh.active) world.balls.wakeAll(); // it may have appeared over some
     }
   }
   refreshCapacity(world);
+  for (const surface of resized) world.ledger.lost += sink(surface, Infinity);
   for (const surface of opening) {
+    world.met.add(surface.id);
     world.ledger.created += applyStartDepth(surface, world.settings);
     surface.openingUntil = world.age + OPENING_TIME;
   }
@@ -139,7 +147,11 @@ function moveSurface(world: SurfaceWorld, surface: Surface, spec: SurfaceSpec): 
 
   if (surface.field && spec.kind === 'solid') dropField(world, surface);
   const { x, y, width, height, radius, kind, active } = spec;
+  const before = { ...surface };
   Object.assign(surface, { x, y, width, height, radius, kind, active });
+  if (moved && spec.pinned) slipBehind(surface, world.balls.list);
+  else if (before.active && (moved || resized))
+    shove(surface, before, world.balls.list, world.balls.bonds, world.scene);
   if (kind === 'surface' && !surface.field) surface.field = createField(width, radius);
   else if (resized && surface.field) {
     const times = layoutField(surface.field, width, radius);

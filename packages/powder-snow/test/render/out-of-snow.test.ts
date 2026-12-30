@@ -62,3 +62,9 @@ it('hides a small ball that lies buried beside a big one', () => {
 it('leaves the big one beside it in view', () => {
   expect(drawnTo(BIG)).toBeGreaterThan(BIG.y);
 });
+
+it('cuts no steep slit into a ball beside a cliff of snow', () => {
+  drawnTo(SMALL);
+  const cut = outline.filter(([x]) => Math.abs(x - SMALL.x) < 2.5 * SMALL.radius).slice(2, -2);
+  for (let i = 1; i < cut.length; i++) expect(Math.abs(cut[i]![1] - cut[i - 1]![1])).toBeLessThanOrEqual(8.01);
+});

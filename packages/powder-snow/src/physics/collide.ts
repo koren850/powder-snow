@@ -3,6 +3,7 @@ import { closestOnRounded } from '../geometry';
 import { GRAVITY, type Ball, type Scene, type Settings, type Surface } from '../model';
 import type { SettledBall } from './ball';
 import { isTopHeavy, soleOf, SUPPORTING_NORMAL, TOUCHING } from './shape';
+import { isBehind } from './shove';
 import { findSnowPoints } from './snow-contacts';
 import { separatingSpeed, type Contact } from './solver';
 
@@ -71,6 +72,8 @@ export function findContacts(balls: readonly Ball[], scene: Scene, settings: Set
 }
 
 const SNOW: Material = { friction: SNOW_FRICTION, roll: SNOW_ROLL, soft: true };
+// Past the end of an element nothing is under the ball for it to freeze to: there it rolls off.
+const LAST_SNOW: Material = { ...SNOW };
 const ELEMENT: Material = { friction: ELEMENT_FRICTION, roll: ELEMENT_ROLL, soft: false };
 const BALL: Material = { friction: BALL_FRICTION, roll: SNOW_ROLL, soft: false };
 
@@ -148,7 +151,7 @@ function isBlow(contact: Contact): boolean {
 
 /** How firmly a ball fresh from the hand holds on to the snow it has stopped on. */
 function clingOf(ball: Ball, material: Material, stickiness: number): number {
-  const clings = (ball as SettledBall).fresh && material.soft && isResting(ball);
+  const clings = (ball as SettledBall).fresh && material === SNOW && isResting(ball);
   return clings ? FRESH_HOLD * Math.min(1, stickiness) : 0;
 }
 
@@ -179,11 +182,12 @@ function isResting(ball: Ball): boolean {
 
 function findWorldContacts(ball: Ball, scene: Scene, list: ContactList): void {
   for (const surface of scene.surfaces) {
-    if (!surface.active || !isNear(ball, surface)) continue;
+    if (!surface.active || !isNear(ball, surface) || isBehind(ball as SettledBall, surface)) continue;
     // A held ball takes the snow inside it instead, so nothing soft fights the hand.
+    const isPastEnd = ball.x < surface.x || ball.x > surface.x + surface.width;
     if (!ball.held) {
       findSnowPoints(ball, surface, MARGIN, ({ normalX, normalY, gap }) => {
-        list.add(ball, null, SNOW, normalX, normalY, gap, surface.id);
+        list.add(ball, null, isPastEnd ? LAST_SNOW : SNOW, normalX, normalY, gap, surface.id);
       });
     }
     findElementContact(ball, surface, list);

@@ -59,7 +59,7 @@ function overlapWith(ball: Ball, past: number, placed: readonly Ball[]): number 
 }
 
 /** Moves balls sideways without giving them any speed. The foot of a stack is planted again where it comes to stand. */
-function shift(balls: readonly Ball[], dx: number): void {
+export function shift(balls: readonly Ball[], dx: number): void {
   for (const ball of balls as readonly SettledBall[]) {
     ball.x += dx;
     ball.previousX += dx;

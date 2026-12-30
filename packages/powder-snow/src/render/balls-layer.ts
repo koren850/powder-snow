@@ -107,7 +107,9 @@ export function createBallPainter(): {
         spriteTheme = theme;
       }
       waving = false;
-      const worn = settings.snowmanFace ? wardrobe.dress(findSnowmen(balls, bonds), balls, bonds ?? [], time) : [];
+      // Where nothing sticks there are no snowmen, only balls that happen to lie on one another.
+      const snowmen = settings.stickiness > 0 ? findSnowmen(balls, bonds) : [];
+      const worn = settings.snowmanFace ? wardrobe.dress(snowmen, balls, bonds ?? [], time) : [];
       // Lower balls first, so that a head lies over its body.
       const ordered = balls.filter((ball) => isInView(ball, view)).sort((a, b) => a.level - b.level);
       let contacts: Contact[] = [];

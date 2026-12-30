@@ -9,6 +9,7 @@ const APPEAR = 0.15; // s; quick enough to read as at once
 const LINGER = { face: 1.2, arms: 0.3 }; // s; a head keeps its face for a while, sticks drop out at once
 const SETTLED = 30; // px/s; nothing new is put on a ball that is tumbling
 const FADE = 0.5; // s
+const OLD = 1; // s; a joint this old was there before its looks were: the snowman was set up as one
 
 export interface Worn {
   ball: Ball;
@@ -42,11 +43,15 @@ export class Wardrobe {
     const worn = new Set<Entry>();
     for (const { head, body, balls: height } of snowmen) {
       const tilt = Math.atan2(head.x - body.x, body.y - head.y);
+      // While the snow stands still there is no time for them to appear in, so one set up then has them at once.
+      const isNew = head.calmFor === 0 && bonds.some(({ a, age }) => a === head && age >= OLD);
       for (const entry of [
         this.put('face', head, body, tilt, height >= 3, time),
         this.put('arms', body, head, tilt, false, time),
       ]) {
-        if (entry) worn.add(entry);
+        if (!entry) continue;
+        if (isNew) entry.opacity = 1;
+        worn.add(entry);
       }
     }
     this.changing = false;

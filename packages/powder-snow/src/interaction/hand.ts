@@ -242,12 +242,17 @@ export class Hand {
     return BALL_REACH + (this.pointer?.kind === 'touch' ? 0 : this.ploughRadius());
   }
 
+  /** The pace as the hand has it: where time runs slower than the clock, the snow sees it hurry. */
+  private get seenPace(): number {
+    return Math.abs(this.pace) * this.context.settings.timeScale;
+  }
+
   /** Measures how quickly, and for how long, the hand has been sweeping one way. */
   private keepPace(dt: number): void {
     const step = (this.pointer?.x ?? this.sweptX) - this.sweptX;
     this.pace += (step / dt - this.pace) * PACE_SHARE;
     const isSideways = Math.abs(step) >= Math.abs((this.pointer?.y ?? this.sweptY) - this.sweptY);
-    const isSlow = isSideways && step * this.pace >= 0 && Math.abs(this.pace) < ROLL_PACE;
+    const isSlow = isSideways && step * this.pace >= 0 && this.seenPace < ROLL_PACE;
     this.pushed = isSlow && this.sinceSwept < PAUSE ? this.pushed + Math.abs(step) : 0;
   }
 
@@ -259,7 +264,7 @@ export class Hand {
     const side = Math.sign(stepX);
     let ball: Ball | null = balls.besideOf(pointer.x, pointer.y, side, this.ploughRadius());
     // A hand that circles round a ball, comes down onto it or leaves it is reaching for it, and does not push.
-    const isPushing = this.pushed > ROLL_START || Math.abs(this.pace) > SWIPE_PACE;
+    const isPushing = this.pushed > ROLL_START || this.seenPace > SWIPE_PACE;
     if (ball && (ball === this.released || !isPushing)) return;
     const canStart = settings.pickup > 0 && balls.list.length < settings.maxBalls;
     if (!ball && canStart && this.pushed > ROLL_START) {

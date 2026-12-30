@@ -29,6 +29,7 @@ interface Watched {
   kind: ElementKind;
   clippers: Element[]; // the boxes around it that cut off what scrolls out of them
   pinned: boolean; // fixed or sticky: it moves in the content whenever the page scrolls
+  animated: boolean; // an animation runs on it or around it
   movedAt: number;
   spec: SurfaceSpec;
 }
@@ -39,6 +40,13 @@ function isPinned(element: Element): boolean {
     const { position } = getComputedStyle(node);
     if (position === 'fixed' || position === 'sticky') return true;
   }
+  return false;
+}
+
+/** Whether an animation runs on the element or on what it is in: no event tells when that moves it. */
+function isAnimated(element: Element): boolean {
+  for (let node: Element | null = element; node; node = parentOf(node))
+    if (node.getAnimations?.().some(({ playState }) => playState === 'running')) return true;
   return false;
 }
 
@@ -118,7 +126,7 @@ export function watchElements(
     const old = entry.spec;
     if (old.width > 0 && (old.x !== x || old.y !== y || old.width !== width)) entry.movedAt = now;
     // Where a hidden element would be changes with every scrolled px, and matters to nobody.
-    entry.spec = active || old.active ? { ...old, x, y, width, height, radius, active } : old;
+    entry.spec = active || old.active ? { ...old, x, y, width, height, radius, active, pinned: entry.pinned } : old;
   }
 
   function query(now: number): void {
@@ -136,7 +144,8 @@ export function watchElements(
       const spec = old?.spec ?? { id, kind, x: 0, y: 0, width: 0, height: 0, radius: 0, active: false };
       const clippers = clippersOf(element, target ?? document.body);
       const movedAt = old?.movedAt ?? -Infinity;
-      return { element, kind, movedAt, clippers, pinned: isPinned(element), spec: { ...spec, kind } };
+      const pinned = isPinned(element);
+      return { element, kind, movedAt, clippers, pinned, animated: isAnimated(element), spec: { ...spec, kind } };
     });
     for (const gone of known.keys()) resizes.unobserve(gone);
   }
@@ -154,7 +163,8 @@ export function watchElements(
       positionsStale = false;
     }
     for (const entry of watched) {
-      if (full || entry.pinned || now - entry.movedAt < MOVING_FOR) read(entry, now);
+      if (full) entry.animated = isAnimated(entry.element);
+      if (full || entry.pinned || entry.animated || now - entry.movedAt < MOVING_FOR) read(entry, now);
     }
     const specs = watched.map((entry) => entry.spec);
     if (!sameSpecs(reported, specs)) {
