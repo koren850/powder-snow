@@ -15,12 +15,27 @@ type Change = (value: unknown) => void;
 
 function slider(id: string, spec: NumberSpec, change: Change): Field {
   const stops = sliderStops(spec);
-  const input = create('input', { id, type: 'range', min: '0', max: String(stops.length - 1), step: '1' });
+  const input = create('input', {
+    id,
+    type: 'range',
+    autocomplete: 'off',
+    min: '0',
+    max: String(stops.length - 1),
+    step: '1',
+  });
   const output = create('output');
   output.setAttribute('for', id);
   // The slider already speaks its value; a live <output> would read out every one of them after a preset click.
   output.setAttribute('aria-live', 'off');
   input.addEventListener('input', () => change(stops[Number(input.value)]));
+  // A finger that turns out to scroll the page has already moved the slider to where it came down.
+  let before = '';
+  input.addEventListener('pointerdown', () => (before = input.value), { capture: true });
+  input.addEventListener('pointercancel', () => {
+    if (input.value === before) return;
+    input.value = before;
+    change(stops[Number(before)]);
+  });
   return {
     elements: [output, input],
     show(value) {
@@ -33,7 +48,7 @@ function slider(id: string, spec: NumberSpec, change: Change): Field {
 }
 
 function toggle(id: string, change: Change): Field {
-  const input = create('input', { id, type: 'checkbox', className: 'switch' });
+  const input = create('input', { id, type: 'checkbox', autocomplete: 'off', className: 'switch' });
   input.setAttribute('role', 'switch');
   input.addEventListener('change', () => change(input.checked));
   return { elements: [input], show: (value) => (input.checked = value as boolean) };
@@ -41,7 +56,7 @@ function toggle(id: string, change: Change): Field {
 
 /** An empty colour means "follow the theme", which a colour input cannot say, so a button says it. */
 function color(id: string, label: string, change: Change): Field {
-  const input = create('input', { id, type: 'color' });
+  const input = create('input', { id, type: 'color', autocomplete: 'off' });
   const follow = create('button', { type: 'button', className: 'follow-theme', textContent: 'Theme color' });
   follow.setAttribute('aria-label', `${label}: use the theme color`);
   input.addEventListener('input', () => change(input.value));
@@ -76,7 +91,11 @@ function textInput(id: string, maxLength: number, change: Change): Field {
 }
 
 function choice(id: string, choices: readonly string[], change: Change): Field {
-  const select = create('select', { id }, ...choices.map((name) => create('option', { value: name }, name)));
+  const select = create(
+    'select',
+    { id, autocomplete: 'off' },
+    ...choices.map((name) => create('option', { value: name }, name)),
+  );
   select.addEventListener('change', () => change(select.value));
   return { elements: [select], show: (value) => (select.value = value as string) };
 }
