@@ -59,7 +59,13 @@ function roleSwitch(box: HTMLElement, plan: BoxPlan, onChange: () => void): HTML
   group.append(create('legend', { className: 'hidden-text' }, `What the ${plan.name} does with snow`));
   group.setAttribute('data-snow-ignore', '');
   for (const { role, label } of ROLES) {
-    const input = create('input', { type: 'radio', name: `${plan.id}-role`, value: role, checked: role === plan.role });
+    const input = create('input', {
+      type: 'radio',
+      autocomplete: 'off',
+      name: `${plan.id}-role`,
+      value: role,
+      checked: role === plan.role,
+    });
     input.addEventListener('change', () => {
       applyRole(box, role);
       onChange();
@@ -115,12 +121,13 @@ function enableDragging(move: Move): void {
     drag = { id: event.pointerId, box, resize, x: event.clientX, y: event.clientY, start: boundsOf(box) };
     box.classList.add('dragging');
   });
-  // A finger on a ball is taken on touchstart, which comes after pointerdown.
-  document.addEventListener('touchstart', (event) => {
-    if (event.defaultPrevented) end();
+  // A finger on a ball or on snow is taken on touchstart, which comes after pointerdown: the box must not move as well.
+  document.addEventListener('touchstart', (event: TouchEvent & { snowClaimed?: boolean }) => {
+    if (event.defaultPrevented || event.snowClaimed) end();
   });
   window.addEventListener('pointermove', (event) => {
     if (drag?.id !== event.pointerId) return;
+    if (!event.buttons) return end(); // the release was not heard, as when it was over another window
     move(drag.box, drag.start, drag.resize, event.clientX - drag.x, event.clientY - drag.y);
   });
   window.addEventListener('pointerup', end);

@@ -17,7 +17,7 @@ const STRAIGHT_DOWN = -0.9; // a contact this upright holds the ball from below
 const HOLLOW = 0.35; // of the ball's radius, at the hardest landing: a dent to see, that hides no more than the foot of the ball
 const THIN = 3; // px of loose snow under the ball with less than which nothing gives way: crumbs on a firm floor
 const LEFT_UNDER = 0.5; // of the loose snow stays under the ball
-const SINKING = 0.4; // of its speed a ball keeps as it goes down into the hollow
+const SINKING = 0.4; // of its speed a ball that does not bounce keeps as it goes down into the hollow
 
 /**
  * A ball that survives landing on snow that does not compact knocks a hollow into it and goes on down. Call it once
@@ -46,7 +46,7 @@ export function dentSnow(
   if (thrown <= 0) return false;
   raisePuff(ball, floor, closing, settings.spray, debris, random);
   throwOut(ball, surface, thrown, closing, settings.spray, debris, random);
-  ball.vy *= SINKING;
+  ball.vy *= SINKING + (1 - SINKING) * settings.bounce;
   (ball as SettledBall).landed = true;
   return true;
 }

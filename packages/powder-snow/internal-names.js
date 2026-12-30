@@ -16,6 +16,7 @@ const PUBLIC = [
   'settings/presets.ts',
   'settings/resolve.ts',
 ];
+const HELP = join('settings', 'help.ts'); // sentences for a panel, which the script-tag file does not have
 const SHORTEST = 2; // letters; a shorter name gains nothing
 const WORD = /[A-Za-z_]\w*/g;
 
@@ -36,10 +37,11 @@ function hostNames() {
 
 export function internalNames() {
   const all = readdirSync(SOURCE, { recursive: true })
-    .filter((file) => file.endsWith('.ts'))
+    .filter((file) => file.endsWith('.ts') && file !== HELP)
     .map(read)
     .join('\n');
-  const strings = (all.match(/'[^'\n]*'|`[^`]*`/g) ?? []).flatMap((text) => text.match(WORD) ?? []);
+  // Not the names of files: './bonds' looks nothing up.
+  const strings = (all.match(/'(?!\.)[^'\n]*'|`[^`]*`/g) ?? []).flatMap((text) => text.match(WORD) ?? []);
   const kept = new Set([...PUBLIC.flatMap((file) => read(file).match(WORD)), ...hostNames(), ...strings]);
   const properties = new Set([...all.matchAll(/[.\s{(,](\w+)\??(?=[:(,;\s}).[!])/g)].map((match) => match[1]));
   return [...properties].filter((name) => name.length >= SHORTEST && /^[a-z]\w*$/.test(name) && !kept.has(name));

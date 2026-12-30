@@ -7,6 +7,7 @@ import { surfaceById } from './under-ball';
 const BREAK_SPEED = 550; // px/s; a 14 px ball breaks after a fall of about 110 px, a 20 px one survives 40 px
 const REFERENCE_RADIUS = 14; // px, the size BREAK_SPEED is given for; bigger balls are a little weaker
 const CUSHION = 10000; // px²/s² of hit speed squared absorbed by each px of loose snow
+const SPREAD = 0.65; // of its speed that snow which gives way takes from a ball at once: it packs, and stops it bit by bit
 
 /** How a ball was hit: what a broken one needs to know about where its snow goes. */
 export interface Hit {
@@ -31,7 +32,7 @@ export function checkImpact(contact: Contact, h: number, scene: Scene, settings:
     checkCollision(contact, b, settings, broken);
     return;
   }
-  const speed = contact.soft ? cushioned(closing, contact, h, scene) : closing;
+  const speed = contact.soft ? cushioned(closing, contact, scene) : closing;
   if (takesTooMuch(a, speed, settings)) {
     const { normalX, normalY } = contact;
     const strength = strengthOf(a, settings);
@@ -75,13 +76,11 @@ function strengthOf(ball: Ball, settings: Settings): number {
 }
 
 /** Loose snow softens a landing. */
-function cushioned(closing: number, contact: Contact, h: number, scene: Scene): number {
+function cushioned(closing: number, contact: Contact, scene: Scene): number {
   const surface = surfaceById(scene, contact.surfaceId);
   const column = surface ? columnAt(surface, contact.a.x) : -1;
   if (!surface?.field || column < 0) return closing;
-  // Snow that gives way has been packed out of the ball's path (physics/crush.ts): it takes only the speed that the
-  // gap left cannot, where hard snow stops all of it.
-  const speed = surface.field.yields > 0 ? Math.max(0, closing - Math.max(0, contact.gap) / h) : closing;
+  const speed = surface.field.yields > 0 ? SPREAD * closing : closing;
   const loose = surface.field.depth[column]! - surface.field.firm[column]!;
   return Math.sqrt(Math.max(0, speed * speed - CUSHION * Math.min(loose, contact.a.radius / 2)));
 }

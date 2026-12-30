@@ -140,3 +140,12 @@ it('leaves out snow on the outermost column alone, of which nothing shows', () =
     if (bounds) expect(Object.values(bounds).every(Number.isFinite)).toBe(true);
   }
 });
+
+it('rounds over to its ends without a ledge where the snow holds together', () => {
+  const made = field(() => 40);
+  made.hold = 40;
+  const run = snowRuns(made, 1, 'surface')[0]!;
+  const steps = run.slice(1, 20).map((point, i) => run[i]!.top - point.top);
+  // Past the corner, the top rises less and less until it runs into the pile.
+  for (let i = 3; i < steps.length; i++) expect(steps[i]!).toBeLessThan(steps[i - 1]! + 0.1);
+});

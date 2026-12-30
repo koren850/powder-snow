@@ -17,6 +17,7 @@ const CALM_SPEED = 5; // px/s of travel and of rim speed under which a ball sett
 // at several px/s without going anywhere.
 const CALM_REACH = 2; // px of travel, or of turning at the rim, that still counts as staying put
 const SLEEP_AFTER = 0.5; // s of calm
+const SPINS_FOR = 4; // s that a ball may turn in one place: in a heap of loose balls some would turn each other for ever
 const WEDGED_AFTER = 2; // s of calm after which a ball that touches only a steep side of snow is held by it
 const STEEP_ENOUGH = 0.5; // cosine of 60° from upright: a ball further to the side leans on, not stands on
 const SNOW_DROP = 0.5; // px the snow under a sleeping ball may sink before it wakes
@@ -92,8 +93,13 @@ function isOnTop(upper: Ball, lower: Ball): boolean {
 export function settle(balls: readonly SettledBall[], links: readonly Link[], dt: number): void {
   for (const ball of balls) {
     if (ball.asleep) continue;
-    if (!ball.held && !isSwaying(ball) && hasStayed(ball)) ball.calmFor += dt;
-    else startCalm(ball);
+    if (!ball.held && !isSwaying(ball) && hasStayed(ball)) {
+      ball.inPlaceFor += dt;
+      if (ball.inPlaceFor < SPINS_FOR && hasTurned(ball)) {
+        ball.calmFor = 0;
+        ball.stillAngle = ball.angle;
+      } else ball.calmFor += dt;
+    } else startCalm(ball);
 
     ball.dent = Math.max(0, ball.dent - Math.abs(ball.spin) * dt);
     // Flattening keeps to the speed of the moment: a ball that flattens while it creeps tips itself down a slope.
@@ -114,17 +120,18 @@ export function isStill(ball: Ball): boolean {
 
 /** Counts the calm afresh from where the ball is now. */
 export function startCalm(ball: SettledBall): void {
-  ball.calmFor = 0;
+  ball.calmFor = ball.inPlaceFor = 0;
   ball.stillX = ball.x;
   ball.stillY = ball.y;
   ball.stillAngle = ball.angle;
 }
 
 function hasStayed(ball: SettledBall): boolean {
-  return (
-    Math.hypot(ball.x - ball.stillX, ball.y - ball.stillY) < CALM_REACH &&
-    Math.abs(ball.angle - ball.stillAngle) * ball.radius < CALM_REACH
-  );
+  return Math.hypot(ball.x - ball.stillX, ball.y - ball.stillY) < CALM_REACH;
+}
+
+function hasTurned(ball: SettledBall): boolean {
+  return Math.abs(ball.angle - ball.stillAngle) * ball.radius >= CALM_REACH;
 }
 
 /** Puts to sleep every group of touching balls whose members have all been calm long enough. */

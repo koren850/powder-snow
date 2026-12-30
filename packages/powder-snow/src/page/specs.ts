@@ -10,7 +10,7 @@ export function cornerRadius(values: readonly string[], width: number, height: n
   return Math.min(Math.max(0, ...radii), width / 2, height / 2);
 }
 
-const KEYS = ['id', 'x', 'y', 'width', 'height', 'radius', 'kind', 'active'] as const;
+const KEYS = ['id', 'x', 'y', 'width', 'height', 'radius', 'kind', 'active', 'pinned'] as const;
 const NOISE = 0.01; // px; differences this small come from rounding, not from movement
 
 export function sameSpecs(before: readonly SurfaceSpec[], after: readonly SurfaceSpec[]): boolean {

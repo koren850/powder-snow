@@ -118,6 +118,16 @@ describe('a slide', () => {
     expect(grains.drops.every((drop) => surface.field!.depth[Math.floor(drop.x / CELL)]! > 0)).toBe(true);
   });
 
+  it('leaves no bite in the slope where the grains came from', () => {
+    const surface = heap(120, 55);
+    for (let step = 0; step < 30; step++) {
+      slide(surface, settings(), () => {}, 0.5, false);
+      const before = Float64Array.from(surface.field!.depth);
+      throwGrains(surface, settings({ spray: 5 }), () => {});
+      surface.field!.depth.forEach((depth, column) => expect(before[column]! - depth).toBeLessThan(3.1));
+    }
+  });
+
   it('ends a collapse as a heap of snow, not spread out like a liquid', () => {
     const surface = column(60, 120);
     untilAsleep(surface);

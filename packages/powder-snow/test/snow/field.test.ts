@@ -46,11 +46,11 @@ describe('a field', () => {
     expect(supportAt(surface, column, 1.5)).toBe(377);
   });
 
-  it('gives a ball nothing to rest on past an end until snow hangs there', () => {
+  it('gives a ball nothing to rest on past an end, not even on snow that hangs there', () => {
     const surface = box();
     expect(supportAt(surface, 0, 1.5)).toBe(Infinity);
     surface.field!.depth[0] = 2;
-    expect(supportAt(surface, 0, 1.5)).toBe(400 + 20 - 2 + 1.5);
+    expect(supportAt(surface, 0, 1.5)).toBe(Infinity);
   });
 });
 

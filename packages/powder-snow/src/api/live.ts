@@ -90,6 +90,7 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
   function sync(): void {
     view = page.update(performance.now());
     world.view = view;
+    world.top = stage.top();
     const pixelRatio = (window.devicePixelRatio || 1) * stage.scale();
     renderer.resize(view.width, view.height, Math.min(pixelRatio, MAX_PIXEL_RATIO));
   }

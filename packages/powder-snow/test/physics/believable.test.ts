@@ -19,7 +19,13 @@ function oddStacks({ balls }: ReturnType<typeof makeWorld>): string[] {
     const above = balls.bonds.filter((bond) => bond.b === a).map((bond) => bond.a);
     const all = [a, b, ...above];
     const middle = all.reduce((sum, one) => sum + one.x * one.mass, 0) / all.reduce((sum, one) => sum + one.mass, 0);
-    if (Math.abs(middle - b.x) > 0.75 * b.radius) odd.push(`${pair}: its weight is beside its foot`);
+    // Or it leans on a ball beside it.
+    const leans = balls.list.some(
+      (o) =>
+        !all.includes(o) &&
+        all.some((one) => one !== b && Math.hypot(o.x - one.x, o.y - one.y) < 1.1 * (o.radius + one.radius)),
+    );
+    if (!leans && Math.abs(middle - b.x) > 0.75 * b.radius) odd.push(`${pair}: its weight is beside its foot`);
   }
   for (const one of balls.list) {
     if (one.level > 1 && !balls.bonds.some(({ a, b }) => a === one || b === one)) {

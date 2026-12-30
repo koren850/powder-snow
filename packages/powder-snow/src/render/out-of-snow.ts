@@ -8,7 +8,8 @@ import { CLOSES, type Fronts } from './snow-front';
 export const ROOM_FOR_ARMS = 2.5;
 const HIDDEN = 2; // px of a ball behind the snow that are not worth cutting off
 const SLACK = 1; // px by which the snow's columns may differ from the ball's own outline
-const OVERLAP = 1; // px that a ball goes on behind the edge of the snow, as that is drawn smoothed
+const OVERLAP = 1; // px that a ball goes on behind the edge of the snow, as that is drawn smoothed,
+const STEEPEST = 8; // px that the cut climbs from one column to the next: no steeper than a smoothed cliff is drawn
 
 /**
  * Where a ball shows: above the snow in front of it. Null when none hides any of it, which is nearly always, and for a
@@ -36,8 +37,11 @@ function closedOver(ball: Ball, surface: Surface, front: Float64Array): Float64A
   if (isStacked || !hasNeighbour(field, first, last)) return front;
   const onIt = Array.from({ length: last - first + 1 }, (_, index) => first + index).filter((column) => {
     const across = surface.x + field.start + (column + 0.5) * CELL - ball.x;
-    const top = surface.y + field.base[column]! - ball.y + Math.sqrt(Math.max(0, ball.radius ** 2 - across ** 2));
-    return field.roof[column]! <= top + SLACK;
+    const middleAt = surface.y + field.base[column]! - ball.y;
+    const topAt = middleAt + Math.sqrt(Math.max(0, ball.radius ** 2 - across ** 2));
+    const roof = field.roof[column]!;
+    // Lower than its middle it is the roof of another ball, and this one is in the air above.
+    return roof <= topAt + SLACK && roof >= middleAt - SLACK;
   });
   const lying = onIt.reduce((sum, column) => sum + lyingOn(field, column), 0) / (last - first + 1);
   const covered = Math.min(1, lying / (CLOSES * ball.radius)) ** 2;
@@ -60,14 +64,20 @@ function openAbove(ball: Ball, surface: Surface, heights: Float64Array): Path2D 
   const open = new Path2D();
   open.moveTo(ball.x - reach, ball.y - reach);
   const [first, last] = columnsWithin(ball.x - reach, ball.x + reach, surface, field);
-  open.lineTo(ball.x - reach, edgeOf(surface, heights, first));
-  for (let column = first; column <= last; column++) {
-    open.lineTo(
-      surface.x + field.start + (column + 0.5) * CELL,
-      Math.min(ball.y + reach, edgeOf(surface, heights, column)),
-    );
-  }
-  open.lineTo(ball.x + reach, edgeOf(surface, heights, last));
+  const edges: number[] = [];
+  for (let column = first; column <= last; column++) edges.push(edgeOf(surface, heights, column));
+  for (let i = 1; i < edges.length; i++) edges[i] = Math.max(edges[i]!, edges[i - 1]! - STEEPEST);
+  for (let i = edges.length - 2; i >= 0; i--) edges[i] = Math.max(edges[i]!, edges[i + 1]! - STEEPEST);
+  // Past the ends of the snow nothing is in front of the ball.
+  const left = surface.x + field.start;
+  const right = left + field.columns * CELL;
+  open.lineTo(ball.x - reach, left > ball.x - reach ? ball.y + reach : edges[0]!);
+  if (left > ball.x - reach) open.lineTo(left, ball.y + reach);
+  edges.forEach((edge, index) =>
+    open.lineTo(surface.x + field.start + (first + index + 0.5) * CELL, Math.min(ball.y + reach, edge)),
+  );
+  if (right < ball.x + reach) open.lineTo(right, ball.y + reach);
+  open.lineTo(ball.x + reach, right < ball.x + reach ? ball.y + reach : edges.at(-1)!);
   open.lineTo(ball.x + reach, ball.y - reach);
   return open;
 }

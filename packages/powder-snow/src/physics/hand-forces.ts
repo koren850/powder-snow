@@ -23,6 +23,9 @@ const PUSH_SPEED = 600; // px/s, the fastest a shove can send a ball
 const LEANING_SPEED = 60; // px/s
 // Stacked balls are only struck by a fast pointer that has passed right through them.
 const SWIPE_SHARE = 0.1; // of the pointer's speed: enough to topple a snowman, too little to fire a ball away
+const KNOCK = 55; // px/s that a ball on its own gets of a swipe: it rolls aside, but not out of reach
+/** px/s from which a hand takes a ball along, or knocks it away if it is past it in one step. Slower, it may be reaching. */
+export const SWIPE_PACE = 900;
 
 /** Pulls the held ball towards the pointer: a critically damped spring, which cannot overshoot or tremble. */
 export function applyGrip(grip: Grip, scene: Scene, settings: Settings, h: number): void {
@@ -137,6 +140,18 @@ export function applyPusher(
     if (swiped) {
       shove(ball, vx / speed, vy / speed, vx * SWIPE_SHARE, vy * SWIPE_SHARE, PUSH_SPEED);
     }
+  }
+}
+
+/**
+ * Knocks away the balls on their own that a quick pointer has gone right through. One it comes up against it rolls
+ * along, but from one step to the next it can be past a ball that it was never beside.
+ */
+export function strike(alone: readonly Ball[], pusher: Pusher, trail: readonly Point[]): void {
+  const { vx } = pusher;
+  if (Math.abs(vx) < SWIPE_PACE) return;
+  for (const ball of alone) {
+    if (!ball.held && isSwiped(ball, trail, pusher)) shove(ball, Math.sign(vx), 0, Math.sign(vx) * KNOCK, 0, KNOCK);
   }
 }
 

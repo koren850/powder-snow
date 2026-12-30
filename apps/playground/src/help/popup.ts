@@ -189,6 +189,10 @@ function listenWhileOpen(box: HTMLElement, anchor: HTMLElement, close: Close, si
     width = innerWidth;
   };
   addEventListener('resize', placeAgain, { signal });
+  // A setting that is put away, as by "Fewer settings", takes its popup with it.
+  const rowSize = new ResizeObserver(() => anchor.offsetParent || close(false));
+  rowSize.observe(rowOf(anchor));
+  signal.addEventListener('abort', () => rowSize.disconnect());
   addEventListener('scroll', () => place(box, anchor), { signal, capture: true, passive: true });
   // The popup sits at the end of the page, so tabbing out of it has to lead back to its "?".
   box.addEventListener('keydown', (event) => {

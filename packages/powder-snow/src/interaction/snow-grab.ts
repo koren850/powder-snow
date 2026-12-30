@@ -2,6 +2,7 @@
 import { areaForRadius, radiusForArea, roundedTop } from '../geometry';
 import { CELL, type Ball, type Scene, type Surface } from '../model';
 import { setBallArea } from '../physics/ball';
+import { slipBehind } from '../physics/shove';
 import { takeNear } from '../snow/add-and-take';
 import { columnAt, topAt } from '../snow/field';
 import type { HandContext } from './hand';
@@ -34,7 +35,10 @@ export function scoop({ scene, balls }: HandContext, x: number, y: number, reach
   const area = takeNear(surface, x, reach, areaForRadius(SEED_RADIUS));
   if (area <= 0) return null;
   const bare = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
-  return balls.add(x, Math.min(y, bare - radiusForArea(area)), area);
+  const ball = balls.add(x, Math.min(y, bare - radiusForArea(area)), area);
+  // Snow that lies in front of a box is rolled up in front of it, or the box would crush the ball.
+  for (const box of scene.surfaces) if (box.active && box.kind === 'solid') slipBehind(box, [ball]);
+  return ball;
 }
 
 /** A ball held still soaks up the snow around it. */

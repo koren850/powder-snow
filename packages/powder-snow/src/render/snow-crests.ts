@@ -16,6 +16,10 @@ const MOST_SWEEP = 2; // times its depth that it slants at most
 const FADE = 170; // px over which the shade fades away
 const OPACITY = 0.1; // of the shade beside the crease: 223 beside 232 in the reference
 
+const EASING = 600; // ms in which a crease that changes at once comes most of the way
+const SAME_HILL = 10; // px that a crease or its hollow moves along with the hill; further off is another crease
+const UNSEEN = 0.04; // of a crease's strength: a smaller change does not show
+
 export interface Crest {
   x: number;
   top: number;
@@ -30,34 +34,59 @@ export function crestsOf(run: readonly SnowPoint[]): Crest[] {
     const near = run.slice(Math.max(0, index - BLUR), index + BLUR + 1);
     return near.reduce((sum, point) => sum - point.top, 0) / near.length;
   });
-  const crests: Crest[] = [];
-  let hollow = 0; // the lowest column since the last crest,
-  let peak = 0; // and the highest since that hollow
-  for (let index = 1; index < run.length; index++) {
-    const now = height[index]!;
-    if (now > height[peak]!) peak = index;
-    if (now > height[peak]! - FAINT_RISE) continue;
-    // Going down. The hill is over once the snow rises again or ends.
-    let next = index;
-    while (next + 1 < run.length && height[next + 1]! <= height[next]!) next++;
-    const rise = height[peak]! - Math.max(height[hollow]!, height[next]!);
-    const { x, top, bottom } = run[peak]!;
+  /** The lowest column on one side of a peak, before the snow rises above the peak or by `rise` out of a hollow. */
+  const lowestBeside = (peak: number, step: -1 | 1, rise = Infinity): number => {
+    let lowest = peak;
+    for (let index = peak; height[index]! <= Math.min(height[peak]!, height[lowest]! + rise); index += step)
+      if (height[index]! < height[lowest]!) lowest = index;
+    return lowest;
+  };
+  return run.flatMap(({ x, top, bottom }, peak) => {
+    if (!(height[peak]! > height[peak - 1]! && height[peak]! >= height[peak + 1]!)) return [];
+    const rise = height[peak]! - Math.max(height[lowestBeside(peak, -1)]!, height[lowestBeside(peak, 1)]!);
     const strength = clamp((rise - FAINT_RISE) / (FULL_RISE - FAINT_RISE), 0, 1);
-    if (strength > 0) crests.push({ x, top, depth: bottom - top, windward: (peak - hollow) * CELL, strength });
-    hollow = peak = index = next;
-  }
-  return crests;
+    const windward = (peak - lowestBeside(peak, -1, FAINT_RISE)) * CELL;
+    return strength > 0 ? [{ x, top, depth: bottom - top, windward, strength }] : [];
+  });
+}
+
+/**
+ * The creases to show `ms` after `shown` was, on their way to `wanted`. The top of a broad hill
+ * can pass from one place to another at once; its crease then fades out here and in there, as the whole lee of the hill
+ * would blink otherwise. A crease that fades out stays on the snow: much can have fallen while the page was hidden.
+ */
+export function easeCrests(
+  shown: readonly Crest[],
+  wanted: readonly Crest[],
+  runs: readonly (readonly SnowPoint[])[],
+  ms: number,
+): Crest[] {
+  const like = (crest: Crest, others: readonly Crest[]) =>
+    others.find(({ x, windward }) => Math.hypot(x - crest.x, windward - crest.windward) < SAME_HILL);
+  const left = Math.exp(-ms / EASING); // of the way that was still to go
+  return [
+    ...wanted.map((crest) => {
+      const missing = crest.strength - (like(crest, shown)?.strength ?? 0);
+      return { ...crest, strength: crest.strength - (Math.abs(missing) < UNSEEN ? 0 : missing * left) };
+    }),
+    ...shown
+      .filter((crest) => crest.strength > UNSEEN && !like(crest, wanted))
+      .flatMap((crest) => {
+        const at = runs.flat().find(({ x }) => x === crest.x);
+        return at ? [{ ...crest, top: at.top, depth: at.bottom - at.top, strength: crest.strength * left }] : [];
+      }),
+  ];
 }
 
 /** Shades the lee of every hill. The caller keeps it to snow that is already there. */
 export function drawCrests(
   context: CanvasRenderingContext2D,
-  runs: readonly SnowPoint[][],
+  crests: readonly Crest[],
   theme: Theme,
   shading: number,
 ): void {
   context.save();
-  for (const { x, top, depth, windward, strength } of runs.flatMap(crestsOf)) {
+  for (const { x, top, depth, windward, strength } of crests) {
     const reach = Math.min(DEEPEST, depth);
     const sweep = Math.min(SWEEP * windward, MOST_SWEEP * reach);
     const end = x - sweep;

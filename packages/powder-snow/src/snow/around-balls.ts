@@ -62,10 +62,9 @@ export function amountBelow(field: SnowField, column: number, level: number): nu
 export function supportAt(surface: Surface, column: number, sink: number): number {
   const field = surface.field;
   if (!field || column < 0 || column >= field.columns) return Infinity;
-  const depth = field.depth[column]!;
-  // Past the ends of an element there is nothing to rest on until snow hangs there.
+  // Past the ends of an element there is nothing to rest on: the lip of snow that hangs there bears no ball.
   const x = columnX(surface, column) - surface.x;
-  if (depth <= 0 && (x < 0 || x > surface.width)) return Infinity;
+  if (x < 0 || x > surface.width) return Infinity;
   const loose = heightUnder(field, column) - firmHeight(field, column);
   // Snow that compacts yields by packing (physics/crush.ts), so nothing sinks into it without moving it.
   const into = field.yields > 0 ? 0 : Math.min(loose, sink);

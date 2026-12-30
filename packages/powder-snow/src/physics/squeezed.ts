@@ -20,10 +20,11 @@ export function findSqueezed(balls: readonly SettledBall[], scene: Scene, dt: nu
   });
 }
 
-function isCaught({ x, y, radius }: SettledBall, scene: Scene): boolean {
+function isCaught(ball: SettledBall, scene: Scene): boolean {
+  const { x, y, radius } = ball;
   const deep = Math.max(DEEP.px, DEEP.share * radius);
   return scene.surfaces.some((surface) => {
-    if (!surface.active) return false;
+    if (!surface.active || ball.behind === surface.id) return false;
     if (surface.kind === 'ground') return y > surface.y; // pressed into the bottom of the page
     // Most elements are nowhere near, which is cheap to tell.
     if (x + radius < surface.x || x - radius > surface.x + surface.width) return false;

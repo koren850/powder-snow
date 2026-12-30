@@ -193,3 +193,21 @@ export function columnSum(values: Float64Array): number {
   for (let column = 0; column < values.length; column++) sum += values[column]!;
   return sum;
 }
+
+/**
+ * Changes how far pressed snow gives way. What is pressed under a ball stays as low as it is: swelling, it would come
+ * to lie over the ball. Returns the area that this takes away.
+ */
+export function giveWay(field: SnowField, give: number): number {
+  const heights = give < field.give ? ownHeights(field) : null;
+  field.give = give;
+  let lost = 0;
+  heights?.forEach((height, column) => {
+    const swollen = ownHeight(field, column) - height;
+    if (swollen <= 0 || field.ceiling[column] === Infinity) return;
+    field.depth[column]! -= swollen;
+    trim(field, column);
+    lost += swollen * CELL;
+  });
+  return lost;
+}

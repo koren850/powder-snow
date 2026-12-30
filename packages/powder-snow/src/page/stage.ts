@@ -3,11 +3,14 @@ import type { Rect } from '../model';
 import { createBackgroundProbe } from './background';
 import { canvasView } from './view';
 
+type Size = { width: number; height: number };
+
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
   readonly root: HTMLElement | Window; // where to listen
-  contentSize(): { width: number; height: number };
+  contentSize(): Size;
   placeCanvas(): Rect; // moves the canvas, returns the view
+  top(): number; // of what is on screen, which the view reaches out past
   toWorld(clientX: number, clientY: number): { x: number; y: number };
   isDark(): boolean; // the background behind the target
   /** Screen px per CSS px inside the target: not 1 when it, or the page, is zoomed or scaled. */
@@ -60,6 +63,21 @@ function reachLeft(scroller: Element, host: Element): number {
   return isLeftward ? scroller.scrollWidth - scroller.clientWidth : 0;
 }
 
+/**
+ * A browser rounds the size of an element that ends in the middle of a px, and so left a bare line under the ground.
+ * Only where what reaches past the element is cut off, as the canvas must never make a page scroll.
+ */
+function toLastPixel(target: HTMLElement, { width, height }: Size, scale: number): Size {
+  const box = target.getBoundingClientRect();
+  const { overflowX, overflowY } = getComputedStyle(target);
+  const reach = (overflow: string, size: number, exact: number) =>
+    /hidden|clip/.test(overflow) && exact > size + 0.01 && exact < size + 1 ? size + 1 : size;
+  return {
+    width: reach(overflowX, width, box.width / scale - target.offsetWidth + target.clientWidth),
+    height: reach(overflowY, height, box.height / scale - target.offsetHeight + target.clientHeight),
+  };
+}
+
 /** The part of the content that is on screen, in content coordinates. */
 function visiblePart(target: HTMLElement | null, scale: number, leftward: number): Rect {
   // Without a doctype the root element is as tall as the document, and the scrolling element is the window's size.
@@ -107,6 +125,7 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
   let placed = '';
   let shown = { x: 0, y: 0 }; // the corner of the content that the canvas was put on
   let leftward = 0;
+  let top = 0;
   let width = 0; // of the canvas, in CSS px
   let scale = 1;
 
@@ -151,6 +170,7 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
       // A target measures itself in its own px; the page is measured in screen px.
       const unit = target ? 1 : scale;
       content = { width: scrollWidth / unit, height: scrollHeight / unit };
+      if (target) content = toLastPixel(target, content, scale);
       leftward = reachLeft(target ?? document.scrollingElement ?? scroller, host);
       const corner = toWorld(zero.left, zero.top);
       origin = { x: -corner.x, y: -corner.y };
@@ -158,7 +178,9 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
     },
     placeCanvas() {
       if (!canvas.isConnected) host.appendChild(canvas);
-      const view = canvasView(visiblePart(target, scale, leftward), content);
+      const visible = visiblePart(target, scale, leftward);
+      top = visible.y;
+      const view = canvasView(visible, content);
       const next = `${view.x + origin.x}/${view.y + origin.y}/${view.width}/${view.height}`;
       if (next !== placed) {
         placed = next;
@@ -169,6 +191,7 @@ export function createStage(target: HTMLElement | null, zIndex: number): Stage {
       }
       return view;
     },
+    top: () => top,
     isDark: () => probe(host),
     scale: () => scale,
     follow,

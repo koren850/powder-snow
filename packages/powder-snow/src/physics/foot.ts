@@ -6,17 +6,17 @@
  */
 import { roundedTop } from '../geometry';
 import { clamp } from '../math';
-import { CELL, GRAVITY, type Ball, type Bond, type Scene, type Settings, type Surface } from '../model';
+import { CELL, GRAVITY, HALF_WIDTH, type Ball, type Bond, type Scene, type Settings, type Surface } from '../model';
 import { supportAt } from '../snow/around-balls';
 import type { SettledBall } from './ball';
 import { FLATTEN_RATE, sinkOf, soleOf } from './shape';
 import { carriedBy, joinedWith, weigh } from './stack';
 import { surfaceById } from './under-ball';
 
-const HALF_WIDTH = 0.5; // of the radius: the flat that a loaded ball settles to (rest.ts) is this wide each way
 // How many times stiffer the two points are against tipping than the weight above them is in tipping. Snow holding a
 // snowman is that much to spare, and it makes one of the default size rock a little over twice a second.
 const STIFFNESS_MARGIN = 7;
+const EASES_UP = 60; // px/s at which a stack that was pressed into the snow comes up again
 const LEAST_SINK = 0.1; // px of give under the weight, for stacks so tall that the margin would ask for none
 // Share of critical damping of each point moving up and down. Rocking comes out far less damped, about a seventh,
 // because the points are close together compared with how high the weight sits: a few visible sways.
@@ -201,7 +201,8 @@ export function prepareFoot(ball: SettledBall, scene: Scene, settings: Settings,
       point.load = point.drag = 0;
       return;
     }
-    point.biasY = foot.stretching * pressed;
+    // What carries the weight, and from deeper down no more than eases it up again: pressed snow does not spring.
+    point.biasY = Math.min(foot.stretching * pressed, foot.stretching * sink + EASES_UP);
     point.biasX = foot.stretching * (ball.x + x - surface.x - point.anchor);
     push(ball, point, point.drag, -point.load); // start from the last answer
   });
@@ -278,9 +279,13 @@ function groundUnder(ball: Ball, foot: Foot, surface: Surface): [number, number]
 
 /** World y of what holds a ball up at `x`: the snow, run straight between columns, or the bare element. */
 function lineAt(surface: Surface, x: number, radius: number): number {
-  const face = surface.y + roundedTop(surface.width, surface.radius, clamp(x - surface.x, 0, surface.width));
+  const across = x - surface.x;
   const field = surface.field;
-  if (!field) return face;
+  if (!field) {
+    // Past its ends there is nothing.
+    if (across < 0 || across > surface.width) return Infinity;
+    return surface.y + roundedTop(surface.width, surface.radius, across);
+  }
   const place = (x - surface.x - field.start) / CELL - 0.5;
   const column = Math.floor(place);
   const sink = sinkOf(radius);

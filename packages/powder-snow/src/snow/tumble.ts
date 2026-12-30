@@ -6,6 +6,7 @@ import { speedAt } from './flow';
 
 const TUMBLE_SPEED = 60; // px/s above which grains break from a running face and bounce down it ahead of the rest
 const GRAIN_AREA = 6; // px² thrown to each side every 1/30 s at spray 1
+const TORN = 3; // columns to each side of the fastest that they are taken from
 const HOP_SHARE = 0.3; // of the slide's speed that a grain leaves with: it skips down the face rather than flying over it
 const FACE_BELOW = 8; // columns, 24 px, over which the face must go on for grains to be thrown down it
 const LEAST_FACE_DEPTH = 8; // px of snow there
@@ -27,9 +28,14 @@ function throwFrom(surface: Surface, settings: Settings, spill: Spill, downhill:
   const edge = fastestEdge(field, downhill);
   if (edge < 0) return;
   const column = downhill > 0 ? edge : edge + 1;
-  const area = Math.min(GRAIN_AREA * settings.spray, field.depth[column]! * CELL);
-  field.depth[column]! -= area / CELL;
-  trim(field, column);
+  // Taken from one column alone, the grains would leave a bite in the slope.
+  let area = 0;
+  for (let near = Math.max(0, column - TORN); near <= Math.min(field.columns - 1, column + TORN); near++) {
+    const taken = Math.min((GRAIN_AREA * settings.spray) / (2 * TORN + 1) / CELL, field.depth[near]!);
+    field.depth[near]! -= taken;
+    area += taken * CELL;
+    trim(field, near);
+  }
   const x = columnX(surface, column) + downhill * CELL;
   spill(x, columnTop(surface, column) - CELL, area, HOP_SHARE * speedAt(field, settings, edge));
   field.version++;

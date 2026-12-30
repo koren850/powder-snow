@@ -15,6 +15,7 @@ export interface SettledBall extends Ball {
   peeledTo: number; // world x up to which a rolling ball has picked up its track
   carries: boolean; // another ball is frozen on top of this one
   tumbled: boolean; // it has touched another ball since it last lay asleep or was in the hand
+  inPlaceFor: number; // s that it has not got anywhere, turning or not
   stillX: number; // where it was when it was last seen to move, and its angle there
   stillY: number;
   stillAngle: number;
@@ -26,6 +27,7 @@ export interface SettledBall extends Ball {
   sheltered: boolean; // held by a foot, directly or through others, so the wind has less hold on it
   balanced: boolean; // the weight frozen on it lies over its flat, so it can stand
   squeezedFor: number; // s that it has been deep inside an element (squeezed.ts)
+  behind: number; // id of an element of the window that has come over it, -1 for none (shove.ts)
   swings: boolean; // in the hand, with what is frozen to it hanging below: it turns in the grip
 }
 
@@ -70,6 +72,7 @@ export function createBall(
     carries: false,
     tumbled: false,
     landed: false,
+    inPlaceFor: 0,
     stillX: x,
     stillY: y,
     stillAngle: 0,
@@ -79,6 +82,7 @@ export function createBall(
     balanced: true,
     fresh: false,
     squeezedFor: 0,
+    behind: -1,
     swings: false,
   };
   setBallArea(ball, area);

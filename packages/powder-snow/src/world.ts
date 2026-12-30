@@ -31,10 +31,11 @@ import { fitGround, fitSurfaces, refreshCapacity, type SurfaceWorld } from './ph
 import { applyStartDepth } from './snow/capacity';
 import { HOLD_HEIGHT } from './snow/cohesion';
 import { drift, isBlowing } from './snow/drift';
-import { emptyField, markChanged, remember, totalArea } from './snow/field';
+import { emptyField, giveWay, markChanged, remember, totalArea } from './snow/field';
 import { coverWith, grow } from './snow/grow';
 import { throwGrains } from './snow/tumble';
 import { creep, relax, slide } from './snow/settle';
+import { sink } from './snow/sink';
 
 const FLAKE_CAPACITY = 3000;
 const GRAIN_CAPACITY = 600;
@@ -67,8 +68,10 @@ export class World implements HandContext, SurfaceWorld, Placing {
   readonly ledger: Ledger = { created: 0, lost: 0 };
   readonly events: WorldEvent[] = []; // the caller empties it
   view: Rect = { x: 0, y: 0, width: 0, height: 0 };
+  top = 0; // px; from here down the page is on screen, without the margin that the view has
   age = 0; // simulated seconds, drives growth
 
+  readonly met = new Set<number>();
   readonly seed: number;
   readonly random: () => number;
   private readonly streakRandom: () => number; // its own, so that what is only seen changes nothing else
@@ -206,6 +209,7 @@ export class World implements HandContext, SurfaceWorld, Placing {
       for (const surface of this.scene.surfaces) {
         if (!surface.active) continue;
         this.growOn(surface, dt);
+        this.ledger.lost += sink(surface, dt);
         relax(surface, this.settings, this.meltAway);
       }
     }
@@ -292,7 +296,7 @@ export class World implements HandContext, SurfaceWorld, Placing {
     for (const { field } of this.scene.surfaces) {
       if (!field) continue;
       field.yields = compaction / (1 + compaction);
-      field.give = Math.max(HANDLED_GIVE, field.yields);
+      this.ledger.lost += giveWay(field, Math.max(HANDLED_GIVE, field.yields));
       field.hold = cling * HOLD_HEIGHT;
     }
   }
@@ -303,6 +307,7 @@ export class World implements HandContext, SurfaceWorld, Placing {
       if (!surface.active) continue;
       slide(surface, settings, this.spill, 1 / SLIDE_EVERY, this.steps % SLIDE_EVERY === 0);
       if (this.steps % SLIDE_EVERY === 0) {
+        if (surface.field?.awake) this.ledger.lost += sink(surface, SLIDE_EVERY * STEP);
         throwGrains(surface, settings, this.spill);
         drift(surface, SLIDE_EVERY * STEP, wind, settings, this.spill, this.ledger);
       }

@@ -20,6 +20,7 @@ const FULL_HOLD = 2.1; // and from which the snow is thick enough to reach out o
 const STEEPEST_HOLD = 1.4; // px down per px along, about 55 degrees: snow slides off what is steeper
 const CAP_HANGS = 3; // px below the top edge that such a cap reaches over the corner,
 const CAP_CURLS = 2.5; // and px by which its lower edge curls up again at the very end
+const MOST_CURLED = 0.2; // of the thickness that the end has
 const END_REACH = 10; // columns from a field's end within which a stretch ends at the element's end
 const LIP_COLUMNS = 2; // that hang past each end of an element (snow/field.ts)
 const LEAST_TIP = 0.5; // of its thickness a column before that the very end keeps
@@ -52,6 +53,7 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   const fade = Math.min(1, depth / FULL_WAVE_DEPTH);
   // The ground is the bottom of the page, where a waving edge would only show gaps.
   const wave = kind === 'ground' ? 0 : WAVE * noise(seed, x / WAVE_LENGTH);
+  const sag = (SEAT + wave) * fade;
   const base = field.base[index]!;
   const curve = base <= OVER_A_CORNER ? base : lowestHold(field, index);
   // A full loaf of frozen snow ends level with the corner; hanging as low as the corner does, its lip would be a knob.
@@ -64,7 +66,7 @@ function pointAt(field: SnowField, index: number, seed: number, kind: SurfaceKin
   // Only snow pressed by a ball is dented; a pushed heap is dense, but nothing has stood on it.
   const dent = field.yields > 0 ? Math.min(field.packed[index]!, field.firm[index]!) * field.give : 0;
   const blunt = field.hold > 0 ? Number(index >= INSIDE && index < field.columns - INSIDE) : cap;
-  return { column: index, x, top: base - smoothed, bottom: under + (SEAT + wave) * fade, dent, depth: smoothed, blunt };
+  return { column: index, x, top: base - smoothed, bottom: under + sag, dent, depth: smoothed + sag, blunt };
 }
 
 /**
@@ -130,7 +132,10 @@ function runBetween(field: SnowField, first: number, last: number, seed: number,
   const shown = run.filter(({ column }) => column >= 1 && column <= field.columns - 2);
   if (first < LIP_COLUMNS) goOnDown(shown, 0, 1);
   if (last >= field.columns - LIP_COLUMNS) goOnDown(shown, shown.length - 1, -1);
-  for (const end of new Set([shown[0], shown[shown.length - 1]])) if (end) end.bottom -= CAP_CURLS * (end.blunt ?? 0);
+  for (const end of new Set([shown[0], shown[shown.length - 1]])) {
+    // No further than leaves a round end: a thin one would point outwards as a whisker.
+    if (end) end.bottom -= Math.min(CAP_CURLS * (end.blunt ?? 0), MOST_CURLED * Math.max(0, end.bottom - end.top));
+  }
   return shown;
 }
 
