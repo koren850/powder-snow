@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (31 December 2026)
 
 - A ball rolled by hand through deep snow on an element no longer pushes it all up into a wall before it. It presses
   what it cannot take up, rolls over that, and leaves a low track.

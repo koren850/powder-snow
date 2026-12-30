@@ -112,7 +112,7 @@ One file for a plain `<script>` tag, here from the [jsDelivr](https://www.jsdeli
   </head>
   <body style="background: #262624; color: white">
     <div class="card" style="margin: 200px auto; width: 300px; height: 80px; border: 1px solid">Hello</div>
-    <script src="https://cdn.jsdelivr.net/npm/powder-snow@0.1.1/dist/powder-snow.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/powder-snow@0.1.2/dist/powder-snow.global.js"></script>
     <script>
       const snow = PowderSnow.createSnow({ surfaces: '.card', settings: { startDepth: 20 } });
     </script>
@@ -327,7 +327,7 @@ Measured in Chrome at 1440 × 900 on a Mac, as main-thread processor time:
 | ---------------------- | ------------------------------------- |
 | Calm snow, one surface | about 1.2 ms per frame                |
 | 60 balls in a blizzard | about 3.2 ms per frame (budget: 4 ms) |
-| Download, gzipped      | script tag 61 kB, bundled about 66 kB |
+| Download, gzipped      | script tag 62 kB, bundled about 66 kB |
 | Run-time dependencies  | none                                  |
 
 It stops drawing when nothing moves, and stops altogether while off screen or in a hidden tab. These times are with a
