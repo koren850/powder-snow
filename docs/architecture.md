@@ -166,7 +166,8 @@ and moving elements, those with a running animation too, are read every frame. A
   the balls of a page that scrolls in the same way, or a sticky header would knock down every snowman.
 - **Where there is no way on:** an element also passes over balls that it would press against the side of the page. When
   the page gets a new size and all is laid out anew, nothing is pushed: elements pass over the balls they land on. What
-  an element carries pushes along the loose balls that it comes at.
+  an element carries pushes along the loose balls that it comes at; only one that comes from above or below lifts balls
+  clear of those that ride on it.
 - **Any other overlap after a move:** the ball is eased out at no more than 120 px/s and cannot break from it.
 - **Width change:** the snow that balls lie in keeps its place, counted from the left end as the balls are, and only
   what is right of it is resampled by fraction of width. The total area is unchanged: the snow gets deeper or thinner
@@ -387,7 +388,8 @@ brings it to a stop.
 **A stack in the hand** (`physics/carry.ts`). The held ball goes where the hand goes and the joints pull the rest along,
 so it is as true to the pointer as a ball on its own. The pull is that of one ball with the mass of the whole, halved,
 and critically damped, so a stack follows slower and never overshoots. The goal is moved so that no other ball of the
-stack is pressed into an element, or deeper into snow than it would lie. A held ball with the rest standing on it is
+stack is pressed into an element, or deeper into snow than it would lie. A ball stops at the side of an element that it
+would have to pass through, even where the hand is nearer to the far side. A held ball with the rest standing on it is
 held level and slid, not rolled. One from which the rest hangs turns in the grip: a wrist of twice the stiffness of the
 stack's own weight, at 0.6 of critical damping, lets it swing and come to hang straight. Let go slower than 120 px/s,
 the stack is put down and stops; faster, it is thrown.
@@ -439,7 +441,8 @@ snowman about 2°. For a visitor who asks for less motion, what stands on a foot
 back without swinging past.
 
 **Weight shows.** A calm ball on snow or an element settles 8 % of its radius, 14 % with others on top, and its outline
-is flat there. A rolling or held ball is round.
+is flat there. A rolling or held ball is round, and so is one that is held only by its sides, more than 18° from straight
+below: between two elements, say, where nothing is under it.
 
 **Broken balls leave soft mounds.** Fresh crumbs slump: no peak sharper than 1 px of height difference between
 neighbouring columns 6 px apart may remain a second after landing.
@@ -710,6 +713,7 @@ pointer over such a dialog does not plough what lies under it.
 | hold still                                          | gathers 900 px²/s from both sides, within `radius + 12` px            |
 | release                                             | the ball keeps its speed                                              |
 | touch on a ball                                     | take it; cancel `touchstart`                                          |
+| touch that stops a page still gliding               | the page scrolls on: such a `touchstart` cannot be cancelled          |
 | touch on snow, moving at once, mostly up or down    | the page scrolls                                                      |
 | touch on snow, moving at once, mostly sideways      | plough; cancel `touchmove`                                            |
 | touch on snow, still for 350 ms                     | gather; later moves are ours                                          |
@@ -753,7 +757,7 @@ pointer over such a dialog does not plough what lies under it.
   45 px through snow scoops up a ball in front of the pointer. The hand then holds it as in section 4.5, 3 px ahead of
   the pointer at the pointer's height, so it grows, clears a track and stops with the pointer. It is let go, with no
   speed, when it lies still after the pointer has rested 0.25 s, and also when the pointer turns back by 6 px, passes it
-  or leaves it by more than `2 r` up or down. A loose ball that the pointer comes against from the side is rolled along
+  or leaves it by more than `2 r` up or down. A pointer low in the deep snow that carries the ball has not left it. A loose ball that the pointer comes against from the side is rolled along
   the same way, and is never struck, however quick the pointer: one that comes from above, or is on the ball already, is
   a hand that wants to take it. So is one that has not come 45 px straight sideways first, as when it draws circles
   round the ball, unless it swipes at over 900 px/s. One that
@@ -975,7 +979,8 @@ Budget: under 4 ms of main-thread time per frame with 60 balls in a full storm, 
   the edge of the snow at a ball's foot on a light page. Surfaces and balls outside the canvas are not drawn, and their
   snow is not painted until they come into it.
 - **Idle:** when `world.resting`, stop `requestAnimationFrame`; a 1 s timer grows the snow. A change on the page, a
-  scroll or a transition wakes it, and it stays awake while an element moves. Off screen or in a hidden
+  scroll or a transition wakes it, and it stays awake while an element moves. Paused, it looks at the page once a
+  second in the same way, and lets no time pass. Off screen or in a hidden
   tab, stop everything, and on return apply the missed growth (at most one hour).
 - **Size:** the budget is 62.5 kB gzipped for the script-tag file, checked in CI. It is just under that today, and the npm
   package in a bundle some 3 kB more. Comments do not count. The script-tag file has the names of internal properties

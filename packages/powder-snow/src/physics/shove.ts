@@ -61,8 +61,10 @@ export function meetElement(
     const bare = y + roundedTop(width, surface.radius, ball.x - x);
     return ball.y + ball.radius - Math.min(bare, topAt(surface, ball.x));
   };
-  const lifted = free.filter((ball) => !riding.has(ball));
-  pushAlong(lifted, bonds, 'y', -1, above, Infinity, riding);
+  // One that comes from the side pushes the rest aside with what it carries, or they would hop onto its heads.
+  const isFromSide = Math.abs(x - before.x) > Math.abs(y - before.y);
+  const lifted = free.filter((ball) => !riding.has(ball) && (!isFromSide || meets.has(ball)));
+  pushAlong(lifted, bonds, 'y', -1, above, Infinity, isFromSide ? [] : riding);
   const isUnder = (ball: Ball) => isWithin(ball) && ball.y > before.y + before.height && ball.support > 0;
   slipBehind(surface, free.filter(isUnder));
 }

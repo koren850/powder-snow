@@ -48,8 +48,14 @@ function fakeWindow() {
 type Part = 'control' | 'dialog' | 'ignored'; // what the event is on, if it is on anything of the page
 
 /** Sends an event and returns it, so that a test can see whether it was cancelled. */
-function send(target: EventTarget, type: string, details: object = {}, on: false | true | Part = false): Event {
-  const event = new Event(type, { cancelable: true });
+function send(
+  target: EventTarget,
+  type: string,
+  details: object = {},
+  on: false | true | Part = false,
+  options: EventInit = {},
+): Event {
+  const event = new Event(type, { cancelable: true, ...options });
   const marks: Record<Part, string> = { control: 'a[href]', dialog: ':modal', ignored: '[data-snow-ignore]' };
   const part = on === true ? 'control' : on;
   // By the start of the selector, as the list of controls has the mark in it too.
@@ -244,6 +250,13 @@ describe('mouse', () => {
 });
 
 describe('touch', () => {
+  it.each([50, 150])('leaves a finger that stops a gliding page to the page, at x = %i', (x) => {
+    send(page, 'touchstart', finger(x), false, { cancelable: false });
+    vi.advanceTimersByTime(500);
+    send(page, 'touchmove', finger(x, 40), false, { cancelable: false });
+    expect(calls).toEqual([]);
+  });
+
   it('takes a ball at once and stops the page from scrolling', () => {
     expect(send(page, 'touchstart', finger(50)).defaultPrevented).toBe(true);
     expect(send(page, 'touchmove', finger(50, 30)).defaultPrevented).toBe(true);

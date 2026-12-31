@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Ball, Bond } from '../../src/model';
 import { findSnowmen } from '../../src/render/snowman-layout';
-import { isWaving, waveAngle } from '../../src/render/snowman-features';
+import { drawFace, drawScarf, isWaving, waveAngle } from '../../src/render/snowman-features';
+import { themeFor } from '../../src/render/theme';
+import { resolveSettings } from '../../src/settings/resolve';
 
 const ball = (x: number, y: number, radius: number, level: number, held = false) =>
   ({ x, y, radius, level, held }) as Ball;
@@ -54,5 +56,28 @@ describe('the waving arm', () => {
     expect(waveAngle(3)).toBe(0);
     expect(isWaving(1)).toBe(true);
     expect(isWaving(3)).toBe(false);
+  });
+});
+
+describe('the scarf', () => {
+  /** A canvas that keeps its opacity as Firefox does: in single precision, and deaf to anything above 1. */
+  function canvas(filled: number[]): CanvasRenderingContext2D {
+    let opacity = 1;
+    return new Proxy({} as CanvasRenderingContext2D, {
+      get: (_, name) => (name === 'globalAlpha' ? opacity : () => name === 'fill' && filled.push(opacity)),
+      set(_, name, value: number) {
+        if (name === 'globalAlpha' && value >= 0 && value <= 1) opacity = Math.fround(value);
+        return true;
+      },
+    });
+  }
+
+  it('leaves the band and the face after it as solid as they were', () => {
+    const filled: number[] = [];
+    const context = canvas(filled);
+    const theme = themeFor(resolveSettings('claude-style'), true);
+    drawScarf(context, 10, theme);
+    drawFace(context, 10, theme);
+    expect(filled).toEqual([1, Math.fround(0.15), 1, 1, 1]);
   });
 });

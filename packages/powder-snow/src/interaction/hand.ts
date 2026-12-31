@@ -171,8 +171,10 @@ export class Hand {
     } else {
       this.sweep();
     }
-    // A lifted finger is gone; a mouse or pen stays and goes on hovering.
-    if (sample.kind === 'touch') this.forget();
+    // A lifted finger is gone, also from a ball that it has only just met; a mouse or pen stays and goes on hovering.
+    if (sample.kind !== 'touch') return;
+    this.stopRolling();
+    this.forget();
   }
 
   /** Puts a held ball down without a throw. Also called when a hovering pointer leaves. */
@@ -285,7 +287,10 @@ export class Hand {
     const grip = this.context.balls.grip!;
     // It may run into the ball a little: one that takes up snow trails a quick hand for a moment.
     const isPast = (ball.x - pointer.x) * side < -ball.radius;
-    const isAway = Math.abs(pointer.y - ball.y) > ball.radius + 2 * this.ploughRadius();
+    const isBeyond = Math.abs(pointer.y - ball.y) > ball.radius + 2 * this.ploughRadius();
+    // Deep snow lifts the ball off a hand that sweeps through it low down, and that hand still rolls it.
+    const isInSnow = pointer.y > ball.y && snowAt(this.context.scene, ball.x, pointer.y, SNOW_REACH) !== null;
+    const isAway = isBeyond && !isInSnow;
     if ((pointer.x - rolling.furthest) * side > 0) rolling.furthest = pointer.x;
     const hasTurned = (rolling.furthest - pointer.x) * side > TURNED_BACK;
     if (!rolling.parking && (isPast || isAway || hasTurned)) {

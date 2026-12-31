@@ -13,6 +13,8 @@ interface Field {
 
 type Change = (value: unknown) => void;
 
+const TOUCH_SLOP = 10; // px along a slider after which a finger is moving it, and not scrolling
+
 function slider(id: string, spec: NumberSpec, change: Change): Field {
   const stops = sliderStops(spec);
   const input = create('input', {
@@ -27,14 +29,35 @@ function slider(id: string, spec: NumberSpec, change: Change): Field {
   output.setAttribute('for', id);
   // The slider already speaks its value; a live <output> would read out every one of them after a preset click.
   output.setAttribute('aria-live', 'off');
-  input.addEventListener('input', () => change(stops[Number(input.value)]));
-  // A finger that turns out to scroll the page has already moved the slider to where it came down.
+  // A finger that turns out to scroll the page has already moved the slider to where it came down. So nothing changes
+  // until the finger goes along the slider or is lifted: a ball that burst would not come back.
+  let landedAt: number | null = null; // client x of a finger that may still scroll
   let before = '';
-  input.addEventListener('pointerdown', () => (before = input.value), { capture: true });
+  const pick = () => change(stops[Number(input.value)]);
+  const settle = () => {
+    if (landedAt === null) return;
+    landedAt = null;
+    if (input.value !== before) pick();
+  };
+  input.addEventListener('input', () => {
+    if (landedAt === null) pick();
+  });
+  input.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.pointerType !== 'touch') return;
+      landedAt = event.clientX;
+      before = input.value;
+    },
+    { capture: true },
+  );
+  input.addEventListener('pointermove', (event) => {
+    if (landedAt !== null && Math.abs(event.clientX - landedAt) > TOUCH_SLOP) settle();
+  });
+  input.addEventListener('pointerup', settle);
   input.addEventListener('pointercancel', () => {
-    if (input.value === before) return;
-    input.value = before;
-    change(stops[Number(before)]);
+    if (landedAt !== null) input.value = before;
+    landedAt = null;
   });
   return {
     elements: [output, input],

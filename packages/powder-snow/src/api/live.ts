@@ -125,7 +125,8 @@ export function liveSnow(options: SnowOptions, startPreset: PresetName, startSet
       renderer.draw(world, view, seconds > 0 ? world.advance(seconds) : 1);
       dispatch();
       // A handler of an event may have destroyed the snow.
-      return !destroyed && (!world.resting || renderer.animating || watcher.moving);
+      const isLively = !driver.paused && (!world.resting || renderer.animating);
+      return !destroyed && (isLively || watcher.moving);
     },
     idle: (seconds) => world.rest(seconds * settings.timeScale),
     missed: (seconds) => world.catchUp(seconds * settings.timeScale),
