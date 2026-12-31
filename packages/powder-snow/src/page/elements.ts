@@ -107,7 +107,7 @@ export function watchElements(
       if (reported !== before) wake();
     }, QUERY_GAP);
   });
-  mutations.observe(target ?? document.body, { subtree: true, childList: true, attributes: true });
+  mutations.observe(target ?? document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   window.addEventListener('scroll', markPositions, { capture: true, passive: true });
   window.addEventListener('resize', markPositions);
   for (const type of TRANSITIONS) window.addEventListener(type, onTransition, true);

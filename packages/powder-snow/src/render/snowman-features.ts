@@ -79,10 +79,12 @@ export function drawScarf(context: CanvasRenderingContext2D, radius: number, the
   context.lineTo(0.8 * radius, 2 * radius);
   context.lineTo(0.28 * radius, 2.03 * radius);
   context.fill();
-  context.globalAlpha *= TAIL_SHADE;
+  // Firefox keeps the opacity in single precision, so dividing it again would leave it off, or above 1 and ignored.
+  const opacity = context.globalAlpha;
+  context.globalAlpha = opacity * TAIL_SHADE;
   context.fillStyle = EYE_COLOR;
   context.fill();
-  context.globalAlpha /= TAIL_SHADE;
+  context.globalAlpha = opacity;
   context.fillStyle = theme.scarf;
   context.beginPath();
   context.moveTo(-0.84 * radius, 0.62 * radius);

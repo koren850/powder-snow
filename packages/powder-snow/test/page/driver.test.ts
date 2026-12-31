@@ -109,7 +109,7 @@ describe('when frames happen', () => {
   });
 
   it('draws a change while paused without letting time pass', () => {
-    const { driven, driver } = setup({ value: true });
+    const { driven, driver } = setup({ value: false });
     driver.pause();
     driven.frame.mockClear();
     nextFrame();
@@ -118,6 +118,28 @@ describe('when frames happen', () => {
     for (let change = 0; change < 5; change++) driver.wake();
     nextFrame();
     expect(driven.frame.mock.calls).toEqual([[0]]);
+  });
+
+  it('looks at the page once a second while paused, as snow must stay on what moved', () => {
+    const { driven, driver } = setup({ value: false });
+    driver.pause();
+    driven.frame.mockClear();
+    vi.advanceTimersByTime(1000);
+    nextFrame();
+    expect(driven.frame.mock.calls).toEqual([[0]]);
+    expect(driven.idle).not.toHaveBeenCalled();
+  });
+
+  it('goes on drawing while paused as long as something on the page moves', () => {
+    const moving = { value: true };
+    const { driven, driver } = setup(moving);
+    driver.pause();
+    driven.frame.mockClear();
+    driver.wake();
+    for (let step = 0; step < 3; step++) nextFrame();
+    moving.value = false;
+    for (let step = 0; step < 3; step++) nextFrame();
+    expect(driven.frame.mock.calls).toEqual([[0], [0], [0], [0]]);
   });
 
   it('draws nothing out of sight, and what changed there on return, paused or not', () => {

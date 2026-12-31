@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Snowmen with a scarf keep their face and the band of the scarf in Firefox.
+- A finger that is lifted just as its flick reaches a ball no longer leaves the ball held for ever.
+- One sweep through deep snow on an element rolls one ball, however low the pointer is. It no longer leaves several
+  behind on stumps of snow.
+- A box that is dragged level across another pushes the snowmen there aside, and no longer lifts them onto each other's
+  heads.
+- A snowman that is lifted against the underside of a box stops there whole. Its head no longer sinks into its body.
+- A ball held between two elements, or between one and the side of the page, stays round underneath, and one beside the
+  snowy end of an element is no longer drawn with a bite missing.
+- A snowman under which the pointer has dug the snow away no longer stands on a pale saucer over the hole.
+- A finger that stops a gliding page on a ball or on snow leaves both alone and scrolls on.
+- Paused snow follows elements that move, within a second at most.
+- Playground: scrolling the settings with a finger that lands on a slider changes nothing.
+
 ## 0.1.2 (31 December 2026)
 
 - A ball rolled by hand through deep snow on an element no longer pushes it all up into a wall before it. It presses

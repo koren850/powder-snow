@@ -79,6 +79,10 @@ function openAbove(ball: Ball, surface: Surface, heights: Float64Array): Path2D 
   if (right < ball.x + reach) open.lineTo(right, ball.y + reach);
   open.lineTo(ball.x + reach, right < ball.x + reach ? ball.y + reach : edges.at(-1)!);
   open.lineTo(ball.x + reach, ball.y - reach);
+  // The lip of snow past either end of the element hides only what is behind it, not what is below. From right to left,
+  // so that these wind as the rest does.
+  open.rect(surface.x, surface.y + field.base[0]!, left - surface.x, reach);
+  open.rect(right, surface.y + field.base.at(-1)!, surface.x + surface.width - right, reach);
   return open;
 }
 

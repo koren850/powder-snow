@@ -1,5 +1,5 @@
 /**
- * Decides when frames happen: every animation frame while something moves, once a second while all is still, and never
+ * Decides when frames happen: every animation frame while something moves, once a second while all is still or paused, and never
  * while the snow cannot be seen (architecture, section 7).
  */
 import { createLoop } from './loop';
@@ -9,7 +9,7 @@ const IDLE_TICK = 1; // seconds between wake-ups while nothing moves, so that sn
 const MAX_MISSED = 3600; // seconds of growth made up after being hidden
 
 export interface Driven {
-  frame(seconds: number): boolean; // simulate that long and draw; true while more frames are needed
+  frame(seconds: number): boolean; // simulate that long and draw; true while more frames are needed, paused or not
   idle(seconds: number): void; // simulate without drawing, while asleep
   missed(seconds: number): void; // time that passed while hidden
   resized(): void; // sizes must be read again
@@ -41,10 +41,10 @@ export function createDriver(element: HTMLElement, driven: Driven): Driver {
 
   function drawStill(): void {
     still = 0;
-    if (paused && visible && !destroyed) driven.frame(0);
+    if (paused && visible && !destroyed && driven.frame(0)) wake();
   }
 
-  /** While paused a change is still shown: one frame in which no time passes. Out of sight it waits for the return. */
+  /** While paused a change is still shown: frames in which no time passes. Out of sight it waits for the return. */
   function wake(): void {
     if (destroyed) return;
     sleeping = false;
@@ -71,8 +71,8 @@ export function createDriver(element: HTMLElement, driven: Driven): Driver {
     wake();
   });
   const idle = setInterval(() => {
-    if (!sleeping || paused || !visible) return;
-    driven.idle(IDLE_TICK);
+    if (!(sleeping || paused) || !visible) return;
+    if (!paused) driven.idle(IDLE_TICK);
     wake();
   }, IDLE_TICK * 1000);
   const onResize = () => {

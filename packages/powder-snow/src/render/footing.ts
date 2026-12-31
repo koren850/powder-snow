@@ -7,12 +7,13 @@ const FOOTING_WIDTH = 0.85; // half the width of the snow over a resting ball's 
 const FOOTING_HEIGHT = 0.12; // how far up the ball it reaches, in radii
 const FOOTING_EDGE = 0.3; // share of its width, at each side, over which its outline fades out towards the ball
 const FOOTING_DEPTH = 2; // px of snow under which there is nothing to sit in
-const LEAST_LEVEL = 0.12; // radii that the snow may lie below the ball at either side: more, and the mound would hang
+const LEAST_LEVEL = 0.12; // radii that the snow may lie below the ball, under it or at either side: more, and the mound would hang
 const SETTLED_FLAT = 0.08; // the flatness of a ball that has fully settled
 
 /**
  * Snow drawn over the foot of a ball at rest, so that it sits in the snow and does not look cut off on top of it.
- * The mound comes in as the ball settles, and is left out where the snow falls away from under it, as on a slope.
+ * The mound comes in as the ball settles, and is left out where the snow falls away from under it, as on a slope or over
+ * a hole.
  */
 export function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surface: Surface, theme: Theme): void {
   const field = surface.field;
@@ -28,8 +29,9 @@ export function drawFooting(context: CanvasRenderingContext2D, ball: Ball, surfa
   };
   const leftTop = topAt(ball.x - half);
   const rightTop = topAt(ball.x + half);
-  if (leftTop === null || rightTop === null || topAt(ball.x) === null) return;
-  const below = Math.max(leftTop, rightTop) - sole;
+  const middleTop = topAt(ball.x);
+  if (leftTop === null || rightTop === null || middleTop === null) return;
+  const below = Math.max(leftTop, middleTop, rightTop) - sole;
   const settled = Math.min(1, ball.flat / SETTLED_FLAT, 1 - below / (LEAST_LEVEL * ball.radius));
   if (settled <= 0) return;
   // Snow standing higher beside the ball lies behind it: the mound ends at the ball's own outline.

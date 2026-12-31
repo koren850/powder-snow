@@ -4,7 +4,17 @@
  * held ball swings from the wrist and comes to hang straight; what stands on it is held level.
  */
 import { closestOnRounded } from '../geometry';
-import { CELL, GRAVITY, type Ball, type Bond, type Grip, type Scene, type Settings, type Surface } from '../model';
+import {
+  CELL,
+  GRAVITY,
+  type Ball,
+  type Bond,
+  type Grip,
+  type Rect,
+  type Scene,
+  type Settings,
+  type Surface,
+} from '../model';
 import { supportAt } from '../snow/around-balls';
 import { columnAt, columnX } from '../snow/field';
 import { gripStiffness, reachableGoal } from './hand-forces';
@@ -58,6 +68,9 @@ function clearOfThings(goal: { x: number; y: number }, load: Load, held: Ball, s
     const besideY = ball.y - held.y;
     for (const surface of scene.surfaces) {
       if (!surface.active) continue;
+      const stop = stopAt(surface, ball, x + besideX, y + besideY);
+      x = stop.x - besideX;
+      y = stop.y - besideY;
       const near = closestOnRounded(surface, surface.radius, x + besideX, y + besideY);
       const reach = near.normalY < SUPPORTING_NORMAL ? soleOf(ball) : ball.radius;
       const inside = Math.max(0, reach - near.distance);
@@ -70,6 +83,34 @@ function clearOfThings(goal: { x: number; y: number }, load: Load, held: Ball, s
     x = Math.min(Math.max(x, ball.radius - besideX), scene.width - ball.radius - besideX);
   }
   return { x, y };
+}
+
+/**
+ * Where a ball on its way to (x, y) comes to a stop: at the side of the element that it would have to pass through. From
+ * deep inside, the nearest way out can be the far side, and the hand would crush the stack against this one.
+ */
+function stopAt({ x: left, y: top, width, height }: Rect, ball: Ball, x: number, y: number): { x: number; y: number } {
+  const { radius } = ball;
+  if (y < ball.y && crosses(top + height, ball.y, y, ball.x, x, left, width)) return { x, y: top + height + radius };
+  if (y > ball.y && crosses(top, ball.y, y, ball.x, x, left, width)) return { x, y: top - radius };
+  if (x < ball.x && crosses(left + width, ball.x, x, ball.y, y, top, height)) return { x: left + width + radius, y };
+  if (x > ball.x && crosses(left, ball.x, x, ball.y, y, top, height)) return { x: left - radius, y };
+  return { x, y };
+}
+
+/** Whether a way crosses a side: a line at `line` on one axis, from `start` on and `length` px long on the other. */
+function crosses(
+  line: number,
+  from: number,
+  to: number,
+  asideFrom: number,
+  asideTo: number,
+  start: number,
+  length: number,
+): boolean {
+  const share = (line - from) / (to - from);
+  const along = asideFrom + (asideTo - asideFrom) * share - start;
+  return share >= 0 && share < 1 && along >= 0 && along <= length;
 }
 
 /** A soft hold on the angle at which the stack hangs, solved together with the joints. */

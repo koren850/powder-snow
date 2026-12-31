@@ -13,6 +13,7 @@ export interface SettledBall extends Ball {
   restLine: number; // world y of the snow that held it when it fell asleep
   peeling: number; // share of a full layer that a rolling ball now picks up
   peeledTo: number; // world x up to which a rolling ball has picked up its track
+  hangs: boolean; // held only by its sides, as between two elements: nothing is under it
   carries: boolean; // another ball is frozen on top of this one
   tumbled: boolean; // it has touched another ball since it last lay asleep or was in the hand
   inPlaceFor: number; // s that it has not got anywhere, turning or not
@@ -69,6 +70,7 @@ export function createBall(
     restLine: 0,
     peeling: 0,
     peeledTo: NaN,
+    hangs: false,
     carries: false,
     tumbled: false,
     landed: false,

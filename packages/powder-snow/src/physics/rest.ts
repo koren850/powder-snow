@@ -20,6 +20,8 @@ const SLEEP_AFTER = 0.5; // s of calm
 const SPINS_FOR = 4; // s that a ball may turn in one place: in a heap of loose balls some would turn each other for ever
 const WEDGED_AFTER = 2; // s of calm after which a ball that touches only a steep side of snow is held by it
 const STEEP_ENOUGH = 0.5; // cosine of 60° from upright: a ball further to the side leans on, not stands on
+// A ball held further to its sides than its flat would reach has nothing under it to flatten it.
+const UPRIGHT = -0.95;
 const SNOW_DROP = 0.5; // px the snow under a sleeping ball may sink before it wakes
 const SNOW_HOLD = 0.15; // rolling resistance of a ball asleep on snow, as a share of gravity
 const ELEMENT_HOLD = 0.03; // the same on a bare element
@@ -46,10 +48,14 @@ export function findSupport(balls: readonly Ball[], contacts: readonly Contact[]
     if (ball.asleep) continue;
     ball.support = -1;
     ball.level = 1;
+    (ball as SettledBall).hangs = false;
   }
   for (let i = 0; i < count; i++) {
     const { a, b, gap, normalY, surfaceId } = contacts[i]!;
-    if (!b && !a.held && surfaceId >= 0 && gap <= TOUCHING && normalY < SUPPORTING_NORMAL) a.support = surfaceId;
+    if (b || a.held || surfaceId < 0 || gap > TOUCHING || normalY >= SUPPORTING_NORMAL) continue;
+    const ball = a as SettledBall;
+    if (!ball.asleep) ball.hangs = (ball.support < 0 || ball.hangs) && normalY > UPRIGHT;
+    ball.support = surfaceId;
   }
   findCradled(contacts, count);
   for (const ball of balls) {
@@ -72,16 +78,18 @@ export function findSupport(balls: readonly Ball[], contacts: readonly Contact[]
  * only the time that it stays there shows that it is held.
  */
 function findCradled(contacts: readonly Contact[], count: number): void {
-  const sides = new Map<Ball, { push: number; surfaceId: number }>(); // which way the first side pushes, and its surface
+  // Which way the first side pushes, and what it is.
+  const sides = new Map<Ball, { push: number; surfaceId: number; soft: boolean }>();
   for (let i = 0; i < count; i++) {
     const { a, b, gap, normalX, normalY, surfaceId, soft } = contacts[i]!;
     if (b || a.held || a.asleep || a.support >= 0 || gap > TOUCHING) continue;
     if (normalY >= 0 && !isStill(a)) continue; // it is falling past an upright side
     const side = sides.get(a);
     const isWedged = soft && normalY < 0 && (a as SettledBall).calmFor > WEDGED_AFTER;
-    if (isWedged || (side && side.push * normalX < 0))
+    if (isWedged || (side && side.push * normalX < 0)) {
       a.support = Math.max(side?.surfaceId ?? -1, surfaceId); // the page's side is -1
-    else sides.set(a, { push: normalX, surfaceId });
+      (a as SettledBall).hangs = !soft || side?.soft === false;
+    } else sides.set(a, { push: normalX, surfaceId, soft });
   }
 }
 
@@ -105,7 +113,7 @@ export function settle(balls: readonly SettledBall[], links: readonly Link[], dt
     // Flattening keeps to the speed of the moment: a ball that flattens while it creeps tips itself down a slope.
     const still = !ball.held && isStill(ball);
 
-    const resting = ball.support >= 0 && ball.level === 1;
+    const resting = ball.support >= 0 && ball.level === 1 && !ball.hangs;
     const goal = resting ? (links.some((link) => link.lower === ball) ? FLAT_LOADED : FLAT_ALONE) : 0;
     // On its foot a ball is let down by the foot itself, and stays flat however it sways.
     if (isFooted(ball)) ball.flatGoal = still ? Math.max(goal, ball.flat) : ball.flat;

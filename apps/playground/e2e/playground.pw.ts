@@ -353,6 +353,43 @@ for (const [width, height] of [
   });
 }
 
+for (const [where, goal] of [
+  ['down the page', [0, -90]],
+  ['along the slider', [60, 0]],
+] as const) {
+  const scrolls = goal[1] !== 0;
+  test(`a finger that lands on a slider and goes ${where} ${scrolls ? 'changes nothing' : 'moves it'}`, async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } });
+    await open(page);
+    await page.click('#panel-toggle');
+    await page.click('#all-settings');
+    const slider = page.locator('#setting-maxRadius');
+    await slider.evaluate((input) => input.scrollIntoView({ block: 'center' }));
+    const value = page.locator('.control', { has: slider }).locator('output');
+    // Every value that is shown on the way is one that the snow was given.
+    await value.evaluate((output) => {
+      const seen: string[] = [output.textContent!];
+      Object.assign(window, { seen });
+      new MutationObserver(() => seen.push(output.textContent!)).observe(output, { childList: true });
+    });
+    const { x, y, width, height } = (await slider.boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    const from = { x: x + width * 0.15, y: y + height / 2 };
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    for (let step = 1; step <= 8; step++) {
+      const at = { x: from.x + (goal[0] * step) / 8, y: from.y + (goal[1] * step) / 8 };
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at] });
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    if (scrolls) expect(new Set(seen).size).toBe(1);
+    else expect(new Set(seen).size).toBeGreaterThan(1);
+    await page.close();
+  });
+}
+
 test('the emoji field takes a whole family and never half an emoji', async ({ page }) => {
   await open(page);
   await page.click('#all-settings');
