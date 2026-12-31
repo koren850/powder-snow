@@ -317,8 +317,8 @@ already been pressed. The rest is `loose`.
 - **Footprint:** a ball presses only the patch where it stands, down to the line that already holds it, and that snow
   becomes firm. Under a rolling ball pressing never raises the line it rests on. Elsewhere under its outline it takes
   loose snow but leaves a band `sink` deep (so up to about 1.6 px of loose snow can be inside a ball). So a ball cannot
-  dig itself down, and grows as it rolls. A held ball scrapes everything inside it on an element, and rolls over what it
-  has no room for on the ground (section 4.5).
+  dig itself down, and grows as it rolls. A held ball scrapes everything inside it out of shallow snow on an element,
+  and rolls over what it has no room for in deep snow and on the ground (section 4.5).
 - **Snow over balls:** snow fills the room under a ball (`ceiling`, its underside). To get further it has to stand
   higher than the ball (`roof`, its top) and then lies on it: what a column holds beyond its `ceiling` is on the ball,
   and `heightOf` adds the ball under it. Growth never goes beyond the ceiling. Such snow does not push the ball, or a
@@ -361,8 +361,14 @@ depth 0.8 radii to each side of a point half a radius ahead). The snow lifts it 
 px per px of its way, as the hand alone would be too slow and leave a heap. Its underside is never lifted above the
 hand: in deeper snow it goes through what it has pressed, or it would float up out of the hand.
 
-On an element, where the measured ball leaves bare box behind it, snow never holds it up or down: the ball is at the
-height of the hand, in snow of any depth, limited only by what is solid. It takes in all the snow above its underside as
+**On an element it clears shallow snow and rolls over deep snow.** The measured ball leaves bare box behind it, so with up
+to 24 px of snow beside it a ball takes or pushes ahead all that is in its way. From there on it rolls over ever more of
+what it has no use for, and from 40 px over all of it, as on the ground. The snow beside it is read from one to two radii
+away, on the deeper side, and so counts the bank it pushes: that is rolled over before it can grow into a wall. Without
+this a ball stood all the snow of an element up before it, taller than itself. The hand is often lower than the ball can
+go there, so the ball is lifted until its underside is level with where its middle would be on the bare element, at most.
+
+A held ball takes in all the snow above its underside as
 long as that is no more than lies in its way: 60 px high, or three radii where that is more, times the way it goes, and
 400 px²/s besides. In deeper snow the rest stays lying over the ball and falls in behind it, so a press deep in snow
 starts a small ball that grows, and opens no shaft. Nothing breaks a ball in the hand, not even its size.

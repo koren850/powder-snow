@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A ball rolled by hand through deep snow on an element no longer pushes it all up into a wall before it. It presses
+  what it cannot take up, rolls over that, and leaves a low track.
 - Lying snow no longer blinks brighter when the top of a hill moves: the crease behind it fades out and in.
 - The bottom ball of a snowman that falls over stays round, and no longer shows its flat underside as a straight cut.
 - Snow that holds together, as in `wet-snow` and `realistic`, rounds over to its ends without a small ledge.

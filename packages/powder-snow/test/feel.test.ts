@@ -91,8 +91,8 @@ describe('ploughing without pressing', () => {
     run(world, 2);
     expect(Math.max(...depthsBetween(world, BOX, 400, 600))).toBeLessThan(3);
     const heap = depthsBetween(world, BOX, 650, 960);
-    expect(Math.max(...heap)).toBeGreaterThan(40);
-    expect(Math.max(...heap)).toBeLessThan(58);
+    expect(Math.max(...heap)).toBeGreaterThan(28);
+    expect(Math.max(...heap)).toBeLessThan(40); // the ball that forms rolls over the rest
     expect(totalSnow(world)).toBeCloseTo(total, 0);
   });
 

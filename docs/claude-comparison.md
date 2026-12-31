@@ -44,7 +44,8 @@ numbers for powder-snow below come from running its simulation with a box of the
   one and a half times what was seen of the ball, and its lumps lie a few seconds before they slump.
 - **Shading.** The creases begin at the top of each hill, as on claude.ai, but their course further down is only alike.
   powder-snow also shades slopes and hollows a little.
-- **A ball held in deep snow** goes where the hand is, ploughs a furrow and pushes a bank before it. Let go on the move,
+- **A ball held in deep snow** goes where the hand is and ploughs a furrow. It pushes a low bank before it and rolls over the
+  rest. Let go on the move,
   it ploughs on into that bank and stays there. How claude.ai's ball does either was not measured.
 - **A pushed snowman** leans away and comes back, and topples in one piece when it is swiped or hit by a fast enough
   snowball. Picked up by its head it swings and hangs straight. A ball set down askew stays askew if it can balance,
