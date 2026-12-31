@@ -13,6 +13,8 @@
   snowy end of an element is no longer drawn with a bite missing.
 - A snowman under which the pointer has dug the snow away no longer stands on a pale saucer over the hole.
 - A finger that stops a gliding page on a ball or on snow leaves both alone and scrolls on.
+- Snow that a ball or the pointer pushes over an end of an element falls from the snow there. Some of it no longer
+  appears in the empty air beside the element or above it.
 - Paused snow follows elements that move, within a second at most.
 - Playground: scrolling the settings with a finger that lands on a slider changes nothing.
 

@@ -2,7 +2,7 @@
 import { clamp } from '../math';
 import { CELL, type Ball, type Surface } from '../model';
 import { addSnow } from '../snow/add-and-take';
-import { columnTop, nearestColumn } from '../snow/field';
+import { nearestTop } from '../snow/field';
 import { raiseDust } from './air/dust';
 import { sprayGrains } from './air/grains';
 import type { Debris } from './burst';
@@ -55,7 +55,7 @@ export function throwOut(
     if (up + refused <= 0) continue;
     // It leaves from the lip of the crater, where the ball meets the snow.
     const lip = ball.x + side * (ball.radius + CELL);
-    const y = columnTop(surface, nearestColumn(surface, lip)) - 1;
+    const y = nearestTop(surface, lip) - 1;
     const clods = { ...CLODS, lift: speed * CLOD_LIFT };
     sprayGrains(debris.grains, random, lip, y, up + refused, side * speed * CLOD_AWAY, clods);
   }

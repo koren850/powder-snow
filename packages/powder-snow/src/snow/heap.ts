@@ -187,11 +187,10 @@ export function bankArea(surface: Surface, before: Float64Array, from: number, d
 export function spillOverEnd(
   surface: Surface,
   direction: -1 | 1,
-  y: number,
   area: number,
   spill: Spill,
   speed = SPRAY_SPEED,
 ): void {
   const end = direction > 0 ? surface.x + surface.width + LIP : surface.x - LIP;
-  spill(end + direction * CELL, Math.min(y, surface.y), area, direction * Math.min(speed, FASTEST_SPRAY), true);
+  spill(end + direction * CELL, surface.y, area, direction * Math.min(Math.abs(speed), FASTEST_SPRAY), surface);
 }
