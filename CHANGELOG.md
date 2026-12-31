@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 (31 December 2026)
 
 - Snowmen with a scarf keep their face and the band of the scarf in Firefox.
 - A finger that is lifted just as its flick reaches a ball no longer leaves the ball held for ever.
