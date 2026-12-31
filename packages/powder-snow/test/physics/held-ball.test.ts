@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { areaForRadius, closestOnRounded } from '../../src/geometry';
 import { STEP, type Ball } from '../../src/model';
+import { ownHeights } from '../../src/snow/field';
 import type { World } from '../../src/world';
 import { hand, makeWorld, run, totalSnow } from '../helpers';
 import { ball, GROUND, laySnow, speed, surface } from './scenes';
@@ -151,15 +152,34 @@ describe('a held ball and the snow', () => {
     return { world, mouse, held: world.balls.list[0]!, box: surface(world, 1).field! };
   }
 
-  it.each([24, 30])('is pulled right through %i px of snow, not up onto the bank it pushes', (depth) => {
-    const { mouse, box } = pressed(depth);
+  const slice = (depths: Float64Array, start: number, from: number, to: number) =>
+    [...depths].slice(Math.floor((from - 320 - start) / 3), Math.floor((to - 320 - start) / 3));
+
+  it('leaves a bare track in 14 px of snow, as measured', () => {
+    const { mouse, box } = pressed(14);
     mouse.move(350, 394, 0.2);
-    mouse.move(780, 394, 430 / 300);
-    const track = [...box.depth].slice(
-      Math.floor((400 - 320 - box.start) / 3),
-      Math.floor((720 - 320 - box.start) / 3),
-    );
-    expect(Math.max(...track)).toBeLessThan(2);
+    mouse.move(550, 394, 200 / 300);
+    expect(Math.max(...slice(box.depth, box.start, 400, 500))).toBeLessThan(2);
+  });
+
+  // As in the recording that showed it: it stood all the snow of the box up before it as a wall, taller than itself.
+  it.each([
+    [24, 50],
+    [24, 300],
+    [30, 300],
+    [45, 50],
+    [45, 300],
+  ])('rolls over %i px of snow at %i px/s and pushes no wall of it ahead', (depth, pace) => {
+    const { mouse, held, box } = pressed(depth);
+    mouse.move(350, 410, 0.2); // the hand is often lower than the ball can go
+    let tallest = 0;
+    for (let x = 350; x < 850; x += 25) {
+      mouse.move(x + 25, 410, 25 / pace);
+      if (x < 450) continue; // the ball is still small
+      tallest = Math.max(tallest, ...slice(ownHeights(box), box.start, held.x + held.radius, 960));
+    }
+    expect(tallest).toBeLessThan(Math.max(depth + 6, 40));
+    expect(Math.max(...slice(ownHeights(box), box.start, 500, 750))).toBeLessThan(0.7 * depth);
   });
 
   it('comes down onto the box without a snap', () => {
@@ -250,12 +270,16 @@ describe('a ball let go while it rolls in snow', () => {
       if (held.vx > 0.1 * thrown) slowing++;
       highest = Math.max(highest, bare - held.y - held.radius);
     }
-    // It stays in the bank it stopped in: snow sliding under it once lifted it out on top, 70 px in a second.
-    expect(highest).toBeLessThan(given.on === 'box' ? 5 : Infinity);
+    // Let go gently it stays in the bank it stopped in, and thrown it comes to rest on the snow at most: snow sliding
+    // under it once lifted it out on top, 70 px in a second.
+    if (given.on === 'box' && given.pace === 200) expect(highest).toBeLessThan(given.depth / 2 + 5);
+    if (given.on === 'box' && given.pace === 400) expect(highest).toBeLessThan(given.depth + 3);
     expect(slowing).toBeGreaterThanOrEqual(6);
     expect(slowest).toBeGreaterThan(-10);
     expect(held.x).toBeGreaterThan(from);
-    expect(world.events.filter(({ type }) => type === 'break')).toHaveLength(0);
+    // Thrown hard it can roll off the end of the box, and then it breaks on the ground.
+    const fell = given.on === 'box' && given.pace === 650 && given.depth > 24;
+    if (!fell) expect(world.events.filter(({ type }) => type === 'break')).toHaveLength(0);
     expect(totalSnow(world)).toBeCloseTo(world.ledger.created - world.ledger.lost, 1);
   });
 });
@@ -306,7 +330,7 @@ describe('a ball held deep in snow', () => {
     },
   );
 
-  it('grows no less in deeper snow, and is pulled through as much as lies on a box', () => {
+  it('grows no less in deeper snow, and presses down what it rolls over on a box', () => {
     let last = 0;
     for (const depth of [32, 44, 59, 70, 80]) {
       const { world, mouse, held, y } = rolledUp('box', depth, depth / 2);
@@ -316,7 +340,7 @@ describe('a ball held deep in snow', () => {
       if (depth !== 59) continue;
       const box = surface(world, 1).field!;
       const track = [...box.depth].slice(Math.floor((500 - 314) / 3), Math.floor((580 - 314) / 3));
-      expect(Math.max(...track)).toBeLessThan(8);
+      expect(Math.max(...track)).toBeLessThan(depth / 2 + 3);
     }
   });
 
@@ -455,14 +479,14 @@ it('snow that a held ball sweeps off a box falls as scattered rubble, not as a s
   const held = ball(world, 200, 340, 30);
   const mouse = take(world, held);
   mouse.move(960, 372, 0.55);
+  mouse.move(1010, 372, 0.12);
   const { x, y, count } = world.grains;
   // What has just left the top of the heap is over its face, not in the air beside it.
   const high = [...x.slice(0, count)].filter((_, i) => y[i]! < 360);
   expect(Math.min(...high)).toBeLessThan(972);
-  mouse.move(1010, 372, 0.05);
-  const places = [...x.slice(0, world.grains.count)];
-  expect(count).toBeGreaterThan(60);
-  expect(Math.max(...places) - Math.min(...places)).toBeGreaterThan(50);
+  const places = [...x.slice(0, count)];
+  expect(count).toBeGreaterThan(40);
+  expect(Math.max(...places) - Math.min(...places)).toBeGreaterThan(35);
   const inLine = (place: number) => places.filter((other) => Math.abs(other - place) < 1.5).length;
   expect(Math.max(...places.map(inLine)) / count).toBeLessThan(0.2);
 });

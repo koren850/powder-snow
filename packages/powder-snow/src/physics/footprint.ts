@@ -10,7 +10,7 @@ import { amountBelow, isCovered } from '../snow/around-balls';
 import { columnTop, columnX, firmHeight, nearestColumn } from '../snow/field';
 import { fitCeiling } from './ceilings';
 import { canCarry, layAside, type Pushed } from './pushed-snow';
-import { leftUnder, pressDown, ridesOn } from './ride';
+import { leftUnder, pressDown, stickingShare } from './ride';
 import { growInPlace, growthOf } from './ball';
 import { isDragged, LANDING_SPEED, outlineY, ROLLING, SHOVED, sinkOf, soleOf } from './shape';
 import { bearingAt, bedOf, type Bed } from './snow-contacts';
@@ -38,9 +38,10 @@ const KEEPS_ALL = 0.75;
 interface Taken {
   area: number;
   ploughed: number; // the part of it that stood in the ball's way
+  rolledOver: number; // the share of the snow in its way that a held ball has pressed under it instead
 }
 
-const NOTHING: Taken = { area: 0, ploughed: 0 };
+const NOTHING: Taken = { area: 0, ploughed: 0, rolledOver: 0 };
 
 /** `lowestFirst` are the same balls as `balls`, about in that order; `h` is the time since the last call, s. */
 export function stampBalls(
@@ -70,12 +71,12 @@ export function stampBalls(
 
 /** The ball takes the snow inside it and keeps what sticks. Returns the rest, if it is enough to push aside. */
 function takeUp(ball: Ball, surface: Surface, settings: Settings, h: number): Pushed | null {
-  const { area, ploughed } = takeLoose(ball, surface, settings, h);
+  const { area, ploughed, rolledOver } = takeLoose(ball, surface, settings, h);
   if (area <= 0) return null;
   const room = Math.max(0, areaForRadius(settings.maxRadius) - ball.area); // any more and it would burst
-  // Of what a held ball rolls over, all that it has no use for is already pressed under it.
-  const kept = ridesOn(ball, surface)
-    ? Math.min(room, area)
+  // What a held ball rolls over is already pressed under it, so of the rest the more sticks.
+  const kept = ball.held
+    ? Math.min(room, (area * stickingShare(ball, settings)) / (1 - rolledOver))
     : growthOf(ball, area * keptShare(ball, ploughed / area, settings), settings);
   const rest = area - kept;
   // What springs back returns part of the work, and what slides runs over most of the snow.
@@ -117,7 +118,7 @@ function takeLoose(ball: Ball, surface: Surface, settings: Settings, h: number):
 function scrape(ball: Ball, surface: Surface, settings: Settings, h: number): Taken {
   const field = surface.field!;
   const dragged = isDragged(ball);
-  const pressing = ridesOn(ball, surface) ? leftUnder(ball, settings) : 0;
+  const pressing = leftUnder(ball, surface, settings);
   let area = 0;
   let share = -1; // worked out once something is found to take
   const [first, last] = columnsUnder(ball, surface);
@@ -136,13 +137,13 @@ function scrape(ball: Ball, surface: Surface, settings: Settings, h: number): Ta
     }
     area += cutAbove(surface, column, top + share * (cut - top));
   }
-  return { area, ploughed: 0 };
+  return { area, ploughed: 0, rolledOver: pressing };
 }
 
 /** A free ball presses what it stands on, and ploughs what stands in its way. */
 function pressAndPlough(ball: Ball, surface: Surface, h: number): Taken {
   const field = surface.field!;
-  const taken: Taken = { area: 0, ploughed: 0 };
+  const taken: Taken = { area: 0, ploughed: 0, rolledOver: 0 };
   const sink = sinkOf(ball.radius);
   const bed = bedOf(ball);
   // Where snow compacts, the ball packs what is under it instead (physics/crush.ts), and only ploughs.

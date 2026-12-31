@@ -86,7 +86,9 @@ export function reachableGoal(grip: Grip, scene: Scene, settings: Settings): Goa
     if (!surface.field || x < surface.x || x > surface.x + surface.width) continue;
     const bare = surface.y + roundedTop(surface.width, surface.radius, x - surface.x);
     // Lifted until its underside is level with the hand at most: any further, and it would float up out of it.
-    const face = Math.min(bare, Math.max(bare - rideHeight(grip.ball, surface, settings), grip.goalY));
+    // On an element the hand is often lower than the ball can go, so there it counts as where the ball is held up.
+    const hand = surface.kind === 'ground' ? grip.goalY : y;
+    const face = Math.min(bare, Math.max(bare - rideHeight(grip.ball, surface, settings), hand));
     const beside = Math.min(topAt(surface, x - radius - CELL), topAt(surface, x + radius + CELL));
     if (y - radius < bare && y + radius > beside) rolling = true;
     const clearance = face - (y + radius);
