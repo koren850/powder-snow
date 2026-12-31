@@ -216,8 +216,8 @@ export interface FlakeAir {
   velocityAt(x: number, y: number, out: Velocity): void; // px/s
 }
 
-/** Takes loose snow that is leaving a field. */
-export type Spill = (x: number, y: number, area: number, vx: number, lump?: boolean) => void;
+/** Takes loose snow that is leaving a field. What comes off the end of an element in lumps names that element. */
+export type Spill = (x: number, y: number, area: number, vx: number, off?: Surface) => void;
 
 /** Running totals of snow that entered and left the world, px². */
 export interface Ledger {

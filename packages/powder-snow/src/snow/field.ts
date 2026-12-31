@@ -95,6 +95,11 @@ export function columnTop(surface: Surface, column: number): number {
   return surface.y + field.base[column]! - height(field, column);
 }
 
+/** World y of the snow top at `x`, or at the end nearest to it. */
+export function nearestTop(surface: Surface, x: number): number {
+  return columnTop(surface, nearestColumn(surface, x));
+}
+
 /** Whether the snow stands higher than world `y` in any column from `first` to `last`. */
 export function standsAbove(surface: Surface, y: number, first: number, last: number): boolean {
   for (let column = first; column <= last; column++) if (columnTop(surface, column) < y) return true;

@@ -259,16 +259,16 @@ export class World implements HandContext, SurfaceWorld, Placing {
   }
 
   /** Loose snow leaving a field becomes a spray of small crumbs. */
-  readonly spill: Spill = (x, y, area, vx, lump) => {
+  readonly spill: Spill = (x, y, area, vx, off) => {
     // With spray off, as for a visitor who asks for less motion, a broken block goes as plain crumbs.
-    if (lump && this.settings.spray > 0) emitGrain(this.grains, x, y, vx, 0, area, GRAIN.lump);
+    if (off && this.settings.spray > 0) emitGrain(this.grains, x, y, vx, 0, area, GRAIN.lump);
     else sprayGrains(this.grains, this.random, x, y, area, vx, FALLING);
   };
 
   /** What a ball pushes over an end in a step is kept until the step is done, and then falls as uneven rubble. */
   private readonly rubble: Thrown[] = [];
-  private readonly pushOver: Spill = (x, y, area, vx, lump) => {
-    if (lump) this.rubble.push({ x, y, area, vx });
+  private readonly pushOver: Spill = (x, y, area, vx, off) => {
+    if (off) this.rubble.push({ x, y, area, vx, off });
     else this.spill(x, y, area, vx);
   };
 

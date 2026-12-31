@@ -738,8 +738,9 @@ pointer over such a dialog does not plough what lies under it.
   the pointer comes the less snow gives way to it, so it rides up over a heap that leans on the side. Snow there rises
   at most `0.89 · steepness` px for each px the pointer comes nearer, as the front of a moving bank does; what finds no
   room so soon runs back over the disc. Off the end of an element falls what the bank holds past it, no faster than the
-  pointer goes: 0.45 of it as clods of about 160 px², the rest as crumbs. The crumbs leave from all
-  over the front of the bank, taken to lean back at 45° and to be 30 px high, and the clods from its foot.
+  pointer goes: 0.45 of it as clods of about 160 px², the rest as crumbs. The crumbs leave from the
+  snow over the last 30 px before the end, and the clods from the end itself: nothing starts out of the empty air. The
+  same goes for what a ball pushes over an end.
 - A stab straight down parts the snow to both sides, unless the hand was just moving sideways.
 - **Spray:** of the snow met for the first time (never of the bank, which is cut again at every step),
   `0.3 · F / (F + 7) · spray` flies, `F = v² / (g d)` for a pointer moving sideways at `v` through `d` px of snow: about

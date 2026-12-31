@@ -2,7 +2,7 @@
 import { heightOf } from '../geometry';
 import { CELL, type Ball, type Grip, type Settings, type Spill, type Surface } from '../model';
 import { addSnow, restingX } from '../snow/add-and-take';
-import { columnTop, nearestColumn, ownHeights, topAt } from '../snow/field';
+import { nearestColumn, nearestTop, ownHeights, topAt } from '../snow/field';
 import { bankArea, pourBank, spillOverEnd } from '../snow/heap';
 import { STANDING } from './shape';
 
@@ -40,8 +40,8 @@ export function layAside(
 
 /** Whether the bank before the ball can still grow. */
 export function canCarry(ball: Ball, surface: Surface): boolean {
-  const front = nearestColumn(surface, ball.x + Math.sign(ball.vx) * (ball.radius + CELL));
-  return columnTop(surface, front) > ball.y + ball.radius - TALLEST_BANK;
+  const front = ball.x + Math.sign(ball.vx) * (ball.radius + CELL);
+  return nearestTop(surface, front) > ball.y + ball.radius - TALLEST_BANK;
 }
 
 /** How high the snow of a surface stood as the hand first found it, during this hold. */
@@ -91,7 +91,7 @@ function shoveAhead(grip: Grip, surface: Surface, area: number, settings: Settin
     lean: AGAINST_BALL,
     steepness: settings.steepness,
   });
-  if (left > 0) spillOverEnd(surface, direction, ball.y, left, spill, Math.abs(ball.vx));
+  if (left > 0) spillOverEnd(surface, direction, left, spill, ball.vx);
 }
 
 /**
@@ -100,7 +100,7 @@ function shoveAhead(grip: Grip, surface: Surface, area: number, settings: Settin
  */
 function heapBeside(ball: Ball, surface: Surface, area: number, ahead: boolean, steepness: number, spill: Spill): void {
   const direction = Math.abs(ball.vx) > STANDING ? Math.sign(ball.vx) : 0;
-  const sides = direction === 0 ? [-1, 1] : [ahead ? direction : -direction];
+  const sides = direction === 0 ? ([-1, 1] as const) : [(ahead ? direction : -direction) as -1 | 1];
   for (const side of sides) {
     const share = area / sides.length;
     // As broad as the ball that pushes it, or a heap pushed slowly stands up as a nub.
@@ -109,6 +109,8 @@ function heapBeside(ball: Ball, surface: Surface, area: number, ahead: boolean, 
     const refused = addSnow(surface, x, share, spread);
     if (refused <= 0) continue;
     const top = topAt(surface, x);
-    spill(x, top === Infinity ? ball.y : top - 1, refused, ball.vx);
+    // Past the end there is only air: it falls from the end itself, and not from where the heap would have been.
+    if (top === Infinity) spillOverEnd(surface, side, refused, spill, ball.vx);
+    else spill(x, top - 1, refused, ball.vx);
   }
 }

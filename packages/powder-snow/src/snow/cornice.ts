@@ -32,7 +32,7 @@ export function dropBlock(surface: Surface, high: number, low: number, friction:
     area += cut(field, column, heightOf(field, column) - depth * (1 - i / BLOCK_COLUMNS));
   }
   if (area <= 0) return;
-  throwLumps(spill, columnX(surface, low), columnTop(surface, high), area, outwards * TIP_SPEED);
+  throwLumps(surface, spill, columnX(surface, low), columnTop(surface, high), area, outwards * TIP_SPEED);
 }
 
 /**
@@ -53,7 +53,14 @@ export function breakLip(surface: Surface, end: number, outwards: -1 | 1, fricti
   const lip = { surface, end, top, outwards, rise: SHOULDER_SLOPE * friction * CELL, foot: LIP_LEFT * hold };
   if (load(lip) < LIP_LOAD * hold * hold) return false;
   const area = breakOff(lip);
-  throwLumps(spill, columnX(surface, end) + outwards * CELL, columnTop(surface, end), area, outwards * TIP_SPEED);
+  throwLumps(
+    surface,
+    spill,
+    columnX(surface, end) + outwards * CELL,
+    columnTop(surface, end),
+    area,
+    outwards * TIP_SPEED,
+  );
   markChanged(field);
   return true;
 }
@@ -106,7 +113,7 @@ function cut(field: SnowField, column: number, height: number): number {
   return removed * CELL;
 }
 
-function throwLumps(spill: Spill, x: number, y: number, area: number, vx: number): void {
+function throwLumps(surface: Surface, spill: Spill, x: number, y: number, area: number, vx: number): void {
   const lumps = Math.ceil(area / LARGEST_LUMP);
   if (area < SMALLEST_BLOCK) return spill(x, y, area, vx);
   // Of unequal size, as a break leaves them, each clear of the one above it along the face, and a little apart in
@@ -116,7 +123,7 @@ function throwLumps(spill: Spill, x: number, y: number, area: number, vx: number
   for (let lump = 0; lump < lumps; lump++) {
     const piece = (area * (lumps - lump)) / shares;
     const radius = radiusOfPiece(piece);
-    spill(x + Math.sign(vx) * radius, below + radius, piece, vx / (lump + 1), true);
+    spill(x + Math.sign(vx) * radius, below + radius, piece, vx / (lump + 1), surface);
     below += 2 * radius;
   }
 }

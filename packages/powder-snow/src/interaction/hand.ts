@@ -71,8 +71,8 @@ export class Hand {
   // What the plough throws up and pushes over an end, kept until the step is done.
   private readonly powder: Thrown[] = [];
   private readonly rubble: Thrown[] = [];
-  private readonly spill: Spill = (x, y, area, vx, lump) => {
-    (lump ? this.rubble : this.powder).push({ x, y, area, vx });
+  private readonly spill: Spill = (x, y, area, vx, off) => {
+    (off ? this.rubble : this.powder).push({ x, y, area, vx, off });
   };
 
   private pointer: PointerSample | null = null;

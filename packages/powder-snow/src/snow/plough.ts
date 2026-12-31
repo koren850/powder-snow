@@ -125,7 +125,7 @@ function push(
   highest?: Float64Array,
 ): number {
   if (area <= 0) return 0;
-  const { x, y, radius, speed, steepness } = tool;
+  const { x, radius, speed, steepness } = tool;
   const { uncut } = stroke;
   const jam = jammed(surface, stroke, tool, direction);
   const pour: Pour = {
@@ -149,7 +149,7 @@ function push(
   stroke.bank = pour.length;
   // Against the side of the page there is no end to fall from.
   if (surface.kind === 'ground') return wanted - pour.area + left;
-  if (left > 0) spillOverEnd(surface, direction, y, left, spill, speed);
+  if (left > 0) spillOverEnd(surface, direction, left, spill, speed);
   return wanted - pour.area;
 }
 
